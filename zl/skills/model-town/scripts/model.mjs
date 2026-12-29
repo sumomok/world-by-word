@@ -1,3 +1,4 @@
+import { streetLayout } from '../../../sandbox/town-routes.js'
 import { parseArgs } from 'node:util'
 import { readFileSync, writeFileSync } from 'node:fs'
 import {
@@ -43,6 +44,7 @@ try {
       allowPositionals: true,
       options: {
         animated: { type: 'boolean', default: false },
+        streets: { type: 'boolean', default: false },
         base: { type: 'string' },
         plot: { type: 'string' },
       },
@@ -50,7 +52,7 @@ try {
     const [path, look] = positionals
     if (!path?.toLowerCase().endsWith('.glb') || positionals.length > 2)
       throw Error(
-        'glb <图纸.json> <新文件.glb> [storybook|tech|real] [--base 原图.json] [--plot A1] [--animated]',
+        'glb <图纸.json> <新文件.glb> [storybook|tech|real] [--base 原图.json] [--plot A1 | --streets] [--animated]',
       )
     const patch = load(file)
     const layout = values.base ? mergePlan(load(values.base), patch) : patch
@@ -58,6 +60,7 @@ try {
     const plan = readPlan(layout)
     if (!plan.buildings.length) throw Error('图纸中没有建筑。')
     if (values.plot !== undefined) {
+      if (values.streets) throw Error('整图街景 --streets 与单栋 --plot 不能同时使用。')
       const cell = values.plot.toUpperCase()
       if (!/^[A-G][1-7]$/.test(cell)) throw Error('坐标范围为 A1 到 G7。')
       plan.buildings = plan.buildings.filter((b) => 'ABCDEFG'[b.x] + (b.z + 1) === cell)
@@ -65,8 +68,14 @@ try {
     }
     const town = towns.find((t) => t.id === plan.theme)
     const { glb } = await import('./node-glb.mjs')
-    const bytes = await glb(town, plan, values.animated)
+    const streets = values.streets ? streetLayout(evaluateTown(town, plan.buildings).active).sites : []
+    if (values.streets && !streets.length) throw Error('图纸没有联动街景。请调整布局或移除 --streets。')
+    const bytes = await glb(town, plan, values.animated, streets)
     const json = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)))
+    const channels = json.animations?.[0]?.channels ?? []
+    const streetTracks = channels.filter((c) =>
+      json.nodes[c.target.node].name?.startsWith('StreetJoint_'),
+    ).length
     try {
       writeFileSync(path, bytes, { flag: 'wx' })
     } catch (e) {
@@ -80,7 +89,9 @@ try {
           style: plan.style ?? 'storybook',
           theme: plan.theme,
           buildings: plan.buildings.length,
-          axes: json.animations?.[0]?.channels.length ?? 0,
+          axes: channels.length - streetTracks,
+          streetSites: streets.length,
+          streetTracks,
           textures: json.images?.length ?? 0,
           bytes: bytes.length,
         },
@@ -181,7 +192,7 @@ try {
     )
   } else
     throw Error(
-      'prompt <river|dune|snow|sky|existing.json> [goal] [storybook|tech|real] 或 exhibit <river|dune|snow|sky> [storybook|tech|real] 或 parts [形状] 或 check proposed.json [existing.json] 或 expand proposed.json 或 fit proposed.json [storybook|tech|real] 或 drop proposed.json A1 2 [storybook|tech|real] 或 sweep proposed.json [storybook|tech|real] 或 glb proposed.json new.glb [storybook|tech|real] [--base original.json] [--plot A1] [--animated]',
+      'prompt <river|dune|snow|sky|existing.json> [goal] [storybook|tech|real] 或 exhibit <river|dune|snow|sky> [storybook|tech|real] 或 parts [形状] 或 check proposed.json [existing.json] 或 expand proposed.json 或 fit proposed.json [storybook|tech|real] 或 drop proposed.json A1 2 [storybook|tech|real] 或 sweep proposed.json [storybook|tech|real] 或 glb proposed.json new.glb [storybook|tech|real] [--base original.json] [--plot A1 | --streets] [--animated]',
     )
 } catch (e) {
   console.error(e.message)

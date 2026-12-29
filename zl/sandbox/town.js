@@ -642,6 +642,7 @@ function render() {
   $('probe').hidden = !preview?.audit?.buildings.some((b) => b.rotors)
   $('single').disabled = !here || !!preview
   if ($('single').disabled) $('single').checked = false
+  updateStreetExport()
   $('undo').disabled = !histories.get(town.id).length || !!preview
   $('locate').disabled = !!preview
   if (tab === 'catalog') catalog(result)
@@ -1245,6 +1246,11 @@ function download(data, type, name) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 30000)
 }
+function updateStreetExport() {
+  $('withStreets').disabled = $('single').checked
+  if ($('single').checked) $('withStreets').checked = false
+}
+$('single').onchange = updateStreetExport
 function selection() {
   const item = plan.buildings.find((b) => same(b, focus))
   return $('single').checked && item ? { ...styled(), buildings: [item] } : styled()
@@ -1257,7 +1263,16 @@ $('glb').onclick = async () => {
   const name = town.id + '-' + style
   try {
     const animated = $('animated').checked
-    download(await exportGLB(town, selection(), { animated }), 'model/gltf-binary', name + '.glb')
+    const layout = selection()
+    const addStreets = $('withStreets').checked && !$('single').checked
+    const streets = addStreets ? streetLayout(evaluateTown(town, layout.buildings).active).sites : []
+    if (addStreets && !streets.length)
+      return feedback('已保存的图纸没有联动街景。请应用带联动的图纸，或取消勾选附带街景。', true)
+    download(
+      await exportGLB(town, layout, { animated, streets }),
+      'model/gltf-binary',
+      name + (addStreets ? '-streets' : '') + '.glb',
+    )
   } catch (e) {
     feedback('导出失败。' + e.message, true)
   } finally {

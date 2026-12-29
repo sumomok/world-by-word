@@ -66,7 +66,7 @@ class BinaryReader {
   }
 }
 
-export async function glb(town, plan, animated) {
+export async function glb(town, plan, animated, streets = []) {
   const installed = []
   try {
     for (const [name, value] of Object.entries({
@@ -78,7 +78,7 @@ export async function glb(town, plan, animated) {
       globalThis[name] = value
       installed.push(name)
     }
-    return Buffer.from(await exportGLB(town, plan, { animated, Exporter: GLTFExporter }))
+    return Buffer.from(await exportGLB(town, plan, { animated, streets, Exporter: GLTFExporter }))
   } finally {
     for (const name of installed) delete globalThis[name]
   }

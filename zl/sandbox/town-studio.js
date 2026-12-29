@@ -90,7 +90,9 @@ export function openStudio({
   if (fixtures) {
     dialog.setAttribute('aria-label', '联动街景展厅')
     find('.studioBrand').textContent = '联动街景'
-    for (const id of ['region', 'blueprint', 'binary', 'bring']) $(id).hidden = true
+    for (const id of ['region', 'blueprint', 'bring']) $(id).hidden = true
+    $('binary').title = '按原尺寸导出当前街景设施'
+    $('clipMotion').title = '导出当前街景设施的循环动画'
     $('sample').setAttribute('aria-label', '选择街景设施')
     $('prev').title = '上一件'
     $('next').title = '下一件'
@@ -161,7 +163,7 @@ export function openStudio({
     })
     for (const [id, btn] of choices) btn.setAttribute('aria-pressed', String(id === look))
     $('motionTools').hidden = !view.movable()
-    $('clipMotion').hidden = !!fixtures || !view.movable(look)
+    $('clipMotion').hidden = !view.movable(look)
     $('compare').setAttribute('aria-pressed', String(compare))
     $('studyName').textContent = current().name + ' · ' + looks[look]
     $('studyInfo').textContent = part.rotors?.length
@@ -370,7 +372,15 @@ export function openStudio({
     button.disabled = true
     const filename = name() + (animated ? '-motion' : '') + '.glb'
     try {
-      download(await exportGLB(town, plan(), { animated }), 'model/gltf-binary', filename)
+      const fixture = current().fixture
+      const bytes = fixture
+        ? await exportGLB(
+            town,
+            { style: look, buildings: [] },
+            { animated, streets: [fixture.site], streetSide: fixture.side },
+          )
+        : await exportGLB(town, plan(), { animated })
+      download(bytes, 'model/gltf-binary', filename)
     } catch (e) {
       error(e)
     } finally {

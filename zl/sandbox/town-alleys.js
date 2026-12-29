@@ -67,7 +67,13 @@ export function streetSpecimen(theme, style, { site, side }) {
   group.scale.setScalar(side === 'corner' ? 4.25 : side === 'short' ? 4 : 3.76)
   return group
 }
-function buildStreet(theme, style, sites, side) {
+// A short-lived, private copy for GLB export. The live board never
+// has to leave the current pose to provide rest matrices to an editor.
+export function streetAssembly(theme, style, sites, side) {
+  const drives = []
+  return { group: buildStreet(theme, style, sites, side, drives), drives }
+}
+function buildStreet(theme, style, sites, side, drives = []) {
   const group = new T.Group()
   if (!sites.length) return group
   const tech = style === 'tech',
@@ -83,7 +89,6 @@ function buildStreet(theme, style, sites, side) {
     stone: tech ? '#67788c' : p.stone,
   }
   const batches = []
-  const drives = []
   let active, offsetCycles
   // Capture each local hinge once, including the rotation of the street.
   // The rest matrices remain immutable, even across pause and repeated seeks.

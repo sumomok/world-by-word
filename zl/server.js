@@ -49,6 +49,7 @@ const files = {
   '/town-routes.js': 'sandbox/town-routes.js',
   '/town-traces.js': 'sandbox/town-traces.js',
   '/town-alleys.js': 'sandbox/town-alleys.js',
+  '/town-street-file.js': 'sandbox/town-street-file.js',
   '/town-clearance.js': 'sandbox/town-clearance.js',
   '/town-machinery.js': 'sandbox/town-machinery.js',
   '/town-roofs.js': 'sandbox/town-roofs.js',

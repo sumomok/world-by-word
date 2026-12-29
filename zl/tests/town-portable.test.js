@@ -239,3 +239,48 @@ test('无外部依赖的独立包也能按地块试落成组构件，重新校�
     assert.equal(fail.stdout, '')
   }
 })
+
+test('独立建模包按合并后的完整街区导出联动，区分街景轨道和建筑转轴', async (t) => {
+  const { dir, cli, run } = await isolated(t)
+  const patch = { version: 1, theme: 'river', buildings: [{ id: 'river-bath', x: 3, z: 3 }] }
+  const source = join(dir, '增建.json'),
+    base = join(dir, '原图.json')
+  await writeFile(source, JSON.stringify(patch))
+  await writeFile(base, JSON.stringify({ ...patch, buildings: [{ id: 'river-farm', x: 3, z: 4 }] }))
+  for (const animated of [true, false]) {
+    const name = animated ? '动.glb' : '静.glb'
+    const result = cli(
+      'glb',
+      source,
+      name,
+      'storybook',
+      '--streets',
+      '--base',
+      base,
+      ...(animated ? ['--animated'] : []),
+    )
+    const { doc } = await loader(join(dir, name))
+    const roads = doc.nodes.filter((n) => n.name === 'Street')
+    assert.equal(roads.length, 1)
+    assert.equal(roads[0].extras.sites, 1)
+    assert.equal(result.streetSites, 1)
+    assert.equal(result.streetTracks, animated ? 3 : 0)
+    assert.equal(result.axes + result.streetTracks, doc.animations?.[0].channels.length ?? 0)
+    if (!animated) assert.equal(doc.animations, undefined)
+    else {
+      const tracks = doc.animations[0].channels.filter((c) =>
+        doc.nodes[c.target.node].name.startsWith('StreetJoint_'),
+      )
+      assert.equal(tracks.length, 3)
+      assert.deepEqual(new Set(tracks.map((c) => c.target.path)), new Set(['translation', 'rotation']))
+      assert.equal(doc.animations[0].name, 'Mechanisms')
+    }
+  }
+  const single = run('glb', source, '单件.glb', '--streets', '--plot', 'D4')
+  assert.notEqual(single.status, 0)
+  assert.match(single.stderr, /--streets.*--plot/)
+  const empty = run('glb', source, '无街景.glb', '--streets')
+  assert.notEqual(empty.status, 0)
+  assert.match(empty.stderr, /没有联动街景/)
+  assert.ok(!(await readdir(dir)).some((f) => ['单件.glb', '无街景.glb'].includes(f)))
+})

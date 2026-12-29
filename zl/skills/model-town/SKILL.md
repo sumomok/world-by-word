@@ -94,4 +94,6 @@ description: 为万言界四境营造生成可导入的三维建筑、构件和�
 
 玩家需要三维文件时，校验图纸后运行 `node scripts/model.mjs glb proposed.json model.glb real --animated`。省略风格参数可沿用图纸的设置，未指定时为微缩绘本。按需加 `--base 原图.json`，将新图叠加在现有布局上。按需加 `--plot D4`，只导出合并后 D4 的单栋，水平居中。文件名用新路径，已有文件不会覆盖。
 
-不需要运动时省略 `--animated`。读取回执的 `buildings`、`axes` 和 `textures`。只有转轴数大于零才说明 GLB 附有动画。三维文件包含建筑与材质，展示环境和联动规则由沙盘提供。没有实际执行命令时不要声称文件已生成。
+若需联动街景，可用 `node scripts/model.mjs glb proposed.json streets.glb real --streets --animated`。按合并后的整图计算设施，不与单栋 `--plot` 同用。没有联动时请调整布局，或按玩家的交付需求只导出建筑。
+
+不需要运动时省略 `--animated`。读取回执的 `buildings`、`axes`、`streetSites`、`streetTracks` 和 `textures`。当建筑转轴数或街景轨道数大于零时，GLB 附带动画。三维文件包含建筑与材质，选配的街景包含设施与桩脚。地形、水面、道路、展示环境和联动规则由沙盘提供。没有实际执行命令时不要声称文件已生成。

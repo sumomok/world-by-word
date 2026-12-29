@@ -175,7 +175,11 @@ export function placedModels(town, plan) {
     },
   }))
 }
-export async function exportGLB(town, plan, { animated = false, Exporter } = {}) {
+export async function exportGLB(
+  town,
+  plan,
+  { animated = false, Exporter, streets = [], streetSide } = {},
+) {
   const GLTFExporter = Exporter ?? (await import('./glb.js')).GLTFExporter
   const group = new T.Group()
   group.name = town.name
@@ -224,7 +228,21 @@ export async function exportGLB(town, plan, { animated = false, Exporter } = {})
       if (plan.buildings.length > 1) obj.position.set(3 * (x - 3), 0, 3 * (z - 3))
       group.add(obj)
     }
-    const clip = motionClip(joints)
+    let clip = motionClip(joints)
+    if (streets.length) {
+      const { streetAsset } = await import('./town-street-file.js')
+      const { root, tracks } = streetAsset(town.id, group.userData.style, streets, animated, streetSide)
+      root.traverse((obj) => {
+        if (!obj.isMesh) return
+        resources.add(obj.geometry)
+        resources.add(obj.material)
+      })
+      group.add(root)
+      if (tracks.length) {
+        clip ??= new T.AnimationClip('Mechanisms', 20, [])
+        clip.tracks.push(...tracks)
+      }
+    }
     return await new GLTFExporter().parseAsync(group, { binary: true, animations: clip ? [clip] : [] })
   } finally {
     for (const resource of resources) resource.dispose()

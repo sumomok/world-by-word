@@ -25,6 +25,7 @@ test('单文件图鉴的三维展厅、静态和动画导出都由本地模块�
   assert.match(template, /id="board"/)
   assert.match(template, /id="partsLibrary"/)
   assert.match(template, /id="animated"/)
+  assert.match(template, /id="withStreets"/)
   assert.match(template, /id="editParts"/)
   assert.doesNotMatch(template, /src=|href="\/|<script/i)
   const samples = JSON.parse(
@@ -57,6 +58,7 @@ test('单文件图鉴的三维展厅、静态和动画导出都由本地模块�
     'gallery/town-source.js',
     'gallery/town-studio.js',
     'gallery/town-alleys.js',
+    'gallery/town-street-file.js',
     'gallery/town-routes.js',
     'gallery/glb.js',
     'gallery/town-motion.js',
