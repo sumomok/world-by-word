@@ -22,6 +22,12 @@ const frame = `
  <div id="turntable">
   <canvas aria-label="拖动旋转，滚轮或双指缩放三维模型"></canvas>
   <div class="sampleLabels" aria-live="polite"></div>
+  <div id="motionTools" hidden>
+    <button id="runMotion" aria-pressed="false" title="播放或暂停机械运转"><i data-lucide="play"></i><i data-lucide="pause"></i><span>运转</span></button>
+    <input id="motionTime" aria-label="运转时间，单位为秒" title="拖动查看机构位置" type="range" min="0" max="20" step=".01" value="0">
+    <button id="slowMotion" aria-pressed="false" title="四分之一速度" aria-label="慢放到四分之一速度">¼×</button>
+    <button id="clipMotion" title="导出含运转动画的单栋 GLB"><i data-lucide="download"></i>动画 GLB</button>
+  </div>
  </div>
  <div class="studyTools">
    <div class="studyCamera">
@@ -108,7 +114,24 @@ export function openStudio({
   }
   view.lighting(phase)
   const ids = Object.keys(looks)
-  let part
+  let part,
+    playing = false,
+    slow = false
+  function run(play, time) {
+    playing = play
+    $('runMotion').setAttribute('aria-pressed', String(play))
+    $('runMotion').querySelector('span').textContent = play ? '暂停' : '运转'
+    view.motion(play ? (slow ? 0.25 : 1) : 0, time, (t) => {
+      $('motionTime').value = String(t)
+    })
+  }
+  $('runMotion').onclick = () => run(!playing)
+  $('motionTime').oninput = () => run(false, $('motionTime').valueAsNumber)
+  $('slowMotion').onclick = () => {
+    slow = !slow
+    $('slowMotion').setAttribute('aria-pressed', String(slow))
+    if (playing) run(true)
+  }
   const choices = new Map()
   function current() {
     return town.buildings.find((b) => b.id === $('sample').value)
@@ -122,6 +145,8 @@ export function openStudio({
       ...(compare ? { compare: '1' } : {}),
     })
     for (const [id, btn] of choices) btn.setAttribute('aria-pressed', String(id === look))
+    $('motionTools').hidden = !view.movable()
+    $('clipMotion').hidden = !view.movable(look)
     $('compare').setAttribute('aria-pressed', String(compare))
     $('studyName').textContent = current().name + ' · ' + looks[look]
     $('studyInfo').textContent = part.replace ? '手工图纸 · 自定义模型' : current().effect
@@ -132,11 +157,16 @@ export function openStudio({
     $('studyError').hidden = true
     const styles = compare ? ids : [look]
     const counts = view.load(town.id, { ...current(), ...part }, styles)
+    playing = false
+    $('runMotion').setAttribute('aria-pressed', 'false')
+    $('runMotion').querySelector('span').textContent = '运转'
+    $('motionTime').value = '0'
     const labels = styles.map((id, i) => {
       const b = choice(looks[id], () => select(id))
       b.dataset.style = id
       const count = document.createElement('span')
       count.textContent = counts[i].toLocaleString('zh-CN') + ' 三角面'
+      if (view.movable(id)) count.textContent += ' · 可动'
       b.append(count)
       return b
     })
@@ -254,17 +284,20 @@ export function openStudio({
   }
   $('blueprint').onclick = () =>
     download(JSON.stringify(plan(), null, 2), 'application/json', name() + '.json')
-  $('binary').onclick = async () => {
-    $('binary').disabled = true
-    const filename = name() + '.glb'
+  async function saveModel(animated) {
+    const button = $(animated ? 'clipMotion' : 'binary')
+    button.disabled = true
+    const filename = name() + (animated ? '-motion' : '') + '.glb'
     try {
-      download(await exportGLB(town, plan()), 'model/gltf-binary', filename)
+      download(await exportGLB(town, plan(), { animated }), 'model/gltf-binary', filename)
     } catch (e) {
       error(e)
     } finally {
-      $('binary').disabled = false
+      button.disabled = false
     }
   }
+  $('binary').onclick = () => saveModel(false)
+  $('clipMotion').onclick = () => saveModel(true)
   $('bring').onclick = () => {
     exitStudio()
     use(look, part, town, phase)

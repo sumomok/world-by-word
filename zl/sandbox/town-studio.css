@@ -403,3 +403,62 @@
     display: none;
   }
 }
+
+#motionTools:not([hidden]) {
+  display: flex;
+  align-items: center;
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  gap: 6px;
+  padding: 5px;
+  border-radius: 12px;
+  max-width: calc(100% - 14px);
+  background: #101e29e8;
+  box-shadow: 0 3px 15px #09152522;
+}
+#motionTools input {
+  width: clamp(95px, 17vw, 230px);
+  min-width: 0;
+  padding: 0;
+  height: 28px;
+  border: 0;
+  accent-color: #a6ebd2;
+  cursor: ew-resize;
+  touch-action: none;
+}
+#motionTools #runMotion[aria-pressed='false'] .lucide-pause,
+#motionTools #runMotion[aria-pressed='true'] .lucide-play {
+  display: none;
+}
+@media (max-width: 540px) {
+  #motionTools:not([hidden]) {
+    width: min(360px, calc(100% - 10px));
+    bottom: 5px;
+    gap: 4px;
+  }
+  #motionTools input {
+    flex: 1;
+  }
+  #studio #motionTools button {
+    padding-inline: 7px;
+  }
+  #studio #motionTools #clipMotion svg {
+    display: none;
+  }
+}
+#studio button[aria-pressed] {
+  transition: none;
+}
+@media (max-width: 840px), (max-height: 700px) {
+  #turntable:has(#motionTools:not([hidden])) canvas {
+    height: calc(100% - 50px);
+  }
+  #studio #turntable:has(#motionTools:not([hidden])) .sampleLabels {
+    bottom: 50px;
+  }
+  #motionTools:not([hidden]) {
+    bottom: 3px;
+  }
+}

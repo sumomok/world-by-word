@@ -4,6 +4,8 @@ import { buildModel } from './town-models.js'
 import { buildRealModel } from './real-models.js'
 import { buildTechModel } from './tech-models.js'
 import { finishModel } from './town-surfaces.js'
+import { rigModel, motionClip } from './town-motion.js'
+import { packVertices } from './town-packing.js'
 import { cutBox } from './town-bevel.js'
 
 function shape(type, style) {
@@ -103,13 +105,14 @@ export function placedModels(town, plan) {
     },
   }))
 }
-export async function exportGLB(town, plan) {
+export async function exportGLB(town, plan, { animated = false } = {}) {
   const { GLTFExporter } = await import('./glb.js')
   const group = new T.Group()
   group.name = town.name
   group.userData = { theme: town.id, style: plan.style ?? 'storybook' }
   // Clone transforms only for repeated buildings. Reuse the same named
   // physical finishes across every plot so external editors see one palette.
+  const joints = []
   const library = new Map(),
     palette = new Map(),
     resources = new Set()
@@ -117,29 +120,42 @@ export async function exportGLB(town, plan) {
     for (const { x, z, building } of placedModels(town, plan)) {
       const { id, variant, accent, parts, replace, turn = 0 } = building
       const key = JSON.stringify([id, variant, accent, parts, replace])
-      let obj = library.get(key)?.clone()
-      if (!obj) {
+      const source = library.get(key)
+      let obj
+      if (source) {
+        obj = source.model.clone()
+        // A repeated mechanism shares immutable geometry and materials,
+        // but each copy needs a track targeting its own node UUID.
+        for (const joint of source.rig)
+          joints.push({ ...joint, node: obj.getObjectByName(joint.node.name) })
+      } else {
         obj = modelFor(town.id, { ...building, turn: 0 })
+        const rig = animated ? rigModel(obj) : []
+        joints.push(...rig)
         obj.traverse((o) => {
           if (!o.isMesh) return
           resources.add(o.geometry)
+          delete o.geometry.userData.apertures
+          delete o.geometry.userData.rotors
+          packVertices(o.geometry)
           const m = o.material
           if (m.name && palette.has(m.name)) {
             o.material = palette.get(m.name)
-            m.dispose()
+            if (o.material !== m) m.dispose()
           } else {
             if (m.name) palette.set(m.name, m)
             resources.add(m)
           }
         })
-        library.set(key, obj)
+        library.set(key, { model: obj, rig })
       }
       obj.rotation.y = (turn * Math.PI) / 2
       obj.userData = { id, x, z, variant, turn }
       if (plan.buildings.length > 1) obj.position.set(3 * (x - 3), 0, 3 * (z - 3))
       group.add(obj)
     }
-    return await new GLTFExporter().parseAsync(group, { binary: true })
+    const clip = motionClip(joints)
+    return await new GLTFExporter().parseAsync(group, { binary: true, animations: clip ? [clip] : [] })
   } finally {
     for (const resource of resources) resource.dispose()
   }

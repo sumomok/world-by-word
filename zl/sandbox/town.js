@@ -734,7 +734,8 @@ $('glb').onclick = async () => {
   $('glb').disabled = true
   const name = town.id + '-' + style
   try {
-    download(await exportGLB(town, selection()), 'model/gltf-binary', name + '.glb')
+    const animated = $('animated').checked
+    download(await exportGLB(town, selection(), { animated }), 'model/gltf-binary', name + '.glb')
   } catch (e) {
     feedback('导出失败。' + e.message, true)
   } finally {

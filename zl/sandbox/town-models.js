@@ -53,7 +53,8 @@ const softened = cutBox(0.048).attributes.position
 const gem = new T.IcosahedronGeometry(0.5).getAttribute('position')
 
 function sculpt() {
-  const apertures = []
+  const apertures = [],
+    rotors = []
   const coords = [],
     colors = []
   const paint = new T.Color(),
@@ -117,10 +118,16 @@ function sculpt() {
     draw(...args)
     apertures.push([start, coords.length / 3, draw === ring])
   }
+  function rotor(pivot, axis, rpm, draw) {
+    const start = coords.length / 3
+    draw()
+    rotors.push({ start, end: coords.length / 3, pivot, axis, rpm })
+  }
   function finish(name) {
     const g = new T.BufferGeometry()
     g.setAttribute('position', new T.Float32BufferAttribute(coords, 3))
     g.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+    if (rotors.length) g.userData.rotors = rotors
     if (apertures.length) g.userData.apertures = apertures
     // Soft contact tint at plinth level and a warmer edge on top faces.
     g.computeVertexNormals()
@@ -142,11 +149,11 @@ function sculpt() {
     group.add(m)
     return group
   }
-  return { box, beam, orb, quad, tri, ring, opening, finish }
+  return { box, beam, orb, quad, tri, ring, opening, rotor, finish }
 }
 
 export function buildModel(theme, building) {
-  const { box, beam, orb, quad, tri, ring, opening, finish } = sculpt()
+  const { box, beam, orb, quad, tri, ring, opening, rotor, finish } = sculpt()
   const { form, name, variant = 0, accent } = building
   const river = theme === 'river',
     snow = theme === 'snow',
@@ -727,25 +734,38 @@ export function buildModel(theme, building) {
         animal(0.57, 0.618)
       } else {
         room(-0.256, 0, -0.258, 1.393, 1.253, 1.523, 0.664)
-        box(water, 0.287, 0.047, 0.737, 1.673, 0.088, 0.92)
-        wheel(0.261, 0.906, 0.77, 0.809, sky ? gold : post)
-        if (river)
-          for (let i = 0; i < 12; i++)
-            box(
-              roofColor,
-              0.261 + 0.803 * cos((i * PI) / 6),
-              0.906 + 0.803 * sin((i * PI) / 6),
-              0.755,
-              0.126,
-              0.322,
-              0.491,
-              0,
-              0,
-              (i * PI) / 6,
-            )
-        if (snow)
+        if (river) box(water, 0.287, 0.047, 0.737, 1.673, 0.088, 0.92)
+        else {
+          box(base, 0.283, 0.01, 0.73, 1.683, 0.02, 0.916)
+          for (const z of [0.435, 1.132]) box(trim, 0.283, 0.049, z, 1.684, 0.061, 0.068)
+        }
+        // Shaft seats in the wall, the paddles just dip into the channel.
+        box(dark, 0.261, 0.906, 0.574, 0.201, 0.201, 0.629)
+        box(trim, 0.261, 0.906, 0.614, 0.248, 0.248, 0.106)
+        rotor([0.261, 0.906, 0.881], [0, 0, 1], snow ? -12 : sky ? 9 : -6, () => {
+          wheel(0.261, 0.906, 0.881, 0.794, sky ? gold : post)
+          for (let i = 0; i < 12; i++) {
+            const a = (i * PI) / 6
+            const at = (radius, z) => [0.261 + radius * cos(a), 0.906 + radius * sin(a), z]
+            if (river) {
+              box(roofColor, ...at(0.803, 0.881), 0.112, 0.225, 0.342, 0, 0, a)
+              box(trim, ...at(0.826, 1.056), 0.071, 0.204, 0.027, 0, 0, a)
+              box(dark, ...at(0.676, 0.881), 0.148, 0.047, 0.155, 0, 0, a)
+            } else if (snow) {
+              // Alternating chisel edges on the mill's circular saw.
+              box(base, ...at(0.791, 0.949), 0.12, 0.162, 0.042, 0, 0, a + 0.364)
+              box(ivory, ...at(0.803, 0.972), 0.056, 0.153, 0.018, 0, 0, a + 0.364)
+            } else {
+              orb(i % 2 ? flag : gold, ...at(0.791, 0.97), 0.129)
+              beam(trim, at(0.312, 0.881), at(0.787, 0.905), 0.038)
+            }
+          }
+          if (sky) orb(flag, 0.261, 0.906, 1.077, 0.332)
+        })
+        if (snow) {
+          box(post, -0.866, 0.064, 0.699, 0.715, 0.128, 0.389)
           for (let i = 0; i < 3; i++) box(trim, -0.886, 0.181 + i * 0.133, 0.711, 0.739, 0.12, 0.361)
-        if (sky) orb(flag, 0.26, 0.906, 1, 0.333)
+        }
       }
       break
     case 'farm':
@@ -896,22 +916,77 @@ export function buildModel(theme, building) {
         )
       }
       ring(post, 0, 0.39, 0, 0.709, 0.869, 0.558, 8)
+      box(wall, 0, 0.752, 0.598, 0.503, 0.756, 0.233)
+      doorway(0, 0.388, 0.726, dune || sky ? 0.459 : 0.622, 0.409)
+      for (let j = 0; j < 3; j++)
+        box(base, 0, 0.0675 + j * 0.065, 1.123 - 0.125 * j, 0.683 - 0.053 * j, 0.135 + j * 0.13, 0.214)
+      for (let j = 1; j < 8; j++) {
+        const a = (j * turn) / 8
+        const at = (r, y) => [sin(a) * r, y, cos(a) * r]
+        box(dark, ...at(0.641, 0.86), 0.238, 0.361, 0.108, 0, a)
+        opening(box, river ? light : flag, ...at(0.698, 0.857), 0.161, 0.271, 0.024, 0, a)
+        box(trim, ...at(0.711, 0.857), 0.021, 0.272, 0.022, 0, a)
+        box(trim, ...at(0.683, 0.66), 0.289, 0.054, 0.114, 0, a)
+      }
       ring(roofColor, 0, 1.24, 0, 0.823, 0.211, 0.916, 8)
       ring(gold, 0, 1.442, 0, 0.921, 0.076, 0.936, 8)
-      box(dark, 0, 1.694, 0, 0.16, 0.475, 0.162)
+      for (let i = 0; i < 8; i++) {
+        const a = ((i + 0.5) * turn) / 8,
+          p = (r, y) => [r * sin(a), y, r * cos(a)]
+        beam(trim, p(0.643, 0.397), p(0.516, 1.234), 0.063)
+        orb(gold, ...p(0.601, 0.859), 0.083)
+        box(flag, ...p(0.826, 1.389), 0.182, 0.08, 0.075, 0, a)
+      }
+      ring(dark, 0, 1.509, 0, 0.373, 0.094, 0.341, 12)
       if (snow || river) {
-        beam(trim, [-0.706, 1.608, 0.453], [0.577, 2.327, -0.396], 0.214)
-        beam(flag, [0.229, 2.132, -0.167], [0.67, 2.37, -0.461], 0.349)
-        pennant(-0.59, 1.47, -0.448, 1.141)
+        // Altazimuth mount. The eyepiece clears the graduated circle over a
+        // full revolution. A polished lens sits inside the objective hood.
+        ring(trim, 0, 1.591, 0, 0.266, 0.093, 0.237, 12)
+        rotor([0, 1.683, 0], [0, 1, 0], snow ? 3 : -3, () => {
+          ring(post, 0, 1.678, 0, 0.223, 0.159, 0.172, 12)
+          const at = (u, v = 0, q = 0) => [
+            u * 0.842 + v * 0.538,
+            2.103 + 0.393 * u + q,
+            -u * 0.538 + v * 0.842,
+          ]
+          for (const side of sides) {
+            beam(gold, at(0, 0.116 * side, -0.303), at(0, 0.184 * side), 0.067)
+            orb(roofColor, ...at(0, 0.201 * side), 0.146)
+          }
+          beam(dark, at(0, -0.177), at(0, 0.177), 0.083)
+          beam(trim, at(-0.712), at(0.486), 0.214)
+          beam(roofColor, at(-0.867), at(-0.613), 0.138)
+          beam(dark, at(-0.904), at(-0.855), 0.177)
+          beam(flag, at(0.208), at(0.751), 0.323)
+          for (const i of [-0.535, -0.417, 0.092, 0.264, 0.701]) {
+            beam(gold, at(i), at(i + 0.054), i > 0.1 ? 0.348 : 0.234)
+          }
+          beam(dark, at(0.742), at(0.841), 0.365)
+          beam(snow ? 0x73c9ed : 0x54b3ac, at(0.831), at(0.86), 0.283)
+          orb(ivory, ...at(0.865, -0.06, 0.073), 0.058)
+          // Secondary finder scope.
+          for (const u of [-0.226, 0.066]) beam(post, at(u, 0, 0.1), at(u, 0, 0.229), 0.045)
+          beam(base, at(-0.318, 0, 0.215), at(0.147, 0, 0.215), 0.088)
+        })
       } else {
+        // The three polar rings share bearings but run at distinct rates.
+        ring(trim, 0, 1.602, 0, 0.049, 1.766, 0.049, 8)
+        const y = 2.483
         for (let j = 0; j < 3; j++) {
           const tilt = (j * PI) / 3,
-            r = 0.596 + j * 0.104
-          const pt = (a) => [r * cos(a) * cos(tilt), 2.234 + r * sin(a), r * cos(a) * sin(tilt)]
-          for (let i = 0; i < 16; i++)
-            beam(j === 1 ? flag : gold, pt((i * PI) / 8), pt(((i + 1) * PI) / 8), 0.067)
+            r = 0.516 + j * 0.155
+          const pt = (a) => [r * cos(a) * cos(tilt), y + r * sin(a), r * cos(a) * sin(tilt)]
+          rotor([0, y, 0], [0, 1, 0], [9, -6, 3][j], () => {
+            for (let i = 0; i < 24; i++) {
+              const a = (i * turn) / 24
+              beam(j === 1 ? flag : gold, pt(a), pt(a + turn / 24), 0.047)
+              if (i % 3 === 0) orb(i % 6 ? ivory : trim, ...pt(a), 0.083)
+            }
+            orb(j === 2 ? flag : gold, ...pt(PI / 6), 0.143)
+          })
         }
-        orb(sky ? 0x51f5e2 : flag, 0, 2.234, 0, 0.509)
+        orb(sky ? 0x51f5e2 : flag, 0, y, 0, 0.501)
+        orb(gold, 0, 3.387, 0, 0.134)
       }
       break
     case 'stable':
@@ -1142,8 +1217,31 @@ export function buildModel(theme, building) {
         beam(trim, point(a), point(b), 0.04)
         ring(post, sin(a) * 0.678, 2.614, cos(a) * 0.678, 0.02, 0.246, 0.02, 5)
       }
-      opening(ring, light, 0, 2.634, 0, 0.405, 0.689, 0.411, 8)
-      corners((s, t) => box(post, s * 0.332, 2.987, t * 0.331, 0.063, 0.722, 0.061))
+      // Rotating drum lens with two open faces and brass shutters.
+      opening(ring, light, 0, 2.657, 0, 0.281, 0.647, 0.28, 12)
+      for (const y of [2.615, 3.284]) ring(trim, 0, y, 0, 0.434, 0.061, 0.437, 12)
+      rotor([0, 2.988, 0], [0, 1, 0], sky ? 6 : 3, () => {
+        for (const side of sides) {
+          for (let i = -1; i <= 1; i++) {
+            const a = 0.406 * i
+            box(
+              i === 0 ? flag : roofColor,
+              side * 0.345 * cos(a),
+              2.982,
+              -side * 0.345 * sin(a),
+              0.064,
+              0.621,
+              0.151,
+              0,
+              a,
+            )
+          }
+          box(gold, side * 0.383, 2.982, 0, 0.026, 0.583, 0.054)
+          for (let i = 0; i < 6; i++) box(ivory, 0, 2.724 + i * 0.102, side * 0.296, 0.317, 0.039, 0.078)
+          for (const k of sides) box(trim, side * 0.151, 2.982, k * 0.312, 0.032, 0.619, 0.06)
+        }
+      })
+      corners((s, t) => box(post, s * 0.354, 2.987, t * 0.354, 0.063, 0.722, 0.061))
       cap(0, 3.331, 0, 0.657)
       break
     case 'bath':
@@ -1209,6 +1307,40 @@ export function buildModel(theme, building) {
       else box(post, 0, 0.257, -0.948, 1.361, 0.431, 0.173)
       break
     case 'wind':
+      for (let i = 0; i < 12; i++) {
+        const a = (i * turn) / 12
+        if (i !== 0) box(base, 0.789 * sin(a), 0.115, 0.789 * cos(a) - 0.181, 0.385, 0.23, 0.297, 0, a)
+        if (i !== 0) box(trim, 0.796 * sin(a), 0.225, 0.796 * cos(a) - 0.181, 0.392, 0.035, 0.31, 0, a)
+      }
+      for (let i = 0; i < 3; i++)
+        box(base, 0, 0.039 + i * 0.0295, 1.075 - i * 0.099, 0.826 - i * 0.093, 0.078 + i * 0.059, 0.219)
+      ring(dark, 0, 0.324, -0.181, 0.726, 0.076, 0.718, 8)
+      ring(trim, 0, 1.731, -0.181, 0.458, 0.093, 0.445, 8)
+      ring(post, 0, 1.814, -0.181, 0.493, 0.084, 0.503, 8)
+      for (let i = 1; i < 8; i++) {
+        const a = ((i + 0.5) * turn) / 8
+        const at = (r, y) => [r * sin(a), y, r * cos(a) - 0.181]
+        beam(i % 2 ? trim : post, at(0.65, 0.39), at(0.405, 1.779), 0.051)
+        orb(gold, ...at(0.62, 0.633), 0.066)
+      }
+      if (snow) tree(-0.854, -0.71, 1.048)
+      else if (river) {
+        for (const i of sides) {
+          box(base, i * 0.955, 0.057, 0.227, 0.367, 0.114, 0.963)
+          box(water, i * 0.955, 0.116, 0.226, 0.291, 0.027, 0.891)
+          for (const j of [-1, 1]) box(post, i * 0.955 + j * 0.155, 0.119, 0.224, 0.032, 0.079, 0.955)
+          for (const j of [-1, 0, 1]) box(ivory, i * 0.947, 0.129, 0.225 + j * 0.26, 0.206, 0.013, 0.046)
+        }
+      } else if (dune) {
+        crate(-0.916, 0.006, 0.314, 0.332)
+        crate(-0.817, 0.006, 0.611, 0.254)
+        for (const i of sides) ring(trim, i * 0.752, 0, -0.661, 0.084, 0.735, 0.066, 8)
+      } else {
+        for (const s of sides) {
+          ring(trim, s * 0.852, 0, -0.443, 0.134, 0.717, 0.063, 8)
+          lamp(s * 0.852, 0.821, -0.443)
+        }
+      }
       ring(base, 0, 0, -0.181, 0.782, 0.278, 0.74, 8)
       ring(wall, 0, 0.276, -0.181, 0.717, 1.62, 0.399, 8)
       for (let i = 0; i < 8; i++) {
@@ -1230,17 +1362,63 @@ export function buildModel(theme, building) {
       box(wall, 0, 0.401, 0.656, 0.531, 0.589, 0.241)
       doorway(0, 0.191, 0.793, 0.429, 0.362)
       cap(0, 1.892, -0.181, 0.643)
-      box(post, 0, 1.7, 0.28, 0.19, 0.193, 0.766)
-      const blades = sky ? 6 : 4
-      for (let i = 0; i < blades; i++) {
-        const a = (i * turn) / blades + 0.362 + 0.087 * v
-        const point = (r) => [cos(a) * r, sin(a) * r + 1.697, 0.724]
-        beam(post, point(0), point(1.193), 0.077)
-        box(i % 2 ? flag : ivory, ...point(0.799), 0.768, 0.233, 0.059, 0, 0, a)
-        for (const f of [0.48, 0.63, 0.78, 0.93]) box(trim, ...point(f), 0.025, 0.226, 0.064, 0, 0, a)
-        box(trim, ...point(1.123), 0.051, 0.244, 0.065, 0, 0, a)
+      // The sails sweep in front of the entry as well as the cap.
+      // Two braces carry the projecting shaft bearing.
+      box(post, 0, 1.697, 0.563, 0.176, 0.18, 0.859)
+      box(dark, 0, 1.697, 0.813, 0.235, 0.235, 0.169)
+      for (const side of sides) {
+        beam(trim, [side * 0.292, 1.417, 0.143], [0, 1.676, 0.814], 0.076)
+        box(gold, side * 0.122, 1.697, 0.813, 0.027, 0.075, 0.079)
       }
-      orb(gold, 0, 1.697, 0.733, 0.314)
+      rotor([0, 1.697, 1.005], [0, 0, 1], sky ? -12 : dune ? 6 : 9, () => {
+        const blades = sky ? 6 : 4
+        for (let i = 0; i < blades; i++) {
+          const a = (i * turn) / blades + 0.362 + 0.087 * v
+          const point = (r, t = 0, z = 1.005) => [
+            cos(a) * r - sin(a) * t,
+            sin(a) * r + cos(a) * t + 1.697,
+            z,
+          ]
+          const sail = i % 2 ? flag : ivory
+          beam(post, point(0), point(1.158), 0.077)
+          if (sky) {
+            for (let j = 0; j < 4; j++)
+              box(
+                j === 3 ? gold : sail,
+                ...point(0.526 + j * 0.167, 0.055 - j * 0.018),
+                0.187,
+                0.256 - j * 0.033,
+                0.048,
+                0,
+                0,
+                a + 0.23,
+              )
+          } else if (snow) {
+            for (let j = 0; j < 6; j++)
+              box(
+                j === 5 ? flag : ivory,
+                ...point(0.465 + j * 0.124, 0.022, 1.042),
+                0.105,
+                0.288,
+                0.043,
+                0,
+                0,
+                a,
+              )
+          } else {
+            box(sail, ...point(0.789, 0.021), 0.768, 0.244, 0.054, 0, 0, a)
+            for (const f of [0.485, 0.646, 0.808, 0.97, 1.136])
+              box(trim, ...point(f, 0.021), 0.026, 0.264, 0.067, 0, 0, a)
+            if (dune)
+              for (const j of sides)
+                box(roofColor, ...point(0.786, 0.021 + j * 0.111, 1.041), 0.754, 0.026, 0.023, 0, 0, a)
+          }
+          beam(trim, point(0.306), point(0.951, -0.111), 0.03)
+          orb(gold, ...point(0.279, 0, 1.049), 0.064)
+        }
+        orb(gold, 0, 1.697, 1.026, 0.314)
+        orb(roofColor, 0, 1.697, 1.159, 0.143)
+      })
       break
     case 'archive':
       room(0, 0, -0.082, 1.851, 1.446, 1.261, 0.327)
@@ -1259,6 +1437,11 @@ export function buildModel(theme, building) {
   const mesh = result.children[0]
   const high = form === 'tower' || form === 'beacon'
   mesh.scale.set([1, 0.954, 1, 0.969][v], [1, 1.074, 0.943, 1.123][v], [1, 1, 0.936, 0.923][v])
+  // Keep the swept planes circular at each variation.
+  if (mesh.geometry.userData.rotors?.length) {
+    if (form === 'beacon' || form === 'observatory') mesh.scale.z = mesh.scale.x
+    else mesh.scale.x = mesh.scale.y = [1, 0.954, 0.943, 1.023][v]
+  }
   mesh.geometry.computeBoundingBox()
   const maxY = mesh.geometry.boundingBox.max.y
   mesh.scale.y = Math.min(mesh.scale.y, (high ? 4.45 : 3.55) / maxY)

@@ -31,6 +31,8 @@ const files = {
   '/town-terrain.js': 'sandbox/town-terrain.js',
   '/real-models.js': 'sandbox/real-models.js',
   '/tech-models.js': 'sandbox/tech-models.js',
+  '/town-packing.js': 'sandbox/town-packing.js',
+  '/town-motion.js': 'sandbox/town-motion.js',
   '/town-kit.js': 'sandbox/town-kit.js',
   '/town-models.js': 'sandbox/town-models.js',
   '/town-scene.js': 'sandbox/town-scene.js',

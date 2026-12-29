@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { cutBox } from './town-bevel.js'
-import { finishModel } from './town-surfaces.js'
+import { finishModel, recordRotor } from './town-surfaces.js'
 
 const { sin, cos, PI, abs, min, max, floor, hypot } = Math
 const TAU = 2 * PI
@@ -77,6 +77,9 @@ const cube = new T.BoxGeometry().toNonIndexed().attributes.position
 const oval = new T.SphereGeometry(0.5, 12, 8).toNonIndexed().attributes.position
 const ball = new T.IcosahedronGeometry(0.5).attributes.position
 const up = vec(0, 1, 0)
+const axleX = [1, 0, 0],
+  axleY = [0, 1, 0],
+  axleZ = [0, 0, 1]
 
 // Assemble triangles in local frames. A facade and all of its trim can be
 // copied onto the opposite gable without mirroring the face winding.
@@ -99,6 +102,13 @@ function atelier() {
     S = c * old[4] + s * old[3]
     build()
     ;[X, Y, Z, C, S] = old
+  }
+  // Positions are batched in the parcel frame, including nested rear and
+  // side work bays. Transform the axis as a direction, never as a point.
+  function spin([x, y, z], [a, b, c], rpm, build) {
+    const pivot = [X + C * x + S * z, Y + y, Z + C * z - S * x]
+    const axis = [C * a + S * c, b, C * c - S * a].map((t) => (abs(t) < 1e-12 ? 0 : t))
+    recordRotor(batches, pivot, axis, rpm, build)
   }
   function begin([kind, paint]) {
     const batch = (batches[kind] ??= { positions: [], colors: [] })
@@ -218,23 +228,57 @@ function atelier() {
   function finish(name, variant) {
     // Keep attached details within the parcel; shrink the whole miniature
     // together rather than clipping the ends of rafters.
+    const shaftDirections = new Set()
     let radius = 0,
       bottom = Infinity,
       top = 0
-    for (const { positions: p } of Object.values(batches)) {
+    for (const { positions: p, rotors = [] } of Object.values(batches)) {
       for (let i = 0; i < p.length; i += 3) {
         radius = max(radius, abs(p[i]), abs(p[i + 2]))
         bottom = min(bottom, p[i + 1])
         top = max(top, p[i + 1])
       }
+      // A sail may initially lie on a diagonal. Fit the swept circle of
+      // every moving vertex, not just the rest pose, before parcel scaling.
+      for (const {
+        start,
+        end,
+        pivot: [x, y, z],
+        axis: [a, b, c],
+      } of rotors) {
+        shaftDirections.add(abs(a) === 1 ? 'x' : abs(b) === 1 ? 'y' : abs(c) === 1 ? 'z' : 'oblique')
+        const rx = hypot(b, c),
+          ry = hypot(a, c),
+          rz = hypot(a, b)
+        for (let i = start * 3; i < end * 3; i += 3) {
+          const u = p[i] - x,
+            v = p[i + 1] - y,
+            w = p[i + 2] - z
+          const t = u * a + v * b + w * c
+          const r = hypot(u - t * a, v - t * b, w - t * c)
+          radius = max(radius, abs(x + t * a) + rx * r, abs(z + t * c) + rz * r)
+          top = max(top, y + t * b + ry * r)
+        }
+      }
     }
     const scale = min(1, 1.294 / radius)
-    const tall = min([1, 1.054, 0.965, 1.099][variant] * scale, 4.48 / (top - bottom))
-    const width = scale * [1, 0.972, 1, 0.974][variant],
+    let tall = min([1, 1.054, 0.965, 1.099][variant] * scale, 4.48 / (top - bottom))
+    let width = scale * [1, 0.972, 1, 0.974][variant],
       depth = scale * [1, 1, 0.964, 0.948][variant]
+    // A rigid wheel stays circular in the finished world frame. Dissimilar
+    // shaft directions constrain all three dimensions to one common scale.
+    if (shaftDirections.size > 1 || shaftDirections.has('oblique')) {
+      width = tall = depth = min(width, tall, depth)
+    } else if (shaftDirections.has('x')) tall = depth = min(tall, depth)
+    else if (shaftDirections.has('y')) width = depth = min(width, depth)
+    else if (shaftDirections.has('z')) width = tall = min(width, tall)
     // Darken splash zones and recesses in porous surfaces. The world-space
     // field stays continuous across the seams of individual facing stones.
-    for (const [kind, { positions: p, colors: c }] of Object.entries(batches)) {
+    for (const [kind, { positions: p, colors: c, rotors = [] }] of Object.entries(batches)) {
+      for (const motion of rotors) {
+        const [x, y, z] = motion.pivot
+        motion.pivot = [x * width, (y - bottom) * tall, z * depth]
+      }
       const porous = ['wood', 'plaster', 'stone'].includes(kind)
       for (let i = 0; i < p.length; i += 3) {
         if (porous) {
@@ -256,11 +300,11 @@ function atelier() {
     }
     return finishModel(name, batches, 'real')
   }
-  return { finish, place, box, round, rock, beam, tri, quad, lathe, cyl, rod, hoop }
+  return { finish, place, spin, box, round, rock, beam, tri, quad, lathe, cyl, rod, hoop }
 }
 
 export function buildRealModel(theme, building) {
-  const { finish, place, box, round, rock, beam, tri, quad, lathe, cyl, rod, hoop } = atelier()
+  const { finish, place, spin, box, round, rock, beam, tri, quad, lathe, cyl, rod, hoop } = atelier()
   const { name, form, accent, variant = 0 } = building
   const river = theme === 'river',
     sky = theme === 'sky',
@@ -1559,26 +1603,130 @@ export function buildRealModel(theme, building) {
       line(22, w, (u, j) => box(j % 2 ? cream : roof, u, 0.123, 0.052, w * 0.038, 0.043, 0.017))
     })
   }
-  function wheel(x, y, z, r, blade = false) {
-    const m = sky ? brass : iron
-    const pt = (a, t, d) => [x + r * t * cos(a), y + r * t * sin(a), z + d]
-    circle(24, (a, j) => {
-      const b = a + TAU / 24
-      for (const s of sides) {
-        const off = s * 0.131
-        beam(vary(wood), pt(a, 0.882, off), pt(b, 0.882, off), 0.058)
-        beam(m, pt(a, 0.903, off + 0.027 * s), pt(b, 0.903, off + 0.027 * s), 0.023)
-        if (j % 3 === 0) {
-          beam(oak, pt(a, 0.146, off), pt(a, 0.919, off), 0.046, 0.034)
-          rock(m, ...pt(a, 0.873, off + 0.041 * s), 0.036)
+
+  // Two cheek plates carry the spokes. The axle extends beyond them to
+  // bearings on the trestles, clear of the blades and their fasteners.
+  function millWheel(x, y, z, r) {
+    place(x, y, z, 0, () => {
+      const m = sky ? brass : iron
+      const point = (a, t, d) => [r * t * cos(a), r * t * sin(a), d]
+      const half = snow ? 0.071 : 0.123
+      // Four anchor bolts and the bearing caps are fixed.
+      for (const front of sides) {
+        const d = front * 0.261
+        for (const side of sides) {
+          const foot = [side * 0.486, 0.149 - y, d]
+          beam(woodDark, foot, [0, 0, d], 0.069)
+          box(iron, foot[0], foot[1] + 0.041, d, 0.124, 0.073, 0.123)
         }
+        box(wood, 0, -0.058, d, 0.327, 0.124, 0.118)
+        rod(m, [0, 0, d - 0.053], [0, 0, d + 0.053], 0.091, 18)
+        for (const side of sides) rod(m, [0.118 * side, -0.129, d], [0.118 * side, 0.038, d], 0.015)
       }
-      if (blade) box(vary(oak), ...pt(a, 0.932, 0), 0.126, 0.03, 0.373, 0, 0, a + 0.18)
-      else box(m, ...pt(a, 0.941, 0.155), 0.134, 0.047, 0.082, 0, 0, a - 0.113)
+      rod(woodDark, [0, 0, -0.545], [0, 0, 0.335], 0.064, 16)
+      spin([0, 0, 0], axleZ, snow ? -18 : sky ? 6 : 3, () => {
+        for (const s of sides) {
+          const d = s * half
+          hoop(wood, [0, 0, d], axleX, axleY, r * 0.844, 0.034, 32)
+          hoop(m, [0, 0, d + s * 0.027], axleX, axleY, r * 0.854, 0.016, 32)
+          circle(8, (a) => {
+            beam(oak, point(a, 0.061, d), point(a, 0.884, d), 0.059, 0.043)
+            beam(wood, point(a, 0.431, d), point(a + 0.362, 0.855, d), 0.034, 0.028)
+            rod(m, point(a, 0.842, d + s * 0.012), point(a, 0.842, d + s * 0.056), 0.017, 7)
+          })
+        }
+        rod(oak, [0, 0, -half - 0.04], [0, 0, half + 0.04], 0.104, 20)
+        for (const s of sides) {
+          rod(m, [0, 0, s * (half + 0.03)], [0, 0, s * (half + 0.053)], 0.118, 20)
+          circle(8, (a) =>
+            rod(
+              brass,
+              point(a, 0.119, s * (half + 0.05)),
+              point(a, 0.119, s * (half + 0.061)),
+              0.012,
+              6,
+            ),
+          )
+        }
+        if (snow) {
+          // A thin toothed annulus around the drive wheel. The radial
+          // clearance is based on the actual tooth tips.
+          const n = 44
+          circle(n, (a, i) => {
+            const b = a + TAU / n
+            for (const s of sides) {
+              const d = 0.032 * s
+              const A = point(a, 0.79, d),
+                B = point(b, 0.79, d),
+                C = point(b, 0.935, d),
+                D = point(a, 0.935, d)
+              const tip = point(b - 0.017, 1, d)
+              if (s > 0) {
+                quad(iron, A, D, C, B)
+                tri(slate, D, tip, C)
+              } else {
+                quad(iron, B, C, D, A)
+                tri(slate, C, tip, D)
+              }
+            }
+            quad(
+              iron,
+              point(a, 0.79, 0.032),
+              point(b, 0.79, 0.032),
+              point(b, 0.79, -0.032),
+              point(a, 0.79, -0.032),
+            )
+            const tooth = [point(a, 0.935, 0), point(b - 0.017, 1, 0), point(b, 0.935, 0)]
+            for (let j = 0; j < 2; j++) {
+              const depth = (p, s) => [p[0], p[1], 0.032 * s]
+              const u = tooth[j],
+                v = tooth[j + 1]
+              quad(j ? iron : slate, depth(u, -1), depth(v, -1), depth(v, 1), depth(u, 1))
+            }
+            if (i % 2 === 0) box(wood, ...point(a, 0.819, 0), 0.062, 0.021, 0.149, 0, 0, a)
+          })
+        } else {
+          circle(24, (a) => {
+            // Paired planks form a shallow scoop at each rim position.
+            box(vary(oak), ...point(a, 0.908, 0), 0.135, 0.037, 0.362, 0, 0, a + 0.167)
+            box(wood, ...point(a + 0.051, 0.972, 0), 0.024, 0.089, 0.337, 0, 0, a - 0.122)
+            for (const s of sides)
+              box(m, ...point(a, 0.883, 0.162 * s), 0.113, 0.043, 0.023, 0, 0, a + 0.167)
+          })
+          if (sky) {
+            hoop(brass, [0, 0, 0.163], axleX, axleY, 0.743, 0.012, 48)
+            circle(8, (a) => rock(jade, ...point(a, 0.887, 0.174), 0.072))
+          }
+        }
+      })
     })
-    rod(woodDark, [x, y, z - 0.327], [x, y, z + 0.215], r * 0.154, 16)
-    rod(m, [x, y, z + 0.193], [x, y, z + 0.248], r * 0.117, 16)
-    rod(brass, [x, y, z + 0.243], [x, y, z + 0.272], r * 0.069, 6)
+  }
+  // A grooved sheave turns inside a fixed bearing. The cable, when present,
+  // runs along the groove and remains independent of the two flanges.
+  function sheave(x, y, z, r, rpm, cable = false) {
+    place(x, y, z, 0, () => {
+      const pt = (a, t, d) => [t * r * cos(a), t * r * sin(a), d]
+      spin([0, 0, 0], axleZ, rpm, () => {
+        rod(bronze, [0, 0, -0.071], [0, 0, 0.095], r * 0.244, 16)
+        rod(iron, [0, 0, 0.092], [0, 0, 0.119], r * 0.139, 8)
+        for (const s of sides) {
+          hoop(iron, [0, 0, 0.032 * s], axleX, axleY, r * 0.959, r * 0.058, 36)
+          circle(8, (a) => {
+            beam(oak, pt(a, 0.158, 0.031 * s), pt(a, 0.948, 0.031 * s), r * 0.104, 0.026)
+            rod(brass, pt(a, 0.936, 0.029 * s), pt(a, 0.936, 0.052 * s), 0.011, 7)
+          })
+        }
+        hoop(woodDark, [0, 0, 0], axleX, axleY, r * 0.867, 0.029, 36)
+        if (!cable)
+          circle(24, (a) => box(iron, ...pt(a, 0.978, 0), r * 0.132, r * 0.094, 0.094, 0, 0, a))
+      })
+      if (cable) {
+        const radius = 0.867 * r + 0.042
+        const p = (t) => [radius * cos(t), radius * sin(t), 0]
+        for (let j = 0; j < 24; j++) rod(iron, p((PI * j) / 24), p((PI * (j + 1)) / 24), 0.011, 7, false)
+        for (const side of sides) rod(iron, [side * radius, 0, 0], [side * radius, -2.4, 0], 0.011, 7)
+      }
+    })
   }
   function furnace(x, y, z, w, h) {
     const r = w / 2
@@ -1675,25 +1823,40 @@ export function buildRealModel(theme, building) {
         // Winding spindles and the wooden flywheel of the silk reel.
         const x = 0.372,
           y = 0.651
-        for (const z of [-0.105, 0.105]) {
-          hoop(wood, [x, y, z], [1, 0, 0], [0, 1, 0], 0.229, 0.019)
+
+        for (const z of [-0.152, 0.152]) {
           for (const side of sides) beam(wood, [x + 0.194 * side, 0.379, z], [x, y, z], 0.031)
-          circle(6, (a) => {
-            const p = [x + 0.23 * sin(a), y + 0.23 * cos(a), z]
-            beam(oak, [x, y, z], p, 0.024)
-            if (z > 0) rod(linen, [p[0], p[1], -0.121], p, 0.037, 8)
-          })
+          rod(bronze, [x, y, z - 0.018], [x, y, z + 0.018], 0.043, 12)
         }
-        rod(bronze, [x, y, -0.124], [x, y, 0.171], 0.039)
-        beam(iron, [x, y, 0.17], [x + 0.082, y + 0.088, 0.17], 0.023)
-        rod(wood, [x + 0.082, y + 0.088, 0.17], [x + 0.082, y + 0.088, 0.266], 0.024)
+        rod(iron, [x, y, -0.193], [x, y, 0.22], 0.022)
+        spin([x, y, 0], axleZ, -12, () => {
+          for (const z of [-0.083, 0.083]) {
+            hoop(wood, [x, y, z], axleX, axleY, 0.222, 0.019)
+            circle(6, (a) => {
+              const p = [x + 0.222 * sin(a), y + 0.222 * cos(a), z]
+              beam(oak, [x, y, z], p, 0.024)
+              if (z > 0) rod(linen, [p[0], p[1], -0.101], [p[0], p[1], 0.101], 0.021, 8)
+            })
+          }
+          rod(wood, [x, y, -0.108], [x, y, 0.108], 0.043)
+          beam(iron, [x, y, 0.209], [x + 0.082, y + 0.088, 0.209], 0.023)
+          rod(wood, [x + 0.082, y + 0.088, 0.201], [x + 0.082, y + 0.088, 0.283], 0.021)
+          rod(brass, [x, y, 0.196], [x, y, 0.227], 0.031, 9)
+        })
+        // A travelling thread cannot cross the spinning spokes. Lead it
+        // over fixed guides at the tangent to the full take-up diameter.
+        for (const z of [-0.156, 0.156]) beam(wood, [x - 0.107, 0.379, z], [x - 0.273, 0.904, z], 0.022)
+        rod(oak, [x - 0.273, 0.904, -0.166], [x - 0.273, 0.904, 0.166], 0.013)
+        rod(hemp, [x - 0.273, 0.921, -0.126], [x - 0.273, 0.921, 0.126], 0.009)
         line(4, 0.659, (u, j) => {
           const x = u - 0.309,
             h = 0.169 + 0.034 * j
           cyl(oak, x, 0.378, 0.064, 0.076, 0.028)
           cyl(linen, x, 0.406, 0.064, 0.056, h)
           cyl(oak, x, 0.405 + h, 0.064, 0.079, 0.022)
-          rod(hemp, [x, 0.423 + h, 0.064], [0.374, 0.885, 0.071 - j * 0.041], 0.005, 5)
+          const guide = [0.099, 0.918, 0.065 - j * 0.041]
+          rod(hemp, [x, 0.423 + h, 0.064], guide, 0.005, 5)
+          rod(hemp, guide, [0.372, 0.902, guide[2]], 0.005, 5)
         })
       }
     })
@@ -2023,11 +2186,25 @@ export function buildRealModel(theme, building) {
           if (i) place(0, y, w * 0.505, 0, () => rail(w, 0.241, 0.047))
         }
         room(0, 2.807, 0, 1.103, 1.046, 0.81, 0.399, 'open')
-        wheel(0, 3.276, 0.666, 0.386)
-        for (const s of sides) rod(iron, [s * 0.31, 3.312, 0.707], [s * 0.467, 0.645, 0.892], 0.015)
-        crate(0.429, 0.571, 0.871, 0.416)
-        for (let i = 0; i < 9; i++) box(iron, -0.368, 0.434 + i * 0.241, 0.941, 0.199, 0.021, 0.028)
-        for (const s of sides) box(iron, -0.368 + s * 0.093, 1.433, 0.941, 0.026, 2.256, 0.026)
+        sheave(0, 3.303, 0.993, 0.351, -9, true)
+        box(wood, 0, 3.301, 0.571, 1.171, 0.161, 0.139)
+        rod(iron, [0, 3.303, 0.429], [0, 3.303, 0.976], 0.063, 16)
+        for (const s of sides) {
+          beam(iron, [s * 0.487, 3.307, 0.601], [0, 3.303, 0.872], 0.057)
+          box(iron, 0.346 * s, 0.899, 0.993, 0.167, 0.072, 0.121)
+          for (const t of sides)
+            rod(iron, [0.346 * s, 0.909, 0.993], [0.346 * s + 0.126 * t, 0.764, 0.993], 0.014)
+        }
+        crate(0.346, 0.428, 0.993, 0.342)
+        cyl(iron, -0.346, 0.416, 0.993, 0.132, 0.353, 0.132, 12)
+        for (let i = 0; i < 3; i++)
+          for (const s of sides) {
+            const x = -0.605 + s * 0.093,
+              y = 0.305 + 0.827 * i
+            beam(iron, [x, y, 0.9 - 0.11 * i], [x, y, 0.95], 0.026)
+          }
+        for (let i = 0; i < 9; i++) box(iron, -0.605, 0.434 + i * 0.241, 0.941, 0.199, 0.021, 0.028)
+        for (const s of sides) box(iron, -0.605 + s * 0.093, 1.433, 0.941, 0.026, 2.256, 0.026)
       } else if (dune) {
         room(0, 0, 0, 1.493, 1.411, 1.266, 0.314)
         box(wall, 0, 1.421, 0, 1.341, 0.102, 1.274)
@@ -2282,17 +2459,28 @@ export function buildRealModel(theme, building) {
         place(-0.218, 0, 0.319, 0, () => {
           terrace(0.24, 0.743)
           cyl(mortar, 0, 0.232, 0, 0.48, 0.207)
-          cyl(stone, 0, 0.438, 0, 0.419, 0.182, 0.411, 32)
-          circle(16, (a) =>
-            beam(
-              slate,
-              [sin(a) * 0.139, 0.621, cos(a) * 0.139],
-              [sin(a + 0.201) * 0.396, 0.621, cos(a + 0.201) * 0.396],
-              0.013,
-            ),
-          )
-          cyl(iron, 0, 0.47, 0, 0.061, 0.533)
-          beam(wood, [0, 0.859, 0], [0.986, 0.702, 0.187], 0.088)
+          spin([0, 0.537, 0], axleY, 3, () => {
+            cyl(stone, 0, 0.446, 0, 0.419, 0.18, 0.411, 32)
+            circle(16, (a, j) => {
+              beam(
+                slate,
+                [sin(a) * 0.139, 0.627, cos(a) * 0.139],
+                [sin(a + 0.201) * 0.396, 0.627, cos(a + 0.201) * 0.396],
+                0.013,
+              )
+              if (j % 2 === 0) box(oak, 0.419 * sin(a), 0.532, 0.419 * cos(a), 0.055, 0.081, 0.027, 0, a)
+            })
+            cyl(bronze, 0, 0.622, 0, 0.146, 0.043, 0.117, 16)
+            circle(6, (a) => cyl(iron, 0.093 * sin(a), 0.663, 0.093 * cos(a), 0.011, 0.017, 0.011, 6))
+          })
+          cyl(iron, 0, 0.439, 0, 0.061, 0.564)
+          cyl(iron, 0, 0.688, 0, 0.096, 0.048, 0.088, 12)
+          // The animal is harnessed to the stationary sweep. The runner
+          // stone is free on the spindle until the drive dog engages.
+          const hitch = [0.723, 0.753, 0.151]
+          beam(wood, [0, 0.859, 0], hitch, 0.088)
+          rod(bronze, [0.721, 0.706, 0.151], [0.721, 0.799, 0.151], 0.035, 10)
+          for (const s of sides) rod(hemp, hitch, [0.842 - 0.034 * s, 0.723, 0.174 + s * 0.158], 0.014)
         })
         place(0.73, 0, 0.49, -1.441, () => animal(0, 0, 0.949))
         for (const s of sides) vessel(-0.894, 0, s * 0.44, 0.52, sienna)
@@ -2300,12 +2488,15 @@ export function buildRealModel(theme, building) {
         room(-0.19, 0, -0.317, 1.551, 1.087, 1.235, 0.503)
         base(0.11, 0, 0.733, 1.949, 0.147, 0.677, 1)
         box(snow ? oak : water, 0.134, 0.16, 0.692, 1.814, 0.039, 0.559)
-        wheel(0.274, 0.952, 0.638, 0.828, !snow)
-        for (const t of sides)
-          beam(woodDark, [0.276 + t * 0.47, 0.132, 0.878], [0.279, 0.973, 0.874], 0.064)
+        millWheel(0.252, 0.956, 0.723, snow ? 0.738 : 0.792)
+        // Timber rack sits clear of the race.
+        for (const z of [0.441, 0.953]) {
+          box(woodDark, -0.77, 0.207, z, 0.312, 0.066, 0.065)
+          for (const s of sides) box(wood, -0.77 + s * 0.11, 0.347, z, 0.047, 0.428, 0.048)
+        }
         for (let i = 0; i < 3; i++)
-          rod(vary(oak), [-0.77, 0.159 + i * 0.175, 0.251], [-0.77, 0.159 + i * 0.175, 1.033], 0.087, 9)
-        if (sky) hoop(brass, [0.274, 0.956, 0.833], [1, 0, 0], [0, 1, 0], 0.838, 0.016)
+          rod(vary(oak), [-0.77, 0.319 + i * 0.163, 0.338], [-0.77, 0.319 + i * 0.163, 1.033], 0.082, 12)
+
         if (snow) chimney(-0.779, -0.635, 1.931)
         lamp(-0.79, 1.214, 0.328, 0.869)
       }
@@ -2762,19 +2953,52 @@ export function buildRealModel(theme, building) {
         beam(wood, [s * 0.721, 1.088, 0], [s * 0.721, 1.704, s * 0.379], 0.068)
       }
       rod(oak, [-0.968, 1.384, 0], [0.922, 1.384, 0], 0.056)
-      // Outboard winch and handle share the rope drum's axis.
-      place(0.954, 1.384, 0, PI / 2, () => {
-        hoop(wood, [0, 0, 0], [1, 0, 0], [0, 1, 0], 0.254, 0.026)
-        hoop(iron, [0, 0, 0], [1, 0, 0], [0, 1, 0], 0.275, 0.012)
-        circle(8, (a) => rod(oak, [0, 0, 0], [0.253 * cos(a), 0.253 * sin(a), 0], 0.016))
-        rod(bronze, [0, 0, -0.065], [0, 0, 0.042], 0.077, 16)
-        rod(iron, [0, -0.248, -0.023], [0, -0.248, 0.148], 0.019)
-        rod(wood, [0, -0.248, 0.047], [0, -0.248, 0.15], 0.028)
-      })
+      // The crank turns on a journal clear of the braces and hanging cord.
+      rod(iron, [0.846, 1.384, 0], [1.019, 1.384, 0], 0.042, 16)
+      for (const s of sides) rod(bronze, [s * 0.761, 1.384, 0], [s * 0.819, 1.384, 0], 0.087, 16)
+      place(1.058, 1.384, 0, PI / 2, () =>
+        spin([0, 0, 0], axleZ, 6, () => {
+          hoop(wood, [0, 0, 0], [1, 0, 0], [0, 1, 0], 0.254, 0.026)
+          hoop(iron, [0, 0, 0], [1, 0, 0], [0, 1, 0], 0.275, 0.012)
+          circle(8, (a) => rod(oak, [0, 0, 0], [0.253 * cos(a), 0.253 * sin(a), 0], 0.016))
+          rod(bronze, [0, 0, -0.065], [0, 0, 0.042], 0.077, 16)
+          rod(iron, [0, -0.248, -0.023], [0, -0.248, 0.148], 0.019)
+          rod(wood, [0, -0.248, 0.047], [0, -0.248, 0.15], 0.028)
+          circle(8, (a) =>
+            rod(
+              brass,
+              [0.254 * sin(a), 0.254 * cos(a), 0.011],
+              [0.254 * sin(a), 0.254 * cos(a), 0.034],
+              0.012,
+              6,
+            ),
+          )
+        }),
+      )
       box(woodDark, 0, 1.694, 0, 1.661, 0.086, 0.103)
       for (const t of sides) box(oak, 0.721 * t, 1.702, 0, 0.087, 0.062, 0.824)
-      for (let j = -4; j <= 4; j++)
-        rod(hemp, [j * 0.036 - 0.016, 1.384, 0], [j * 0.036 + 0.012, 1.384, 0], 0.074)
+      spin([1.058, 1.384, 0], axleX, 6, () => {
+        for (const side of sides) {
+          rod(iron, [0.186 * side, 1.384, 0], [0.218 * side, 1.384, 0], 0.109, 16)
+          circle(8, (a) => {
+            const y = 1.384 + 0.081 * cos(a),
+              z = 0.081 * sin(a)
+            rod(brass, [0.212 * side, y, z], [0.224 * side, y, z], 0.009, 6)
+          })
+        }
+        rod(wood, [0.217, 1.384, 0], [0.511, 1.384, 0], 0.068, 14)
+        circle(6, (a) =>
+          rod(
+            oak,
+            [0.219, 1.384 + 0.067 * cos(a), 0.067 * sin(a)],
+            [0.504, 1.384 + 0.067 * cos(a), 0.067 * sin(a)],
+            0.008,
+            5,
+          ),
+        )
+        for (let j = -4; j <= 4; j++)
+          rod(hemp, [j * 0.036 - 0.017, 1.384, 0], [j * 0.036 + 0.014, 1.384, 0], 0.074, 14)
+      })
       rod(hemp, [0, 1.362, 0.068], [0, 1.136, 0.068], 0.013)
       hoop(iron, [0, 1.039, 0.069], [1, 0, 0], [0, 1, 0], 0.106, 0.009, 16)
       vessel(0, 0.774, 0.069, 0.315, bronze)
@@ -2829,7 +3053,7 @@ export function buildRealModel(theme, building) {
       })
       if (snow) {
         // A timber gantry redirects the windlass cable to the ore bucket.
-        const x = 0.941,
+        const x = 0.782,
           z = -0.289
         for (const sign of sides) {
           const v = z + sign * 0.218
@@ -2840,12 +3064,55 @@ export function buildRealModel(theme, building) {
         }
         box(oak, 0.769, 1.529, z, 0.718, 0.067, 0.188)
         box(ice, 0.796, 1.586, z, 0.733, 0.053, 0.199)
-        rod(iron, [0.563, 0.693, z], [1.081, 0.693, z], 0.077, 16)
-        for (let j = 0; j < 10; j++)
-          rod(hemp, [0.612 + j * 0.029, 0.693, z], [0.635 + j * 0.029, 0.693, z], 0.108, 11)
-        rod(iron, [0.847, 1.416, z], [1.119, 1.416, z], 0.097, 13)
-        rod(hemp, [0.811, 0.706, z + 0.097], [0.963, 1.429, z + 0.091], 0.012)
-        rod(hemp, [1.076, 1.421, z - 0.094], [1.076, 0.593, z - 0.094], 0.012)
+        // Separate the winding drum from its return sheave. The
+        // smaller drum runs at 3:2 so the two pitch lines travel together.
+        const cableX = 1.076,
+          lower = 0.862,
+          upper = 1.331
+        const run = (x1, x2, y) => [
+          [x1, y, z],
+          [x2, y, z],
+        ]
+        rod(iron, ...run(0.381, 1.177, lower), 0.043, 16)
+        rod(iron, ...run(0.744, 1.156, upper), 0.031, 14)
+        for (const y of [lower, upper]) {
+          box(iron, x, y, z, 0.089, 0.134, 0.201)
+          rod(bronze, ...run(0.806, 0.849, y), 0.058, 12)
+        }
+        // Grooved cheeks are keyed to the shafts. Neither the cable
+        // connecting them nor the suspended ore joins either moving part.
+        function cheek(ax, y, r) {
+          rod(iron, ...run(ax - 0.01, ax + 0.01, y), r, 20)
+          circle(8, (a) =>
+            rod(
+              brass,
+              [ax + 0.007, y + 0.822 * r * cos(a), z + 0.822 * r * sin(a)],
+              [ax + 0.018, y + 0.822 * r * cos(a), z + 0.822 * r * sin(a)],
+              0.009,
+              6,
+            ),
+          )
+        }
+        spin([cableX, lower, z], axleX, -9, () => {
+          rod(wood, ...run(0.862, 1.129, lower), 0.056, 18)
+          for (let i = 0; i < 9; i++) {
+            const u = 0.892 + i * 0.023
+            rod(hemp, ...run(u, u + 0.021, lower), 0.065, 16)
+          }
+          cheek(0.874, lower, 0.103)
+          cheek(1.126, lower, 0.103)
+          rod(bronze, ...run(1.121, 1.159, lower), 0.059, 12)
+        })
+        spin([cableX, upper, z], axleX, -6, () => {
+          rod(wood, ...run(1.022, 1.13, upper), 0.049, 16)
+          rod(bronze, ...run(1.043, 1.109, upper), 0.101, 24)
+          for (const side of sides) cheek(cableX + 0.038 * side, upper, 0.123)
+        })
+        rod(hemp, [cableX, lower, z + 0.075], [cableX, upper, z + 0.1125], 0.01)
+        const bend = (t) => [cableX, upper + 0.1125 * sin(t), z + 0.1125 * cos(t)]
+        for (let i = 0; i < 16; i++)
+          rod(hemp, bend((PI * i) / 16), bend((PI * (i + 1)) / 16), 0.01, 7, false)
+        rod(hemp, bend(PI), [cableX, 0.629, z - 0.094], 0.01)
         cyl(iron, 1.076, 0.239, z - 0.094, 0.119, 0.308, 0.159, 14)
         hoop(iron, [1.076, 0.485, z - 0.094], [1, 0, 0], [0, 1, 0], 0.15, 0.012, 16)
         circle(8, (a) =>
@@ -2856,34 +3123,29 @@ export function buildRealModel(theme, building) {
         // Raised bamboo irrigation sluice and chain of lifting cups.
         base(0.861, 0, -0.134, 0.478, 0.285, 1.672)
         box(water, 0.866, 0.282, -0.108, 0.412, 0.038, 1.516)
-        place(0.934, 0.738, -0.154, PI * 0.5, () => {
-          hoop(wood, [0, 0, 0], [1, 0, 0], [0, 1, 0], 0.482, 0.026, 28)
-          hoop(iron, [0, 0, 0.116], [1, 0, 0], [0, 1, 0], 0.482, 0.019, 28)
-          rod(bronze, [0, 0, -0.601], [0, 0, 0.22], 0.068, 16)
-          circle(14, (a) => {
-            const x = 0.482 * cos(a),
-              y = 0.482 * sin(a)
-            beam(oak, [0, 0, 0.02], [x, y, 0.031], 0.021)
-            box(wood, x, y, 0.044, 0.139, 0.078, 0.204, 0, 0, a - 0.22)
-            box(iron, x, y, 0.134, 0.148, 0.081, 0.022, 0, 0, a - 0.22)
+        place(0.868, 0.852, -0.154, PI * 0.5, () => {
+          rod(bronze, [0, 0, -0.601], [0, 0, 0.241], 0.068, 16)
+          for (const i of sides) beam(woodDark, [i * 0.39, -0.585, 0.192], [0, 0.063, 0.192], 0.052)
+          box(wood, 0, -0.043, 0.197, 0.241, 0.124, 0.071)
+          spin([0, 0, 0], axleZ, -6, () => {
+            hoop(wood, [0, 0, 0], axleX, axleY, 0.482, 0.026, 28)
+            hoop(iron, [0, 0, 0.116], axleX, axleY, 0.482, 0.019, 28)
+            rod(oak, [0, 0, -0.047], [0, 0, 0.136], 0.108, 16)
+            circle(14, (a) => {
+              const x = 0.482 * cos(a),
+                y = 0.482 * sin(a)
+              beam(oak, [0, 0, 0.02], [x, y, 0.031], 0.027)
+              box(wood, x, y, 0.044, 0.139, 0.078, 0.204, 0, 0, a - 0.22)
+              box(iron, x, y, 0.134, 0.148, 0.081, 0.022, 0, 0, a - 0.22)
+              rock(brass, x, y, 0.143, 0.033)
+            })
           })
-          for (const i of sides) beam(woodDark, [i * 0.39, -0.475, 0.193], [0, 0.07, 0.192], 0.052)
         })
         for (const i of sides)
           rod(oak, [-1.062, 0.31, 0.327 + i * 0.072], [-0.695, 1.388, 0.093 + i * 0.072], 0.076)
         rod(wood, [-0.88, 1.014, 0.24], [-0.398, 0.862, 0.07], 0.05)
         box(stone, -1.042, 0.153, 0.332, 0.261, 0.306, 0.381)
-      } else if (sky) {
-        // Balanced halo fixed to the spindle by three radial ties.
-        hoop(brass, [0, 1.667, 0.715], [1, 0, 0], [0, 1, 0], 1.171, 0.019, 56)
-        hoop(brass, [0, 1.667, 0.718], [1, 0, 0], [0, 1, 0], 0.329, 0.026, 34)
-        circle(6, (a) => {
-          const t = a + 0.326 + v * 0.111
-          const p = (r) => [r * cos(t), 1.667 + r * sin(t), 0.719]
-          round(jade, ...p(1.171), 0.111, 0.111, 0.137)
-          rod(bronze, p(0.319), p(1.173), 0.012)
-        })
-      } else {
+      } else if (dune) {
         basket(0.681, 0, 0.553, 0.379, straw)
         basket(-0.874, 0, 0.442, 0.348, straw)
         for (const sign of sides) {
@@ -2895,37 +3157,88 @@ export function buildRealModel(theme, building) {
       }
       if (dune) dome(0, 1.935, -0.204, 0.568)
       else cover(0, 1.883, -0.204, 1.073, 1.081, 0.416)
-      rod(woodDark, [0, 1.667, 0.161], [0, 1.667, 0.831], 0.116, 12)
-      circle(sky ? 6 : 4, (angle, j) => {
-        const a = angle + 0.326 + v * 0.111
-        const p = (r, y) => [r * cos(a) - y * sin(a), 1.667 + r * sin(a) + y * cos(a), 0.781]
-        beam(oak, p(0, 0), p(1.19, 0), 0.056)
-        beam(wood, p(0.312, 0.262), p(1.193, 0.262), 0.028)
-        for (let i = 0; i < 10; i++) {
-          const t = i * 0.094 + 0.32
-          beam(woodDark, p(t, -0.027), p(t, 0.296), 0.021)
-          if (i !== 9 && (!snow || i % 3)) {
-            const A = p(t, 0.041),
-              B = p(t + 0.089, 0.041),
-              C = p(t + 0.089, 0.245),
-              D = p(t, 0.245)
-            quad(j % 2 ? cloth : linen, A, B, C, D)
-            quad(j % 2 ? cloth : linen, D, C, B, A)
+
+      // The windshaft runs in a stationary bronze journal. The axle flares
+      // into a keyed hub ahead of the bearing and carries every moving rib.
+      rod(woodDark, [0, 1.667, 0.161], [0, 1.667, 0.837], 0.092, 16)
+      for (const u of [0.297, 0.463, 0.591]) rod(bronze, [0, 1.667, u], [0, 1.667, u + 0.048], 0.124, 18)
+      for (const side of sides) {
+        beam(wood, [0.301 * side, 1.124, 0.139], [0.082 * side, 1.614, 0.527], 0.051)
+        box(iron, 0.114 * side, 1.649, 0.518, 0.046, 0.166, 0.105)
+      }
+      place(0, 0, 0.135, 0, () =>
+        spin([0, 1.667, 0.781], axleZ, sky ? -12 : river ? 9 : snow ? 15 : 12, () => {
+          rod(wood, [0, 1.667, 0.556], [0, 1.667, 0.825], 0.143, 16)
+          rod(iron, [0, 1.667, 0.698], [0, 1.667, 0.737], 0.164, 18)
+          if (sky) {
+            // Balanced halo fixed to the spindle by six radial ties.
+            hoop(brass, [0, 1.667, 0.715], [1, 0, 0], [0, 1, 0], 1.171, 0.019, 56)
+            hoop(brass, [0, 1.667, 0.718], [1, 0, 0], [0, 1, 0], 0.329, 0.026, 34)
+            circle(6, (a) => {
+              const t = a + 0.326 + v * 0.111
+              const p = (r) => [r * cos(t), 1.667 + r * sin(t), 0.719]
+              round(jade, ...p(1.171), 0.111, 0.111, 0.137)
+              rod(bronze, p(0.319), p(1.173), 0.012)
+            })
           }
-        }
-      })
-      for (const u of [0.297, 0.463, 0.591]) rod(bronze, [0, 1.667, u], [0, 1.667, u + 0.048], 0.132, 18)
-      rod(brass, [0, 1.667, 0.813], [0, 1.667, 0.939], 0.111, 16)
-      circle(8, (a) =>
-        rod(
-          iron,
-          [0.094 * cos(a), 1.667 + 0.094 * sin(a), 0.924],
-          [0.094 * cos(a), 1.667 + 0.094 * sin(a), 0.953],
-          0.013,
-          6,
-        ),
+          circle(sky ? 6 : 4, (angle, j) => {
+            const a = angle + 0.326 + v * 0.111
+            // Pitch the leading and trailing edges around the spar. The
+            // cloth bows between the battens, with less belly in reefed sails.
+            const pitch = sky ? -0.205 : snow ? 0.333 : river ? 0.282 : 0.382
+            const p = (r, offset, billow = 0) => {
+              const y = offset * (sky ? 1.215 - 0.362 * r : dune ? 0.858 + 0.178 * r : 1)
+              return [
+                r * cos(a) - y * sin(a),
+                1.667 + r * sin(a) + y * cos(a),
+                0.781 + pitch * y + billow,
+              ]
+            }
+            beam(oak, p(0.081, 0), p(1.19, 0), 0.056)
+            beam(wood, p(0.312, 0.262), p(1.193, 0.262), 0.028)
+            beam(iron, p(0.181, 0), p(0.218, 0), 0.066)
+            rod(brass, p(0.199, 0, 0.026), p(0.199, 0, 0.044), 0.013, 7)
+            rod(hemp, p(0.165, 0.009), p(0.32, 0.267), 0.009)
+            const sail = j % 2 ? cloth : tone(linen, 0.78)
+            for (let i = 0; i < 10; i++) {
+              const t = i * 0.094 + 0.32
+              beam(woodDark, p(t, -0.027), p(t, 0.296), 0.021)
+              if (i % 3 === 0) rod(bronze, p(t, 0.262, 0.005), p(t, 0.262, 0.025), 0.012, 6)
+              if (i === 9) continue
+              if (snow && i % 3 === 0) {
+                rod(sail, p(t, 0.053), p(t + 0.094, 0.053), 0.024, 8)
+                continue
+              }
+              const belly = sky ? -0.017 : snow ? 0.014 : 0.023
+              const cross = (z) => [
+                p(z, 0.019),
+                p(z, 0.141, belly),
+                p(z, 0.214, belly * 0.38),
+                p(z, 0.258),
+              ]
+              const near = cross(t),
+                far = cross(t + 0.094)
+              const hem = j % 2 ? linen : cloth
+              for (let k = 0; k < 3; k++) {
+                const panel = k === 2 || (dune && i === 7) ? hem : sail
+                quad(panel, near[k], far[k], far[k + 1], near[k + 1])
+                quad(panel, near[k + 1], far[k + 1], far[k], near[k])
+              }
+            }
+          })
+          rod(brass, [0, 1.667, 0.813], [0, 1.667, 0.939], 0.111, 16)
+          circle(8, (a) =>
+            rod(
+              iron,
+              [0.094 * cos(a), 1.667 + 0.094 * sin(a), 0.924],
+              [0.094 * cos(a), 1.667 + 0.094 * sin(a), 0.953],
+              0.013,
+              6,
+            ),
+          )
+          rock(iron, 0, 1.667, 0.942, 0.119)
+        }),
       )
-      rock(iron, 0, 1.667, 0.942, 0.119)
       stairs(0, 0.617, 0.217, 0.53)
       break
     }
@@ -2957,10 +3270,14 @@ export function buildRealModel(theme, building) {
           for (const i of sides) beam(wood, [0.827 * i, 0, 0.119], [0, 0.431, 0], 0.047)
           box(iron, 0, 0.237, 0, 0.521, 0.476, 0.289)
           rod(iron, [0, 0.285, 0.081], [0, 0.285, 0.308], 0.072)
-          hoop(paint, [0, 0.285, 0.274], [1, 0, 0], [0, 1, 0], 0.211, 0.021, 20)
-          circle(6, (a) =>
-            beam(oak, [0, 0.285, 0.274], [0.211 * cos(a), 0.285 + 0.211 * sin(a), 0.274], 0.019),
-          )
+          spin([0, 0.285, 0.274], axleZ, -9, () => {
+            hoop(paint, [0, 0.285, 0.274], [1, 0, 0], [0, 1, 0], 0.211, 0.021, 20)
+            circle(6, (a) =>
+              beam(oak, [0, 0.285, 0.274], [0.211 * cos(a), 0.285 + 0.211 * sin(a), 0.274], 0.019),
+            )
+            rod(bronze, [0, 0.285, 0.243], [0, 0.285, 0.326], 0.093, 14)
+            rod(oak, [0, 0.496, 0.257], [0, 0.496, 0.376], 0.022, 9)
+          })
           box(wood, 0, 0.503, 0.032, 0.626, 0.056, 0.389)
           for (const x of [-0.149, 0.149]) {
             box(brass, x, 0.536, 0.05, 0.116, 0.026, 0.099)
@@ -2969,7 +3286,10 @@ export function buildRealModel(theme, building) {
           }
         })
         cover(0, 1.999, -0.156, 2.267, 0.899, 0.328)
-        wheel(0.651, 1.783, 0.042, 0.275)
+        sheave(0.851, 1.753, 0.439, 0.202, 12)
+        rod(iron, [0.851, 1.753, -0.18], [0.851, 1.753, 0.429], 0.048, 12)
+        beam(wood, [0.834, 1.96, -0.17], [0.851, 1.753, 0.337], 0.068)
+        beam(iron, [0.824, 1.106, -0.101], [0.851, 1.753, 0.315], 0.043)
         rod(iron, [0.091, 1.952, -0.144], [0.091, 1.971, 1.174], 0.032)
         box(iron, 0, 1.748, 0.384, 0.047, 0.419, 0.048)
         box(iron, 0.044, 1.968, 0.384, 0.171, 0.079, 0.207)
@@ -3324,39 +3644,45 @@ export function buildRealModel(theme, building) {
       if (dune) arch(0, 0.282, 0.72, 0.326, 0.644)
       else screen(0, 0.592, 0.72, 0.328, 0.616, true)
       for (const sign of sides) box(trim, sign * 0.203, 0.632, 0.695, 0.047, 0.736, 0.067)
-      cyl(iron, 0, 1.29, 0, 0.141, 0.605, 0.071)
-      cyl(brass, 0, 1.311, 0, 0.184, 0.051, 0.176, 20)
-      for (const y of [1.488, 1.811]) cyl(bronze, 0, y, 0, y < 1.5 ? 0.136 : 0.107, 0.039, undefined, 20)
+      cyl(brass, 0, 1.309, 0, 0.184, 0.053, 0.176, 20)
+      cyl(iron, 0, 1.293, 0, 0.141, 0.089, 0.12, 16)
       if (river || snow) {
         circle(36, (a, i) => {
           const u = [0.798 * sin(a), 1.306, 0.798 * cos(a)]
           const t = i % 3 ? 0.747 : 0.707
           beam(snow ? ice : brass, u, [t * sin(a), 1.306, t * cos(a)], 0.016, 0.014)
         })
-        const pt = (t) => [-0.585 + 1.038 * t, 1.708 + 0.58 * t, 0.523 - 0.963 * t]
-        for (let i = 0; i < 4; i++) {
-          rod(i % 2 ? iron : bronze, pt(i / 4), pt(i / 4 + 0.25), 0.057 + 0.029 * i, 16)
-          rod(brass, pt(i / 4 + 0.214), pt(i / 4 + 0.254), 0.069 + 0.029 * i, 16)
+        function telescope() {
+          cyl(iron, 0, 1.369, 0, 0.137, 0.505, 0.076, 16)
+          for (const y of [1.488, 1.811])
+            cyl(bronze, 0, y, 0, y < 1.5 ? 0.131 : 0.107, 0.039, undefined, 20)
+          const pt = (t) => [-0.506 + 0.957 * t, 1.773 + 0.531 * t, 0.466 - 0.886 * t]
+          for (let i = 0; i < 4; i++) {
+            rod(i % 2 ? iron : bronze, pt(i / 4), pt(i / 4 + 0.25), 0.057 + 0.029 * i, 16)
+            rod(brass, pt(i / 4 + 0.214), pt(i / 4 + 0.254), 0.069 + 0.029 * i, 16)
+          }
+          rod(glass, pt(0.96), pt(1.012), 0.113, 28)
+          for (const t of [-0.053, -0.024, 0.591, 0.619, 0.649])
+            rod(brass, pt(t), pt(t + 0.019), t < 0 ? 0.057 : 0.121, 20)
+          rod(iron, pt(-0.084), pt(0.093), 0.036, 16)
+          rod(glass, pt(-0.088), pt(-0.081), 0.031, 16)
+          for (const sign of sides) {
+            const a = [sign * 0.131, 2.067, sign * 0.139]
+            beam(iron, [sign * 0.064, 1.731, sign * 0.065], a, 0.036)
+            rod(brass, [0, 2.033, 0.003], a, 0.051, 15)
+          }
+          hoop(bronze, [0, 2.037, 0], [0.734, 0, -0.678], [0, 1, 0], 0.212, 0.021)
+          for (let i = 0; i < 17; i++) {
+            const a = (PI * i) / 16
+            const pt = (r) => [r * cos(a) * 0.734, 2.037 - r * sin(a), -r * cos(a) * 0.678]
+            beam(cream, pt(0.2), pt(i % 2 ? 0.236 : 0.251), 0.013)
+          }
         }
-        rod(glass, pt(0.96), pt(1.012), 0.113, 28)
-        for (const t of [-0.053, -0.024, 0.591, 0.619, 0.649])
-          rod(brass, pt(t), pt(t + 0.019), t < 0 ? 0.057 : 0.121, 20)
-        rod(iron, pt(-0.084), pt(0.093), 0.036, 16)
-        rod(glass, pt(-0.088), pt(-0.081), 0.031, 16)
-        for (const sign of sides) {
-          const a = [sign * 0.131, 2.067, sign * 0.139]
-          beam(iron, [sign * 0.064, 1.731, sign * 0.065], a, 0.036)
-          rod(brass, [0, 2.033, 0.003], a, 0.051, 15)
-        }
-        hoop(bronze, [0, 2.037, 0], [0.734, 0, -0.678], [0, 1, 0], 0.212, 0.021)
-        for (let i = 0; i < 17; i++) {
-          const a = (PI * i) / 16
-          const pt = (r) => [r * cos(a) * 0.734, 2.037 - r * sin(a), -r * cos(a) * 0.678]
-          beam(cream, pt(0.2), pt(i % 2 ? 0.236 : 0.251), 0.013)
-        }
-        pennant(-0.461, 1.317, -0.622, 1.344, true)
+        // The staff is outside the telescope's maximum horizontal throw.
+        place(-0.649, 1.296, -0.584, PI, () => pennant(0, 0, 0, 1.344, true))
         if (snow) {
-          cyl(iron, 0.683, 1.29, -0.215, 0.027, 1.522)
+          telescope()
+          cyl(iron, 0.683, 1.29, -0.215, 0.027, 1.455)
           for (const sign of sides) {
             beam(iron, [0.683, 2.141, -0.215], [0.613, 1.293, -0.188 + 0.348 * sign], 0.018)
           }
@@ -3368,46 +3694,108 @@ export function buildRealModel(theme, building) {
           }
           for (let i = 0; i < 11; i++)
             box(i % 2 ? paint : ice, 0.716, 1.411 + 0.093 * i, -0.175, 0.17, 0.043, 0.032)
-          circle(3, (a) => {
-            const u = [0.683 + 0.279 * sin(a), 2.81, -0.215 + 0.279 * cos(a)]
-            rod(iron, [0.683, 2.81, -0.215], u, 0.012)
-            round(iron, ...u, 0.142, 0.114, 0.142)
-          })
+
+          // Hollow, consistently handed cups, with rolled rims tangent to
+          // the air stream. The mast and the scale below are stationary.
+          cyl(bronze, 0.683, 2.71, -0.215, 0.047, 0.066, 0.037, 12)
+          place(0.683, 2.814, -0.215, 0, () =>
+            spin([0, 0, 0], axleY, -24, () => {
+              cyl(iron, 0, -0.045, 0, 0.057, 0.087, 0.041, 12)
+              cyl(brass, 0, 0.035, 0, 0.042, 0.029, 0.027, 10)
+              circle(3, (a) =>
+                place(0, 0, 0, a, () => {
+                  rod(iron, [0, 0, 0], [0.259, 0, 0], 0.014)
+                  const p = (t, u) => [
+                    0.311 + 0.079 * sin(t) * cos(u),
+                    0.079 * cos(t) * cos(u),
+                    -0.078 * sin(u),
+                  ]
+                  circle(12, (t) => {
+                    const b = t + TAU / 12
+                    for (let j = 0; j < 4; j++) {
+                      const u = (j * PI) / 10,
+                        v = ((j + 1) * PI) / 10
+                      const A = p(t, u),
+                        B = p(b, u),
+                        C = p(b, v),
+                        D = p(t, v)
+                      quad(iron, A, D, C, B)
+                      quad(black, A, B, C, D)
+                    }
+                    const last = p(t, PI * 0.4),
+                      next = p(b, PI * 0.4),
+                      tip = [0.311, 0, -0.078]
+                    tri(iron, last, tip, next)
+                    tri(black, last, next, tip)
+                    rod(brass, p(t, 0), p(b, 0), 0.006, 5, false)
+                  })
+                }),
+              )
+            }),
+          )
         } else {
-          // Geared azimuth ring under the sighting tube.
-          cyl(woodDark, 0, 1.361, 0, 0.291, 0.064, 0.291, 32)
-          circle(24, (a) => box(brass, 0.29 * sin(a), 1.395, 0.29 * cos(a), 0.035, 0.038, 0.053, 0, a))
-          for (const k of sides) beam(oak, [k * 0.201, 1.383, 0], [k * 0.055, 1.898, 0], 0.038)
+          spin([0, 1.383, 0], axleY, 3, () => {
+            telescope()
+            cyl(woodDark, 0, 1.368, 0, 0.291, 0.064, 0.291, 32)
+            circle(24, (a) => box(brass, 0.29 * sin(a), 1.397, 0.29 * cos(a), 0.035, 0.038, 0.053, 0, a))
+            for (const k of sides) beam(oak, [k * 0.201, 1.383, 0], [k * 0.055, 1.898, 0], 0.038)
+          })
         }
       } else {
-        const ctr = [0, 2.077, 0]
-        for (let i = 0; i < 4; i++) {
-          const a = (PI * i) / 4 + 0.241
-          hoop(i % 2 ? brass : bronze, ctr, [cos(a), 0, sin(a)], [0, 1, 0], 0.541 + 0.063 * i, 0.023, 34)
-        }
-        hoop(roof, ctr, [1, 0, 0], [0, 0.367, 0.93], 0.873, 0.036, 36)
-        circle(24, (a) => rock(brass, 0.876 * cos(a), 2.077 + 0.32 * sin(a), 0.815 * sin(a), 0.052))
-        rod(iron, [0, 1.329, 0], [0, 2.917, 0], 0.024)
-        round(jade, 0, 2.077, 0, 0.404, 0.398, 0.404)
-        hoop(brass, [0, 2.077, 0], [1, 0, 0], [0, 0, 1], 0.206, 0.012)
-        hoop(brass, [0, 2.077, 0], [1, 0, 0], [0, 0.929, 0.37], 0.205, 0.013)
-        rod(bronze, [-0.921, 2.077, 0], [0.921, 2.077, 0], 0.016)
-        for (const sign of sides) round(brass, sign * 0.886, 2.077, 0, 0.109, 0.109, 0.109)
-        if (dune) {
-          for (const s of sides) {
-            cyl(brass, s * 0.792, 1.302, 0, 0.024, 1.136)
-            lathe(blue, s * 0.792, 2.337, 0, [
+        // The meridians turn around a polar shaft. The ecliptic and
+        // outer supports remain fixed outside the moving sphere.
+        const cy = 2.276
+        const ctr = [0, cy, 0]
+        cyl(bronze, 0, 1.366, 0, 0.14, 0.143, 0.075, 16)
+        cyl(iron, 0, 1.487, 0, 0.067, 0.033, 0.057, 16)
+        spin(ctr, axleY, sky ? -6 : 3, () => {
+          rod(iron, [0, 1.512, 0], [0, cy + 0.814, 0], 0.027, 13)
+          for (let i = 0; i < 4; i++) {
+            const a = (PI * i) / 4 + 0.241
+            const r = 0.498 + 0.071 * i
+            hoop(i % 2 ? brass : bronze, ctr, [cos(a), 0, sin(a)], axleY, r, 0.021, 40)
+            for (const k of sides) cyl(brass, 0, cy + k * r - 0.017, 0, 0.043, 0.034, 0.043, 12)
+            circle(8, (t) => {
+              const h = t + 0.19 * i
+              if (abs(cos(h)) > 0.21)
+                rock(
+                  i % 2 ? jade : cream,
+                  r * cos(a) * cos(h),
+                  cy + r * sin(h),
+                  r * sin(a) * cos(h),
+                  0.051,
+                )
+            })
+          }
+          round(jade, 0, cy, 0, 0.404, 0.398, 0.404)
+          hoop(brass, ctr, axleX, axleZ, 0.206, 0.012)
+          hoop(brass, ctr, axleX, [0, 0.929, 0.37], 0.205, 0.013)
+          rock(brass, 0, cy + 0.812, 0, 0.111)
+        })
+        hoop(roof, ctr, axleX, [0, 0.367, 0.93], 0.873, 0.036, 40)
+        circle(24, (a) => rock(brass, 0.876 * cos(a), cy + 0.32 * sin(a), 0.815 * sin(a), 0.061))
+        for (const side of sides) {
+          const x = 0.803 * side
+          cyl(brass, x, 1.29, 0, 0.031, cy - 1.284, 0.023)
+          rod(bronze, [x, cy, 0], [0.921 * side, cy, 0], 0.032)
+          round(brass, 0.886 * side, cy, 0, 0.109, 0.109, 0.109)
+          if (dune)
+            lathe(blue, x, cy - 0.016, 0, [
               [0, 0.047],
               [0.089, 0.054],
               [0.156, 0.015],
               [0.223, 0],
             ])
+          else {
+            const t = side * 0.697
+            // Support the tilted ring from its east-west trunnions.
+            rod(brass, [0.886 * side, cy, 0], [t, cy + t, 0], 0.015)
           }
-        } else {
-          hoop(jade, [0, 2.077, 0], [0.71, 0.707, 0], [0, 0, 1], 0.981, 0.021, 36)
-          circle(9, (a) => rock(lit, 0.698 * cos(a), 2.077 + 0.69 * cos(a), 0.981 * sin(a), 0.067))
         }
-        rock(brass, 0, 2.918, 0, 0.111)
+        if (sky) {
+          hoop(jade, ctr, [0.71, 0.707, 0], axleZ, 0.981, 0.021, 44)
+          circle(9, (a) => rock(lit, 0.698 * cos(a), cy + 0.69 * cos(a), 0.981 * sin(a), 0.067))
+        }
       }
       break
     case 'beacon':
@@ -3462,24 +3850,54 @@ export function buildRealModel(theme, building) {
       // Concentric stepped prisms form the keeper's optic. Recessed
       // struts brace the gallery without intersecting the glazed drum.
       cyl(bronze, 0, 2.698, 0, 0.395, 0.084, 0.391, 28)
-      cyl(lit, 0, 2.763, 0, 0.281, 0.525, 0.281, 28)
-      for (let i = 0; i < 9; i++) {
-        const y = 2.778 + i * 0.055,
-          r = 0.361 - 0.009 * abs(i - 4)
-        lathe(
-          i % 3 ? lit : brass,
-          0,
-          y,
-          0,
-          [
-            [0, 0.278],
-            [0.011, r],
-            [0.024, r],
-            [0.056, 0.278],
-          ],
-          28,
-        )
-      }
+      // The flame is fixed. A stepped lens with paired opaque sectors and
+      // four narrow mullions turns on the brass roller bed around it.
+      cyl(lit, 0, 2.778, 0, 0.227, 0.474, 0.227, 28)
+      circle(12, (a) => {
+        const p = (r) => [r * sin(a), 2.768, r * cos(a)]
+        rod(brass, p(0.319), p(0.362), 0.023, 10)
+      })
+      spin([0, 3.012, 0], axleY, dune ? 9 : sky ? -6 : 6, () => {
+        for (let i = 0; i < 9; i++) {
+          const y = 2.792 + i * 0.049,
+            r = 0.316 - 0.009 * abs(i - 4)
+          lathe(
+            i % 3 ? lit : brass,
+            0,
+            y,
+            0,
+            [
+              [0, 0.237],
+              [0.011, r],
+              [0.024, r],
+              [0.048, 0.237],
+            ],
+            32,
+          )
+        }
+        for (const y of [2.807, 3.218]) hoop(brass, [0, y, 0], axleX, axleZ, 0.333, 0.016, 36)
+        circle(4, (a) => {
+          const p = (r, y) => [r * sin(a), y, r * cos(a)]
+          for (const r of [0.257, 0.333])
+            rod(bronze, p(r, 2.796), p(r, 3.232), r > 0.3 ? 0.013 : 0.008, 8)
+          for (const y of [2.807, 3.218]) rod(brass, p(0.257, y), p(0.333, y), 0.011)
+        })
+        circle(2, (a) => {
+          // Louvred blanking plates flanking the central beam.
+          const p = (u, y) => [0.331 * sin(a + u), y, 0.331 * cos(a + u)]
+          for (let i = -4; i < 4; i++) {
+            const t = i * 0.144,
+              u = t + 0.144
+            const A = p(t, 2.813),
+              B = p(u, 2.813),
+              C = p(u, 3.218),
+              D = p(t, 3.218)
+            quad(i % 2 ? bronze : iron, A, B, C, D)
+            quad(black, D, C, B, A)
+          }
+          for (const sign of sides) rod(brass, p(sign * 0.576, 2.798), p(sign * 0.576, 3.232), 0.014, 7)
+        })
+      })
       cyl(iron, 0, 3.246, 0, 0.428, 0.137, 0.469, 30)
       for (const y of [2.816, 3.232]) hoop(brass, [0, y, 0], [1, 0, 0], [0, 0, 1], 0.412, 0.018, 24)
       circle(12, (a, j) => {

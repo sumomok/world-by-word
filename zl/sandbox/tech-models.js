@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { finishModel } from './town-surfaces.js'
+import { finishModel, recordRotor } from './town-surfaces.js'
 
 // The four workshops share a gauge and a set of fittings. Dimensions in metres.
 // body, primary panel, iron, bright metal, accent, instrument light, glazing
@@ -34,6 +34,13 @@ function workshop() {
     frame = new T.Matrix4().multiplyMatrices(old, pose)
     fn()
     frame = old
+  }
+  // Bearings are defined in assembly coordinates, while the resulting
+  // triangles have already been transformed into the building's frame.
+  function rotor(rpm, build, pivot = [0, 0, 0], axis = [0, 1, 0]) {
+    const origin = new T.Vector3(...pivot).applyMatrix4(frame)
+    const direction = new T.Vector3(...axis).transformDirection(frame)
+    recordRotor(batches, origin.toArray(), direction.toArray(), rpm, build)
   }
   function radial(n, r, y, fn, start = 0) {
     for (let i = 0; i < n; i++) {
@@ -169,6 +176,7 @@ function workshop() {
       vertex(p, [x + w * facets.getX(i), y + h * facets.getY(i), z + d * facets.getZ(i)])
   }
   return {
+    rotor,
     batches,
     color,
     plate,
@@ -189,6 +197,7 @@ function workshop() {
 
 export function buildTechModel(theme, building) {
   const {
+    rotor,
     batches,
     color,
     plate,
@@ -420,20 +429,24 @@ export function buildTechModel(theme, building) {
       bolt(x + (q * w) / 2, y + (h * i) / n, z + 0.047, 0.025)
     }
   }
-  function turbine(x, y, z, r, ry = 0) {
+  function turbine(x, y, z, r, ry = 0, duct = 0) {
     local(
       x,
       y,
       z,
       () => {
+        if (duct) drum(steel, 0, -duct / (2 * r), 0, 0.846, duct / r + 0.051, 0.917, 20)
         drum(steel, 0, 0, 0, 1, 0.31, 0.937, 24)
         band(trim, 0.911, 0.164, 0.104, 0.161, 24)
         drum(gap, 0, 0.157, 0, 0.876, 0.099, 0.851, 24)
-        radial(9, 0.537, 0.261, (i) => {
-          local(0, 0, 0, () => plate(i % 3 ? alloy : panel, 0, 0, 0, 0.214, 0.049, 0.546), 0.392, 0, 0.221)
+        drum(steel, 0, 0.227, 0, 0.169, 0.103, 0.155, 12)
+        rotor(r < 0.18 ? 60 : r < 0.245 ? 45 : 30, () => {
+          radial(9, 0.537, 0.299, (i) => {
+            local(0, 0, 0, () => plate(i % 3 ? alloy : panel, 0, 0, 0, 0.214, 0.049, 0.546), 0.392, 0, 0.221)
+          })
+          drum(signal, 0, 0.304, 0, 0.346, 0.127, 0.262, 12)
+          drum(steel, 0, 0.406, 0, 0.128, 0.098, 0.129, 6)
         })
-        drum(signal, 0, 0.267, 0, 0.346, 0.127, 0.262, 12)
-        drum(steel, 0, 0.367, 0, 0.128, 0.098, 0.129, 6)
       },
       ry,
       PI / 2,
@@ -1276,7 +1289,7 @@ export function buildTechModel(theme, building) {
 
   // Flanged transmission with a toothed reduction wheel, rim bolts,
   // radial webs and a hexagonal coupling. Shaft points outwards (+Z).
-  function gearbox(x, y, z, r) {
+  function gearbox(x, y, z, r, rpm) {
     local(
       x,
       y,
@@ -1284,13 +1297,19 @@ export function buildTechModel(theme, building) {
       () => {
         drum(steel, 0, 0, 0, 1, 0.305, 0.956, 20)
         drum(gap, 0, 0.157, 0, 0.877, 0.098, 0.86, 20)
-        band(trim, 0.782, 0.242, 0.078, 0.117, 20)
-        radial(16, 0.826, 0.244, () => plate(alloy, 0, 0, 0, 0.126, 0.097, 0.133))
-        radial(6, 0.535, 0.257, () => plate(shell, 0, 0, 0, 0.154, 0.129, 0.529))
-        drum(body, 0, 0.231, 0, 0.395, 0.251, 0.33, 12)
-        drum(trim, 0, 0.386, 0, 0.274, 0.117, 0.253, 12)
-        drum(steel, 0, 0.471, 0, 0.146, 0.117, 0.148, 6)
-        drum(gap, 0, 0.53, 0, 0.079, 0.046, 0.08, 6)
+        drum(alloy, 0, 0.247, 0, 0.176, 0.122, 0.171, 12)
+        rotor(rpm, () =>
+          local(0, 0.072, 0, () => {
+            band(trim, 0.782, 0.242, 0.078, 0.117, 20)
+            radial(16, 0.826, 0.244, () => plate(alloy, 0, 0, 0, 0.126, 0.097, 0.133))
+            radial(6, 0.535, 0.257, () => plate(shell, 0, 0, 0, 0.154, 0.129, 0.529))
+            drum(body, 0, 0.278, 0, 0.395, 0.251, 0.33, 12)
+            drum(trim, 0, 0.386, 0, 0.274, 0.117, 0.253, 12)
+            drum(steel, 0, 0.471, 0, 0.146, 0.117, 0.148, 6)
+            drum(gap, 0, 0.53, 0, 0.079, 0.046, 0.08, 6)
+            plate(signal, 0, 0.327, 0.578, 0.071, 0.022, 0.226)
+          }),
+        )
       },
       0,
       PI / 2,
@@ -1321,7 +1340,7 @@ export function buildTechModel(theme, building) {
       vents(-0.234 * w, 0.293 * h, 0.045, 0.271, 0.107, 3)
     } else if (form === 'mill') {
       // Drive access on the unguarded side of the grinding/sawing room.
-      gearbox(-0.143 * w, 0.533 * h, 0.027, 0.388)
+      gearbox(-0.143 * w, 0.533 * h, 0.052, 0.388, snow ? 12 : -3)
       hatch(0.23 * w, 0.552 * h, 0, 0.236 * w, 0.526 * h, shell)
       stripes(0.222 * w, 0.438 * h, 0.05, 0.306, 0.079, 4)
       loom(-0.21 * w, 0.328 * h, -0.027, 0.451 * w, -0.168 * h)
@@ -1487,32 +1506,46 @@ export function buildTechModel(theme, building) {
       y,
       z,
       () => {
+        // Concentric sleeves put each ring on its own pair of bearings.
+        // Each polar link is above the entire sweep of the next ring.
         for (let i = 0; i < 3; i++) {
-          local(
-            0,
-            0,
-            0,
-            () => {
-              // Pivot pins at the equator hold each ring on a common axle.
-              const radius = 1 - i * 0.164
-              for (const t of sides) {
-                tube(trim, [0, 0, t * 0.061], [0, 0, t * radius], 0.012)
-                drum(steel, 0, 0, t * radius, 0.064, 0.145, 0.064, 10)
-              }
-              band(i === 1 ? trim : steel, radius, 0, 0.059, 0.102, 40)
-              band(i === 1 ? signal : trim, 1.04 - i * 0.164, 0.017, 0.026, 0.032, 40)
-              radial(24, 1.036 - i * 0.164, 0, (k) =>
-                plate(k % 6 ? body : led, 0, 0, 0, k % 6 ? 0.019 : 0.07, 0.115, 0.05),
-              )
-            },
-            0.662 * i,
-            i === 1 ? 0.259 : i === 0 ? 1.241 : 1.973,
-            i === 0 ? 0.33 : -0.55,
+          const radius = 1 - i * 0.164
+          const tilt = [1.287, -1.195, 0.543][i]
+          const bearing = radius * sin(tilt)
+          rotor([3, -6, 9][i], () =>
+            local(
+              0,
+              0,
+              0,
+              () => {
+                for (const t of sides) {
+                  tube(trim, [0, -t * bearing, 0], [0, -t * bearing, t * radius * cos(tilt)], 0.017)
+                  drum(steel, 0, -t * bearing, 0, 0.07, 0.099, 0.071, 12)
+                  drum(trim, 0, -t * bearing, 0, 0.074, 0.034, 0.074, 12)
+                }
+                local(
+                  0,
+                  0,
+                  0,
+                  () => {
+                    for (const t of sides) drum(steel, 0, 0, t * radius, 0.042, 0.137, 0.045, 10)
+                    band(i === 1 ? trim : steel, radius, 0, 0.059, 0.102, 40)
+                    band(i === 1 ? signal : trim, radius + 0.04, 0.017, 0.026, 0.032, 40)
+                    radial(24, radius + 0.036, 0, (k) =>
+                      plate(k % 6 ? body : led, 0, 0, 0, k % 6 ? 0.019 : 0.07, 0.115, 0.05),
+                    )
+                  },
+                  0,
+                  tilt,
+                )
+              },
+              [0.263, 1.728, -0.541][i],
+            ),
           )
         }
-        tube(trim, [0, -1.1, 0], [0, 1.22, 0], 0.033)
+        tube(trim, [0, -1.21, 0], [0, 1.22, 0], 0.033)
         gem(led, 0, 0, 0, 0.281)
-        for (const s of sides) gem(trim, 0, s * 1.07, 0, 0.087)
+        for (const s of sides) gem(trim, 0, s * 1.121, 0, 0.082)
       },
       0,
       0,
@@ -1522,7 +1555,7 @@ export function buildTechModel(theme, building) {
   }
 
   // Devices for the waterworks, harbour and processing halls.
-  function motor(x, y, z, r, h) {
+  function motor(x, y, z, r, h, fan = false) {
     local(x, y, z, () => {
       lathe(
         steel,
@@ -1539,9 +1572,16 @@ export function buildTechModel(theme, building) {
         ],
         16,
       )
-      drum(gap, 0, h + 0.006, 0, r * 0.66, 0.018, r * 0.66, 16)
-      for (let i = -2; i <= 2; i++)
-        plate(alloy, 0, h + 0.018, i * r * 0.224, r * (1.16 - 0.14 * Math.abs(i)), 0.022, r * 0.065)
+      if (fan) {
+        // Axial discharge is used only on exposed pump housings.
+        local(0, h + r * 0.106, 0, () => turbine(0, 0, 0, r * 0.703), 0, -PI / 2)
+        for (const s of sides) plate(alloy, 0, h + r * 0.469, s * r * 0.285, r * 1.495, 0.018, 0.021)
+        for (const s of sides) plate(trim, s * r * 0.712, h + r * 0.226, 0, 0.029, r * 0.551, r * 0.761, 0.012)
+      } else {
+        drum(gap, 0, h + 0.006, 0, r * 0.66, 0.018, r * 0.66, 16)
+        for (let i = -2; i <= 2; i++)
+          plate(alloy, 0, h + 0.018, i * r * 0.224, r * (1.16 - 0.14 * Math.abs(i)), 0.022, r * 0.065)
+      }
       radial(8, r * 0.8, h * 0.413, (i) => plate(i % 2 ? trim : steel, 0, 0, 0, r * 0.14, h * 0.51, r * 0.125))
       band(led, r * 0.857, h * 0.61, r * 0.075, 0.026, 16)
       band(steel, r * 0.854, h * 0.235, r * 0.118, h * 0.044, 16)
@@ -1567,7 +1607,7 @@ export function buildTechModel(theme, building) {
       }
     })
   }
-  function vane(x, y, z, r, n, tilt = 0) {
+  function vane(x, y, z, r, n, rpm) {
     local(
       x,
       y,
@@ -1575,64 +1615,70 @@ export function buildTechModel(theme, building) {
       () => {
         band(steel, 0.965, 0, 0.066, 0.195, 48)
         band(trim, 0.97, 0.112, 0.045, 0.051, 48)
-        radial(n, 0, 0, (i) => {
-          const base = [
-            [0.025, -0.028, 0.16],
-            [0.156, -0.036, 0.24],
-            [0.039, -0.01, 0.84],
-            [-0.136, 0.05, 0.922],
-            [-0.195, 0.06, 0.77],
-          ]
-          base.reverse()
-          const lo = base.map(([u, v, t]) => [u, v - 0.038, t])
-          stitch(i % 3 ? body : panel, lo, base, true, true)
-          beam(trim, [-0.01, 0, 0.18], [-0.149, 0.037, 0.872], 0.026)
-          plate(i % 2 ? trim : led, 0, 0.123, 0.968, 0.112, 0.031, 0.048)
-          // Protective tips on the leading edge. Thin fingers carry the
-          // commutator current across each blade root to the hub.
-          plate(steel, 0, 0.127, 0.97, 0.191, 0.025, 0.084, 0.011)
-          plate(i % 2 ? trim : led, 0, 0.146, 0.972, 0.113, 0.021, 0.048)
-          for (const t of sides) drum(steel, t * 0.073, 0.149, 0.969, 0.013, 0.023, 0.014, 6)
-          beam(enamel, [0.065, -0.026, 0.242], [-0.088, 0.051, 0.769], 0.031, 0.039)
-          beam(signal, [-0.144, 0.059, 0.743], [0.014, -0.003, 0.789], 0.049, 0.035)
-          for (let j = 0; j < 3; j++)
-            plate(trim, 0.023 - j * 0.017, -0.004 + j * 0.008, 0.294 + j * 0.064, 0.117, 0.046, 0.019)
+        // Tip fasteners stay with the rim; the blades sweep inside the shroud.
+        radial(n, 0.97, 0.127, (i) => {
+          plate(steel, 0, 0, 0, 0.191, 0.025, 0.084, 0.011)
+          plate(i % 2 ? trim : led, 0, 0.019, 0.002, 0.113, 0.021, 0.048)
+          for (const s of sides) drum(steel, s * 0.073, 0.022, -0.001, 0.013, 0.023, 0.014, 6)
         })
-        lathe(
-          steel,
-          0,
-          0,
-          [
-            [-0.19, 0.186],
-            [0.038, 0.236, trim],
-            [0.108, 0.19, shell],
-            [0.247, 0.131],
-            [0.29, 0.043],
-          ],
-          20,
-        )
-        band(led, 0.145, 0.214, 0.027, 0.025, 20)
-        band(steel, 0.107, 0.272, 0.033, 0.041, 20)
+        rotor(rpm, () => {
+          radial(n, 0, 0, (i) => {
+            const base = [
+              [0.025, -0.028, 0.16],
+              [0.156, -0.036, 0.24],
+              [0.039, -0.01, 0.84],
+              [-0.136, 0.05, 0.891],
+              [-0.195, 0.06, 0.77],
+            ]
+            base.reverse()
+            const lo = base.map(([u, v, t]) => [u, v - 0.038, t])
+            stitch(i % 3 ? body : panel, lo, base, true, true)
+            beam(trim, [-0.01, 0, 0.18], [-0.149, 0.037, 0.872], 0.026)
+            beam(enamel, [0.065, -0.026, 0.242], [-0.088, 0.051, 0.769], 0.031, 0.039)
+            beam(signal, [-0.144, 0.059, 0.743], [0.014, -0.003, 0.789], 0.049, 0.035)
+            for (let j = 0; j < 3; j++)
+              plate(trim, 0.023 - j * 0.017, -0.004 + j * 0.008, 0.294 + j * 0.064, 0.117, 0.046, 0.019)
+          })
+          lathe(
+            steel,
+            0,
+            0,
+            [
+              [-0.19, 0.186],
+              [0.038, 0.236, trim],
+              [0.108, 0.19, shell],
+              [0.247, 0.131],
+              [0.29, 0.043],
+            ],
+            20,
+          )
+          band(led, 0.145, 0.214, 0.027, 0.025, 20)
+          band(steel, 0.107, 0.272, 0.033, 0.041, 20)
+          radial(8, 0.181, 0.115, () => drum(alloy, 0, 0, 0, 0.015, 0.037, 0.015, 6))
+        })
         radial(16, 0.979, 0.012, (i) => {
           plate(i % 4 ? trim : shell, 0, 0, 0, 0.062, 0.155, 0.063, 0.009)
           plate(steel, 0.077, 0, 0, 0.021, 0.15, 0.063)
         })
-        radial(8, 0.181, 0.115, () => drum(alloy, 0, 0, 0, 0.015, 0.037, 0.015, 6))
       },
       0,
-      PI / 2 + tilt,
+      PI / 2,
       0,
       r,
     )
   }
-  function reel(x, y, z, r, h, p) {
+  function reel(x, y, z, r, h, p, rpm) {
     local(x, y, z, () => {
-      drum(p, 0, h / 2, 0, r * 0.815, h, r * 0.815, 16)
-      for (const t of [0, h]) {
-        drum(trim, 0, t, 0, r, 0.065, r, 16)
-        drum(steel, 0, t, 0, r * 0.52, 0.12, r * 0.52, 12)
-      }
-      for (let i = 1; i <= 6; i++) band(i % 2 ? alloy : p, r * 0.821, (h * i) / 7, 0.026, 0.024, 16)
+      drum(steel, 0, h * 0.5, 0, r * 0.284, h + 0.125, r * 0.284, 12)
+      rotor(rpm, () => {
+        drum(p, 0, h * 0.5, 0, r * 0.815, h, r * 0.815, 20)
+        for (const t of [0, h]) {
+          drum(trim, 0, t, 0, r, 0.065, r, 24)
+          drum(steel, 0, t, 0, r * 0.52, 0.117, r * 0.52, 12)
+          radial(4, r * 0.754, t, () => plate(enamel, 0, 0, 0, r * 0.192, 0.078, r * 0.312))
+        }
+        for (let i = 1; i <= 6; i++) band(i % 2 ? alloy : p, r * 0.821, (h * i) / 7, 0.026, 0.024, 20)
+      }, [0, h / 2, 0])
     })
   }
   function sail(x, y, z, r, h) {
@@ -1816,7 +1862,7 @@ export function buildTechModel(theme, building) {
         }
       }
       if (dune) {
-        tree(-0.644, 0.513, -0.332, 1.34)
+        tree(-0.644, 0.513, -0.332, 1.207)
         tree(0.655, 0.513, -0.396, 1.25)
         tree(0, 0.513, 0.483, 1.403)
       }
@@ -1864,9 +1910,29 @@ export function buildTechModel(theme, building) {
           )
           for (const j of [0.574, 0.793]) plate(body, t * 1.046, j - irrigationY, 0, 0.201, 0.056, 0.183, 0.028)
         }
-        for (let j = -2; j <= 2; j++) {
-          drum(steel, j * 0.152, -0.104, 0, 0.052, 0.11, 0.044, 8)
-          drum(trim, j * 0.152, -0.172, 0, 0.055, 0.033, 0.03, 8)
+        // Alternating sprinkler heads. Staggered jets avoid each other
+        // while the slide, monitor, supply lines and couplings stay fixed.
+        for (let j = -1; j <= 1; j++) {
+          const x = 0.291 * j
+          drum(steel, x, -0.104, 0, 0.052, 0.11, 0.044, 8)
+          drum(trim, x, -0.172, 0, 0.055, 0.033, 0.03, 8)
+          drum(steel, x, -0.199, 0, 0.018, 0.061, 0.018, 8)
+          local(x, -0.235, 0, () =>
+            rotor(j ? 15 : -15, () => {
+              drum(shell, 0, 0, 0, 0.048, 0.058, 0.047, 8)
+              radial(
+                2,
+                0.071,
+                0,
+                () => {
+                  beam(alloy, [0, 0, -0.055], [0.022, 0, 0.041], 0.023)
+                  drum(trim, 0.022, -0.017, 0.041, 0.02, 0.05, 0.023, 8)
+                  drum(led, 0.022, -0.041, 0.041, 0.012, 0.014, 0.011, 6)
+                },
+                j * 0.91,
+              )
+            }),
+          )
         }
       })
       if (sky) {
@@ -2045,7 +2111,7 @@ export function buildTechModel(theme, building) {
         },
         PI,
       )
-      motor(-0.863, 0.253, 0.887, 0.197, 0.641)
+      motor(-0.863, 0.253, 0.887, 0.197, 0.641, true)
       cargo(0.899, 0.25, 0.861, 0.361)
       for (const t of sides) {
         local(
@@ -2132,7 +2198,7 @@ export function buildTechModel(theme, building) {
         drum(water, 0, 2.545, 0, 0.92, 0.021, 0.919, 24)
         radial(8, 0.911, 2.561, () => plate(shell, 0, 0, 0, 0.106, 0.058, 0.265, 0.021))
       } else roof(0, 2.196, 0, 1.658, 1.227, 0.369)
-      motor(-0.781, 0.25, 0.493, 0.199, 0.514)
+      motor(-0.781, 0.25, 0.493, 0.199, 0.514, true)
       radial(
         12,
         0.684,
@@ -2172,7 +2238,7 @@ export function buildTechModel(theme, building) {
       for (const r of [0.29, 0.416, 0.67]) band(led, r, 0.54, 0.014, 0.006, 36, 0.222 + r * 5, 2.921)
       for (const t of sides) {
         const x = t * 0.588
-        motor(x, 0.26, -0.667, 0.266, t === 1 ? 1.431 : 1.177)
+        motor(x, 0.26, -0.667, 0.266, t === 1 ? (snow ? 1.106 : 1.431) : 1.177, t === 1 && !snow)
         circuit(
           trim,
           [
@@ -2235,13 +2301,14 @@ export function buildTechModel(theme, building) {
       const y = snow || sky ? 2.553 : 2.026
       tube(steel, [0, y, -0.859], [0, y, 0.86], 0.19)
       tube(trim, [0, y, 0.456], [0, y, 0.669], 0.273)
-      vane(0, y, 0.821, 1.158, (sky ? 7 : dune ? 9 : 6) + [0, 1, -1, 2][variant])
+      const rpm = sky ? 15 : snow ? 12 : dune ? 9 : 6
+      vane(0, y, 0.821, 1.158, (sky ? 7 : dune ? 9 : 6) + [0, 1, -1, 2][variant], rpm)
       // The stator braces terminate at the rear of the shroud, out of
       // the rotating blade plane. The output shaft engages an external drive.
       local(
         0,
         y,
-        0.612,
+        0.583,
         () => {
           radial(
             sky ? 3 : 4,
@@ -2262,7 +2329,9 @@ export function buildTechModel(theme, building) {
         y,
         -0.838,
         () => {
-          gearbox(0, 0, 0.028, 0.307)
+          // Seen from the opposite end of the same shaft.
+          gearbox(0, 0, dune ? 0.087 : 0.034, 0.307, -rpm)
+          if (dune) tube(steel, [0, 0, 0.012], [0, 0, 0.081], 0.221, 0.205, 16)
           tube(steel, [0, 0, -0.224], [0, 0, 0.042], 0.247, 0.259, 16)
           if (snow || sky) {
             for (const t of sides) vents(t * 0.401, 0.014, -0.129, 0.157, 0.294, 6)
@@ -2289,8 +2358,9 @@ export function buildTechModel(theme, building) {
             circuit(
               trim,
               [
-                [0, -0.181, 0.037],
-                [0, -0.362, 0.11],
+                [0, -0.139, -0.081],
+                [0, -0.308, -0.017],
+                [0, -0.436, 0.11],
                 [0, -1.484, 0.11],
                 [0, -1.553, -0.02],
                 [0, -1.552, -0.153],
@@ -2309,7 +2379,7 @@ export function buildTechModel(theme, building) {
         PI,
       )
       if (snow) {
-        local(0, 0.709, 0.663, () => reel(0, -0.392, 0, 0.322, 0.784, alloy), 0, 0, PI / 2)
+        local(0, 0.709, 0.663, () => reel(0, -0.31, 0, 0.322, 0.62, alloy, 6), 0, 0, PI / 2)
         tube(steel, [-0.607, 0.709, 0.663], [0.607, 0.709, 0.663], 0.082, 0.082, 12)
         for (const t of sides) {
           plate(steel, t * 0.534, 0.482, 0.656, 0.135, 0.452, 0.26, 0.036, 0.022)
@@ -2319,14 +2389,18 @@ export function buildTechModel(theme, building) {
         circuit(
           cable,
           [
-            [0.201, 0.952, 0.653],
-            [0.203, 0.949, 1.076],
+            [0.201, 1.019, 0.653],
+            [0.203, 1.019, 1.076],
             [0.196, 0.877, 1.137],
             [0.182, 0.462, 1.149],
           ],
           0.025,
         )
         drum(trim, 0.182, 0.476, 1.149, 0.056, 0.114, 0.063, 8)
+        // Captive fairlead keeps the fixed line tangent to the drum.
+        beam(steel, [0.536, 0.644, 0.755], [0.536, 0.986, 1.046], 0.064)
+        tube(alloy, [0.544, 0.957, 1.057], [0.132, 0.957, 1.057], 0.039, 0.037, 10)
+        tube(trim, [0.24, 0.957, 1.057], [0.149, 0.957, 1.057], 0.061, 0.061, 12)
       }
       if (sky)
         local(
@@ -2367,32 +2441,47 @@ export function buildTechModel(theme, building) {
             plate(i % 2 ? signal : led, 0, 0, 0.026, 0.071, 0.044, 0.024)
           })
           radial(16, 0.648, -0.388, (i) => plate(i % 4 ? trim : led, 0, 0, 0, 0.069, 0.192, 0.072))
-          drum(glass, 0, 0.054, 0, 0.58, 0.05, 0.552, 20)
+
+          // Counter-rotating rollers take the tangent speed of the turntable
+          // at the mean contact radius (.36 against the .265 runner).
+          drum(steel, 0, 0.047, 0, 0.128, 0.175, 0.124, 20)
+          rotor(9, () => {
+            drum(glass, 0, 0.055, 0, 0.561, 0.056, 0.549, 24)
+            radial(16, 0.473, 0.081, (i) => plate(i % 4 === 0 ? signal : trim, 0, 0, 0, 0.024, 0.007, 0.095))
+          })
+          tube(steel, [0, 0.352, -0.442], [0, 0.352, 0.442], 0.08)
           for (const t of sides) {
-            if (t === 1) tube(steel, [0, 0.36, -0.442], [0, 0.36, 0.442], 0.08)
-            tube(body, [0, 0.352, t * 0.154], [0, 0.352, t * 0.496], 0.268, 0.268, 16)
-            local(
-              0,
-              0.35,
-              t * 0.504,
+            rotor(
+              -t * 12,
               () => {
-                hinge(0, 0, 0, 0.117)
+                tube(body, [0, 0.352, t * 0.225], [0, 0.352, t * 0.496], 0.265, 0.265, 24)
                 local(
                   0,
-                  0,
-                  0,
+                  0.352,
+                  t * 0.504,
                   () => {
-                    band(steel, 0.232, -0.023, 0.061, 0.066, 20)
-                    radial(8, 0.176, 0, () => drum(trim, 0, 0.01, 0, 0.023, 0.052, 0.026, 6))
+                    hinge(0, 0, 0, 0.117)
+                    local(
+                      0,
+                      0,
+                      0,
+                      () => {
+                        band(steel, 0.232, -0.023, 0.061, 0.066, 20)
+                        radial(8, 0.176, 0, () => drum(trim, 0, 0.01, 0, 0.023, 0.052, 0.026, 6))
+                        radial(3, 0.179, 0.009, () => plate(shell, 0, 0, 0, 0.046, 0.023, 0.106))
+                      },
+                      0,
+                      PI / 2,
+                    )
                   },
-                  0,
-                  PI / 2,
+                  t > 0 ? 0 : PI,
                 )
               },
-              t > 0 ? 0 : PI,
+              [0, 0.352, 0],
+              [0, 0, 1],
             )
           }
-          motor(0, 0, 0, 0.193, 0.641)
+          motor(0, 0.11, 0, 0.193, 0.531)
         })
         if (dune) {
           turbine(-0.342, 0.638, 0.684, 0.204)
@@ -2423,64 +2512,76 @@ export function buildTechModel(theme, building) {
         cabin(0, 0.25, -0.438, 1.742, 1.289, 1.037, false)
         roof(0, 1.674, -0.431, 2.055, 1.502, 0.542)
         if (river) plate(water, 0, 0.268, 0.644, 1.922, 0.04, 0.778, 0.071)
+
         for (const t of sides) {
-          beam(trim, [0.584 * t, 0.28, 0.591], [0, 1.253, 0.589], 0.097)
+          beam(trim, [0.584 * t, 0.28, 0.269], [0, 1.253, 0.269], 0.097)
           if (snow) tube(trim, [t * 0.738, 0.37, 0.109], [t * 0.738, 0.37, 1.015], 0.112)
         }
         local(
           0,
-          1.179,
+          snow ? 1.232 : 1.179,
           0.585,
           () => {
-            for (const t of sides) band(steel, 0.797, t * 0.168, 0.078, 0.083, 32)
-            radial(snow ? 24 : 14, 0.814, 0, (i) => {
-              plate(
-                i % 2 ? body : shell,
-                0,
-                0,
-                0,
-                snow ? 0.054 : 0.141,
-                snow ? 0.171 : 0.415,
-                snow ? 0.061 : 0.146,
-                0.019,
-              )
-              if (i % 2 === 0) plate(trim, 0, 0, -0.371, 0.064, 0.074, 0.777)
-            })
-            drum(steel, 0, -0.148, 0, 0.191, 0.882, 0.191, 16)
-            drum(signal, 0, 0.254, 0, 0.26, 0.093, 0.198, 16)
-            drum(trim, 0, 0.323, 0, 0.112, 0.062, 0.117, 8)
-            band(enamel, 0.232, 0.291, 0.039, 0.046, 20)
-            radial(8, 0.154, 0.289, () => drum(steel, 0, 0, 0, 0.024, 0.048, 0.023, 6))
+            // The shaft runs behind the wheel and the rear A-frame. The
+            // stationary saw fence bridges the rim outside the tooth circle.
+            drum(steel, 0, -0.254, 0, 0.141, 0.714, 0.141, 16)
             if (snow) {
-              // Blade guards are bolted to the cradle rather than to the moving saw.
               for (const t of sides) {
+                band(steel, 0.797, t * 0.168, 0.078, 0.083, 32)
                 for (const k of sides) {
-                  beam(steel, [t * 0.751, -0.17, k * 0.195], [t * 0.751, 0.17, k * 0.195], 0.063)
-                  beam(trim, [t * 0.751, -0.168, k * 0.195], [t * 0.711, -0.531, k * 0.218], 0.046)
+                  beam(trim, [t * 0.749, k * 0.168, 0.176], [t * 0.981, k * 0.168, 0.176], 0.057)
+                  beam(trim, [t * 0.749, k * 0.168, -0.176], [t * 0.981, k * 0.168, -0.176], 0.057)
+                }
+                for (const k of sides) {
+                  beam(steel, [t * 0.981, -0.171, k * 0.176], [t * 0.981, 0.171, k * 0.176], 0.063)
+                  beam(trim, [t * 0.981, -0.168, k * 0.176], [t * 0.711, -0.531, k * 0.218], 0.046)
                 }
               }
-              // Carbide teeth project past the guard, all facing the cut.
-              radial(24, 0.781, 0, () => {
-                const tooth = [
-                  [-0.076, -0.039, 0],
-                  [0.087, -0.039, 0.144],
-                  [0.089, -0.039, 0],
-                ]
-                stitch(
-                  alloy,
-                  tooth,
-                  tooth.map(([x, , z]) => [x, 0.039, z]),
-                  true,
-                  true,
-                )
-                drum(gap, 0, 0.039, -0.08, 0.037, 0.036, 0.038, 10)
-              })
-              band(steel, 0.56, 0.035, 0.018, 0.021, 32)
-              band(trim, 0.435, 0.036, 0.027, 0.019, 32)
-            } else {
-              radial(14, 0.794, 0.219, () => drum(trim, 0, 0, 0, 0.031, 0.065, 0.031, 6))
             }
-            if (snow) drum(alloy, 0, 0, 0, 0.81, 0.051, 0.811, 32)
+            rotor(snow ? 24 : 6, () => {
+              if (!snow) for (const t of sides) band(steel, 0.797, t * 0.168, 0.078, 0.083, 32)
+              radial(snow ? 24 : 14, 0.814, 0, (i) => {
+                plate(
+                  i % 2 ? body : shell,
+                  0,
+                  0,
+                  0,
+                  snow ? 0.054 : 0.141,
+                  snow ? 0.171 : 0.415,
+                  snow ? 0.061 : 0.146,
+                  0.019,
+                )
+                if (i % 2 === 0) plate(trim, 0, 0, -0.371, 0.064, 0.074, 0.777)
+              })
+              drum(steel, 0, 0.025, 0, 0.191, 0.418, 0.191, 16)
+              drum(signal, 0, 0.254, 0, 0.26, 0.093, 0.198, 16)
+              drum(trim, 0, 0.323, 0, 0.112, 0.062, 0.117, 8)
+              band(enamel, 0.232, 0.291, 0.039, 0.046, 20)
+              radial(8, 0.154, 0.289, () => drum(steel, 0, 0, 0, 0.024, 0.048, 0.023, 6))
+              if (snow) {
+                // Carbide teeth project past the guard, all facing the cut.
+                radial(24, 0.781, 0, () => {
+                  const tooth = [
+                    [-0.076, -0.039, 0],
+                    [0.087, -0.039, 0.144],
+                    [0.089, -0.039, 0],
+                  ]
+                  stitch(
+                    alloy,
+                    tooth,
+                    tooth.map(([x, , z]) => [x, 0.039, z]),
+                    true,
+                    true,
+                  )
+                  drum(gap, 0, 0.039, -0.08, 0.037, 0.036, 0.038, 10)
+                })
+                band(steel, 0.56, 0.035, 0.018, 0.021, 32)
+                band(trim, 0.435, 0.036, 0.027, 0.019, 32)
+              } else {
+                radial(14, 0.794, 0.219, () => drum(trim, 0, 0, 0, 0.031, 0.065, 0.031, 6))
+              }
+              if (snow) drum(alloy, 0, 0, 0, 0.81, 0.051, 0.811, 32)
+            })
           },
           0,
           PI / 2,
@@ -2550,7 +2651,7 @@ export function buildTechModel(theme, building) {
       } else if (snow) {
         ladder(0.639, 0.405, -0.338, 1.361, 1.976)
         for (const t of sides) {
-          turbine(t * 0.811, 0.931, 0.134, 0.273, (t * PI) / 2)
+          turbine(t * 0.933, 0.931, 0.134, 0.273, (t * PI) / 2, 0.169)
           circuit(
             trim,
             [
@@ -2851,11 +2952,12 @@ export function buildTechModel(theme, building) {
             ],
             0.046,
           )
-          turbine(0.892 * t, 0.458, 0.842, 0.154)
+          turbine(0.874 * t, 0.457, 1.012, 0.154, 0, 0.148)
         }
         // Feed drive and the return line from the washing trough.
         tube(steel, [-0.981, 1.027, -0.574], [0.981, 1.027, -0.574], 0.055, 0.061, 10)
-        local(-0.851, 1.027, -0.627, () => gearbox(0, 0, 0, 0.199), PI)
+        tube(steel, [-0.851, 1.027, -0.516], [-0.851, 1.027, -0.764], 0.097, 0.137, 12)
+        local(-0.851, 1.027, -0.766, () => gearbox(0, 0, 0, 0.199, -18), PI)
         plate(steel, 0.033, 0.544, -0.741, 1.48, 0.467, 0.219, 0.072, 0.031)
         for (const t of sides) plate(body, t * 0.578, 0.329, -0.736, 0.18, 0.197, 0.272, 0.041, 0.019)
         local(
@@ -2882,33 +2984,49 @@ export function buildTechModel(theme, building) {
         for (let i = -3; i <= 3; i++) tube(water, [i * 0.181, 1.581, -0.227], [i * 0.181, 0.767, -0.129], 0.021)
       } else {
         for (const t of sides) {
-          local(0, 1.177 + t * 0.449, -0.418, () => reel(0, -0.704, 0, 0.185, 1.408, body), 0, 0, PI / 2)
-          reel(0.756 * t, 0.353, 0.618, 0.245, 0.844, t === 1 ? signal : body)
-          tube(alloy, [-1.054, 1.177 + t * 0.449, -0.418], [1.052, 1.177 + t * 0.449, -0.418], 0.064, 0.064, 10)
+          local(0, 1.177 + t * 0.449, -0.479, () => reel(0, -0.657, 0, 0.185, 1.314, body, -12), 0, 0, PI / 2)
+          drum(steel, 0.888 * t, 0.326, 0.824, 0.209, 0.163, 0.192, 12)
+          drum(trim, 0.888 * t, 0.412, 0.824, 0.044, 0.092, 0.043, 10)
+          reel(0.888 * t, 0.479, 0.824, 0.181, 0.749, t === 1 ? signal : body, t * 9)
+          tube(alloy, [-1.105, 1.177 + t * 0.449, -0.479], [1.052, 1.177 + t * 0.449, -0.479], 0.044, 0.044, 10)
+          tube(trim, [-0.89, 1.177 + t * 0.274, -0.214], [0.89, 1.177 + t * 0.274, -0.214], 0.027, 0.027, 10)
+          for (const s of sides)
+            beam(steel, [s * 0.886, 1.177 + t * 0.274, -0.184], [s * 0.886, 1.177 + t * 0.274, -0.393], 0.048)
           // The bobbin unwinds through an eyelet before the first heddle.
           circuit(
             t === 1 ? signal : body,
             [
-              [0.756 * t, 1.147, 0.613],
-              [0.756 * t, 1.438, 0.613],
+              [0.888 * t, 1.239, 0.824],
+              [0.888 * t, 1.438, 0.824],
               [0.798 * t, 1.478, 0.501],
-              [0.639 * t, 1.614, -0.377],
+              [0.609 * t, 1.451, -0.214],
             ],
             0.012,
           )
-          drum(steel, 0.756 * t, 1.263, 0.618, 0.051, 0.156, 0.043, 8)
-          gem(trim, 0.756 * t, 1.441, 0.613, 0.044)
+          drum(steel, 0.888 * t, 1.323, 0.824, 0.031, 0.151, 0.027, 8)
+          gem(trim, 0.888 * t, 1.43, 0.824, 0.044)
         }
         // Exposed timing belt and pulleys on the non-operator's side.
         local(
-          -1.047,
+          -1.111,
           1.177,
-          -0.418,
+          -0.479,
           () => {
             for (const t of sides) {
-              tube(trim, [0, t * 0.449, -0.048], [0, t * 0.449, 0.043], 0.152, 0.153, 16)
-              hinge(0, t * 0.449, 0.052, 0.119, body)
+              rotor(
+                -12,
+                () => {
+                  tube(trim, [0, t * 0.449, -0.027], [0, t * 0.449, 0.043], 0.133, 0.132, 24)
+                  hinge(0, t * 0.449, 0.052, 0.119, body)
+                  bolt(0, t * 0.449 + 0.066, 0.093, 0.016, signal)
+                },
+                [0, t * 0.449, 0],
+                [0, 0, 1],
+              )
               plate(gap, 0.151 * t, 0, 0, 0.028, 0.912, 0.061)
+              tube(steel, [0.124 * t, 0, -0.167], [0.124 * t, 0, 0.026], 0.03, 0.03, 8)
+              plate(steel, 0.067 * t, 0, -0.151, 0.185, 0.093, 0.072, 0.016)
+              bolt(0.124 * t, 0, 0.027, 0.019, trim)
               local(
                 0,
                 t * 0.449,
@@ -2938,7 +3056,7 @@ export function buildTechModel(theme, building) {
         )
         for (let i = -11; i <= 11; i++) {
           const x = i * 0.056
-          beam(i % 3 ? trim : body, [x, 1.61, -0.283], [x, 0.733, -0.273], 0.016)
+          beam(i % 3 ? trim : body, [x, 1.615, -0.216], [x, 0.733, -0.218], 0.016)
         }
         local(
           0,
@@ -3046,7 +3164,7 @@ export function buildTechModel(theme, building) {
             band(trim, 0.446, 1.094, 0.082, 0.102, 24)
             band(steel, 0.462, 1.168, 0.063, 0.034, 24)
             radial(8, 0.424, 0.592, () => plate(steel, 0, 0, 0, 0.093, 0.348, 0.051, 0.016))
-            turbine(0, 1.26, 0.417, 0.189)
+            turbine(0, 1.26, 0.483, 0.189, 0, 0.119)
           })
           circuit(
             trim,
@@ -3114,22 +3232,31 @@ export function buildTechModel(theme, building) {
         }
         plate(steel, 0, 3.281, 0, 1.643, 0.218, 1.437, 0.16, 0.033)
         roof(0, 3.471, 0, 1.811, 1.612, 0.516)
+
+        // Independent head sheave on a stationary pillow block. The cable
+        // follows the outer groove, and the suspended basket remains level.
+        plate(steel, 0, 2.618, 0.461, 1.286, 0.157, 0.154, 0.026, 0.011)
+        tube(trim, [0, 2.618, 0.431], [0, 2.618, 0.733], 0.085, 0.082, 12)
         local(
           0,
-          2.759,
-          0.617,
+          2.618,
+          0.743,
           () => {
-            band(shell, 0.447, 0, 0.083, 0.137, 28)
-            band(trim, 0.393, 0.051, 0.037, 0.079, 28)
-            radial(8, 0.223, 0, () => plate(steel, 0, 0, 0, 0.043, 0.059, 0.364))
-            drum(signal, 0, 0, 0, 0.122, 0.209, 0.125, 10)
+            rotor(9, () => {
+              band(shell, 0.418, 0, 0.078, 0.137, 36)
+              band(trim, 0.374, 0.051, 0.037, 0.079, 36)
+              radial(8, 0.221, 0, () => plate(steel, 0, 0, 0, 0.044, 0.063, 0.351))
+              radial(4, 0.413, 0.072, () => plate(signal, 0, 0, 0, 0.09, 0.03, 0.047))
+              drum(signal, 0, 0, 0, 0.122, 0.209, 0.125, 10)
+            })
+            band(cable, 0.478, 0, 0.033, 0.038, 32, PI / 2, PI)
           },
           0,
           PI / 2,
         )
         for (const s of sides) {
-          tube(alloy, [s * 0.426, 2.764, 0.61], [s * 0.426, 1.601, 0.626], 0.016)
-          beam(steel, [s * 0.429, 1.684, 0.626], [s * 0.429, 1.308, 0.566], 0.065)
+          tube(alloy, [s * 0.478, 2.618, 0.743], [s * 0.478, 1.601, 0.743], 0.017)
+          beam(steel, [s * 0.478, 1.684, 0.743], [s * 0.429, 1.308, 0.566], 0.065)
         }
         plate(shell, 0, 1.115, 0.502, 0.957, 0.615, 0.705, 0.083, 0.037)
         plate(steel, 0, 1.4, 0.502, 1.028, 0.096, 0.778, 0.054)
@@ -3143,8 +3270,7 @@ export function buildTechModel(theme, building) {
         for (let i = -2; i <= 2; i++) plate(trim, 0.165 * i, 1.112, 0.856, 0.05, 0.44, 0.063)
         motor(0.75, 0.25, -0.024, 0.311, 1.017)
         ladder(-0.626, 0.336, 0.515, 2.843)
-        turbine(0.676, 3.286, 0.745, 0.177)
-        turbine(-0.676, 3.286, 0.745, 0.177)
+        for (const s of sides) turbine(0.676 * s, 3.23, 0.854, 0.177, 0, 0.186)
         plate(gap, 0, 0.264, 0.163, 0.959, 0.045, 1.423, 0.093)
         for (let j = -3; j <= 3; j++) plate(trim, 0, 0.294, 0.163 + j * 0.184, 0.822, 0.023, 0.035)
       } else if (dune) {
@@ -3195,13 +3321,16 @@ export function buildTechModel(theme, building) {
           roof(0, y + h + 0.056, 0, 2.219 - i * 0.291, 1.897 - i * 0.19, 0.291)
         }
         if (river) {
-          plate(steel, 0.792, 1.077, 0.871, 0.174, 1.675, 0.121, 0.031)
-          // The flood ruler stands on a separate pile beyond the lower eave.
-          drum(shell, 0.792, 0.134, 0.871, 0.133, 0.268, 0.136, 10)
-          plate(trim, 0.792, 0.234, 0.871, 0.196, 0.061, 0.211, 0.046)
-          monitor(0.792, 1.929, 0.865, 0.258, 0.159)
-          for (let j = 0; j < 13; j++)
-            plate(j % 4 ? body : signal, 0.792, 0.348 + j * 0.121, 0.942, j % 4 ? 0.067 : 0.138, 0.037, 0.031)
+          // Clear both eaves and tie the gauge pile back to the quay.
+          local(0.683, 0, 1.11, () => {
+            beam(steel, [-0.181, 0.116, -0.269], [0, 0.116, 0], 0.148, 0.119)
+            drum(shell, 0, 0.134, 0, 0.133, 0.268, 0.136, 10)
+            plate(trim, 0, 0.234, 0, 0.196, 0.061, 0.211, 0.046)
+            plate(steel, 0, 1.077, 0, 0.174, 1.675, 0.121, 0.031)
+            monitor(0, 1.929, -0.006, 0.258, 0.159)
+            for (let j = 0; j < 13; j++)
+              plate(j % 4 ? body : signal, 0, 0.348 + j * 0.121, 0.071, j % 4 ? 0.067 : 0.138, 0.037, 0.031)
+          })
         }
         antenna(0, sky ? 3.766 : 3.973, 0, sky ? 0.567 : 0.396)
       }
@@ -3251,7 +3380,7 @@ export function buildTechModel(theme, building) {
             plate(steel, 0, 1.13, 0, 0.819, 1.447, 0.117, 0.061, 0.027)
             plate(shell, 0, 1.572, 0.056, 0.723, 0.431, 0.086, 0.029, 0.015)
             vents(0, 1.569, 0.108, 0.593, 0.282)
-            turbine(0, 0.879, 0.06, 0.271)
+            turbine(0, 0.879, 0.057, 0.263)
             for (const k of sides) plate(trim, k * 0.327, 0.851, 0.068, 0.032, 0.618, 0.042)
           },
           (t * PI) / 2,
@@ -3286,7 +3415,9 @@ export function buildTechModel(theme, building) {
         local(0, 1.423, 0, () => band(trim, 0.841, 0, 0.077, 0.135, 32, -1.62, 3.24), 0, -PI / 2)
         roof(0, 2.433, 0, 2.381, 1.534, 0.387)
         drum(steel, 0, 2.893, 0, 0.177, 0.162, 0.127, 10)
-        armillary(0, 3.27, 0, 0.337)
+
+        drum(trim, 0, 2.99, 0, 0.093, 0.121, 0.072, 10)
+        armillary(0, 3.417, 0, 0.337)
       } else {
         cabin(0, 2.154, 0, dune ? 1.14 : 1.931, 0.577, 0.905, false)
         roof(0, 2.851, 0, dune ? 1.36 : 2.43, 1.524, 0.457)
@@ -3337,7 +3468,7 @@ export function buildTechModel(theme, building) {
         motor(0.834, 0.251, 0.586, 0.216, 0.552)
         for (const t of sides) {
           hinge(t * 0.761, 2.863, 0.439, 0.145)
-          turbine(t * 0.786, 1.769, 0.048, 0.156)
+          turbine(t * 0.786, 1.769, 0.126, 0.156, 0, 0.132)
           plate(steel, t * 0.269, 0.316, 0, 0.077, 0.135, 2.013)
         }
         utilityBox(0.873, 0.279, -0.535, 0.343, 0.754)
@@ -3521,7 +3652,7 @@ export function buildTechModel(theme, building) {
               tube(steel, [s * 0.587, 0.563, z], [s * 0.587, 1.034, z], 0.033)
               drum(trim, s * 0.587, 1.043, z, 0.05, 0.074, 0.047, 8)
             }
-            turbine(s * 0.442, 0.453, 1.024, 0.122)
+            turbine(s * 0.442, 0.453, 1.067, 0.122)
           }
           for (let i = -1; i <= 1; i++) for (const t of sides) cargo(t * 0.274, 0.585, i * 0.618, 0.536, body)
           local(
@@ -3616,8 +3747,19 @@ export function buildTechModel(theme, building) {
                     band(trim, 0.147, 0.025, 0.043, 0.068, 16)
                     band(steel, 0.121, 0.071, 0.026, 0.063, 16)
                     drum(gap, 0, 0.029, 0, 0.112, 0.036, 0.111, 16)
-                    radial(8, 0.075, 0.061, () => plate(alloy, 0, 0, 0, 0.019, 0.036, 0.072))
-                    drum(led, 0, 0.074, 0, 0.043, 0.061, 0.038, 10)
+                    drum(steel, 0, 0.058, 0, 0.018, 0.042, 0.018, 10)
+                    rotor(t * 45, () => {
+                      radial(7, 0.067, 0.071, (i) =>
+                        local(
+                          0,
+                          0,
+                          0,
+                          () => plate(i % 3 ? alloy : signal, 0, 0, 0, 0.019, 0.027, 0.063),
+                          0.193,
+                        ),
+                      )
+                      drum(led, 0, 0.086, 0, 0.043, 0.061, 0.038, 10)
+                    })
                   },
                   0,
                   -PI / 2,
@@ -3637,6 +3779,14 @@ export function buildTechModel(theme, building) {
               },
               PI,
             )
+            if (sky) {
+              // Opaque sun shield follows the cockpit chamfer.
+              plate(steel, 0, 0.843, -0.134, 0.575, 0.063, 0.953, 0.172, 0.017)
+              plate(shell, 0, 0.876, -0.141, 0.512, 0.046, 0.867, 0.146, 0.016)
+              for (const t of sides) plate(trim, 0.174 * t, 0.899, -0.121, 0.022, 0.021, 0.539, 0.008)
+              plate(enamel, 0, 0.899, -0.347, 0.264, 0.027, 0.252, 0.033)
+              for (let j = -1; j <= 1; j++) plate(alloy, 0, 0.916, -0.349 + j * 0.058, 0.199, 0.021, 0.029)
+            }
             if (river) {
               roof(0, 0.956, -0.157, 0.843, 1.226, 0.171)
               local(
@@ -3768,15 +3918,29 @@ export function buildTechModel(theme, building) {
           drum(steel, 0, 0.422, 0, 0.287, 0.432, 0.191, 12)
           for (let j = 0; j < 5; j++)
             drum(j % 2 ? trim : led, 0, 0.311 + j * 0.089, 0, 0.431 - 0.038 * j, 0.066, 0.408 - 0.038 * j, 16)
-          gem(dune ? warm : led, 0, 1.108, 0, 0.316, 0.623, 0.316)
-          radial(6, 0.442, 1.144, () => {
-            gem(trim, 0, 0, 0, 0.074, 0.161, 0.074)
-            tube(champagne, [0, -0.062, 0], [0, -0.459, -0.155], 0.014)
-            tube(trim, [0, -0.459, -0.155], [0, -0.572, -0.167], 0.021)
+
+          drum(steel, 0, 0.674, 0, 0.148, 0.294, 0.117, 12)
+          rotor(sky ? 6 : 3, () => {
+            drum(trim, 0, 0.76, 0, 0.287, 0.058, 0.261, 16)
+            gem(dune ? warm : led, 0, 1.211, 0, 0.316, 0.544, 0.316)
+            radial(6, 0.442, 1.144, () => {
+              gem(trim, 0, 0, 0, 0.074, 0.161, 0.074)
+              tube(champagne, [0, -0.062, 0], [0, -0.367, -0.155], 0.014)
+              tube(trim, [0, -0.367, -0.155], [0, -0.388, -0.179], 0.021)
+            })
           })
         } else {
-          drum(led, 0, 0.703, 0, 0.419, 0.888, 0.421, 16)
-          for (let i = 0; i < 4; i++) band(trim, 0.431, 0.391 + i * 0.213, 0.038, 0.043, 24)
+          // Back-to-back rotating optics. The six stanchions and roof are
+          // outside the sweep of the reflector and remain bolted down.
+          drum(steel, 0, 0.698, 0, 0.093, 0.96, 0.091, 16)
+          rotor(river ? 6 : 9, () => {
+            drum(led, 0, 0.703, 0, 0.394, 0.807, 0.39, 24)
+            for (let i = 0; i < 4; i++) band(trim, 0.404, 0.364 + i * 0.226, 0.043, 0.039, 24)
+            for (const a of [0, PI]) {
+              band(enamel, 0.437, 0.702, 0.029, 0.705, 12, a + 0.549, PI - 1.098)
+              band(trim, 0.444, 0.699, 0.031, 0.033, 12, a + 0.543, PI - 1.086)
+            }
+          })
           radial(6, 0.507, 0.699, () => plate(steel, 0, 0, 0, 0.064, 0.932, 0.079))
           drum(steel, 0, 1.179, 0, 0.647, 0.117, 0.653, 16)
           drum(shell, 0, 1.389, 0, 0.69, 0.312, 0.25, 16)
@@ -3798,56 +3962,72 @@ export function buildTechModel(theme, building) {
       drum(steel, 0, 1.362, 0, 0.921, 0.191, 1.139, 20)
       band(trim, 1.087, 1.47, 0.112, 0.063, 32)
       radial(20, 1.022, 1.522, (i) => plate(i % 5 ? signal : led, 0, 0, 0, 0.038, 0.063, i % 5 ? 0.124 : 0.24))
-      motor(0, 1.432, 0, 0.413, 0.535)
-      if (sky || dune) armillary(0, 2.803, 0, sky ? 1.075 : 0.876)
-      else {
-        for (const t of sides) {
-          brace(body, t * 0.473, 1.474, 0, 0.275, 0.86, 0.512, -t * 0.117)
-          local(0.471 * t, 2.282, 0, () => hinge(0, 0, 0, 0.205), (t * PI) / 2)
-        }
-        local(
-          0,
-          2.324,
-          0,
+      if (sky || dune) motor(0, 1.432, 0, 0.413, 0.535)
+
+      if (sky || dune) {
+        armillary(0, sky ? 3.125 : 2.993, 0, sky ? 1.075 : 0.876)
+      } else {
+        // Slow azimuth bearing; leave the graduated fixed ring on the deck.
+        drum(steel, 0, 1.563, 0, 0.624, 0.231, 0.578, 24)
+        drum(trim, 0, 1.697, 0, 0.287, 0.114, 0.286, 24)
+        const sight = snow ? 2.897 : 2.522
+        rotor(
+          snow ? 6 : 3,
           () => {
-            if (!snow) {
-              // Maritime optical head with a focus collar and recessed eye cup.
-              drum(steel, 0, -0.899, 0, 0.284, 0.052, 0.281, 20)
-              drum(body, 0, -0.952, 0, 0.143, 0.094, 0.247, 16)
-              band(trim, 0.132, -1.019, 0.058, 0.064, 16)
-              drum(glass, 0, -1.006, 0, 0.109, 0.027, 0.105, 16)
-              radial(8, 0.275, -0.923, () => drum(trim, 0, 0, 0, 0.023, 0.027, 0.027, 6))
-              radial(12, 0.163, -1.015, () => plate(steel, 0, 0, 0, 0.029, 0.046, 0.022))
+            drum(shell, 0, 1.773, 0, 0.624, 0.154, 0.599, 24)
+            band(trim, 0.612, 1.753, 0.041, 0.035, 24)
+            tube(alloy, [-0.491, sight, 0], [0.491, sight, 0], 0.106, 0.109, 12)
+            for (const t of sides) {
+              brace(body, t * 0.473, 1.818, 0, 0.275, sight - 1.789, 0.512, -t * 0.079)
+              local(0.471 * t, sight, 0, () => hinge(0, 0, 0, 0.205), (t * PI) / 2)
             }
-            lathe(
-              shell,
+            local(
               0,
+              sight,
               0,
-              [
-                [-0.892, 0.32],
-                [-0.78, 0.34, steel],
-                [-0.56, 0.243],
-                [0.276, 0.241, body],
-                [0.554, 0.389],
-                [0.666, 0.403],
-              ],
-              20,
+              () => {
+                if (!snow) {
+                  // Maritime optical head with a focus collar and recessed eye cup.
+                  drum(steel, 0, -0.899, 0, 0.284, 0.052, 0.281, 20)
+                  drum(body, 0, -0.952, 0, 0.143, 0.094, 0.247, 16)
+                  band(trim, 0.132, -1.019, 0.058, 0.064, 16)
+                  drum(glass, 0, -1.006, 0, 0.109, 0.027, 0.105, 16)
+                  radial(8, 0.275, -0.923, () => drum(trim, 0, 0, 0, 0.023, 0.027, 0.027, 6))
+                  radial(12, 0.163, -1.015, () => plate(steel, 0, 0, 0, 0.029, 0.046, 0.022))
+                }
+                lathe(
+                  shell,
+                  0,
+                  0,
+                  [
+                    [-0.892, 0.32],
+                    [-0.78, 0.34, steel],
+                    [-0.56, 0.243],
+                    [0.276, 0.241, body],
+                    [0.554, 0.389],
+                    [0.666, 0.403],
+                  ],
+                  20,
+                )
+                if (snow) {
+                  drum(steel, 0, 0.768, 0, 0.289, 0.31, 0.924, 24)
+                  drum(body, 0, 0.93, 0, 0.924, 0.036, 0.91, 24)
+                  band(signal, 0.892, 0.953, 0.043, 0.059, 24)
+                  radial(3, 0.828, 0.934, () => beam(trim, [0, 0, 0], [0, 0.461, -0.828], 0.031))
+                  drum(signal, 0, 1.421, 0, 0.083, 0.171, 0.064, 10)
+                } else {
+                  drum(glass, 0, 0.682, 0, 0.366, 0.047, 0.337, 20)
+                  band(trim, 0.377, 0.707, 0.055, 0.139, 24)
+                  drum(led, 0, 0.71, 0, 0.125, 0.026, 0.12, 16)
+                }
+                for (let i = 0; i < 6; i++) band(trim, 0.248, -0.514 + i * 0.103, 0.032, 0.039, 16)
+              },
+              0,
+
+              snow ? 0.434 : 1.023,
             )
-            if (snow) {
-              drum(steel, 0, 0.768, 0, 0.289, 0.31, 0.924, 24)
-              drum(body, 0, 0.93, 0, 0.924, 0.036, 0.91, 24)
-              band(signal, 0.892, 0.953, 0.043, 0.059, 24)
-              radial(3, 0.828, 0.934, () => beam(trim, [0, 0, 0], [0, 0.461, -0.828], 0.031))
-              drum(signal, 0, 1.421, 0, 0.083, 0.171, 0.064, 10)
-            } else {
-              drum(glass, 0, 0.682, 0, 0.366, 0.047, 0.337, 20)
-              band(trim, 0.377, 0.707, 0.055, 0.139, 24)
-              drum(led, 0, 0.71, 0, 0.125, 0.026, 0.12, 16)
-            }
-            for (let i = 0; i < 6; i++) band(trim, 0.248, -0.514 + i * 0.103, 0.032, 0.039, 16)
           },
-          0,
-          snow ? 0.309 : 1.023,
+          [0, 1.78, 0],
         )
       }
       break
@@ -4084,7 +4264,7 @@ export function buildTechModel(theme, building) {
       sail(0, 1.613, 0, 1.177, 0.853)
       if (snow) {
         for (const t of sides) {
-          local(0.912 * t, 1.203, 0, () => turbine(0, 0, 0.072, 0.205), (t * PI) / 2)
+          local(0.912 * t, 1.203, 0, () => turbine(0, 0, 0.154, 0.205, 0, 0.107), (t * PI) / 2)
           beam(trim, [t * 0.741, 1.716, -0.719], [t * 1.09, 0.259, -0.336], 0.034)
         }
         antenna(0.61, 0.517, 0.712, 1.905)

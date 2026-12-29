@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { setEnvironment, surface } from './town-surfaces.js'
 import { modelFor } from './town-kit.js'
-import { illuminateBuilding, localLights } from './town-lighting.js'
+import { hasMotion, rigModel, poseMotion } from './town-motion.js'
+import { illuminateBuilding, localLights, prepareLighting } from './town-lighting.js'
 
 // The showcase uses one GL context, one depth buffer and a shared camera
 // orientation for all three specimens. Effects run only when a frame changes.
@@ -315,6 +316,8 @@ function createSpecimen(renderer, style) {
   const base = pedestal(style, p)
   world.add(hemi, sun, sun.target, rim, fill, base, ...lanterns)
   let model,
+    joints,
+    moving,
     bounds,
     triangles = 0
   return {
@@ -327,6 +330,8 @@ function createSpecimen(renderer, style) {
         disposeTree(model)
       }
       model = modelFor(theme, { ...b, style })
+      joints = null
+      moving = hasMotion(model)
       world.add(model)
       region = theme
       previous = null
@@ -337,6 +342,18 @@ function createSpecimen(renderer, style) {
       bounds = new T.Box3().setFromObject(model)
       sun.shadow.needsUpdate = true
       return Math.round(triangles)
+    },
+    movable() {
+      return moving
+    },
+    spin(seconds) {
+      if (!moving) return
+      if (!joints) {
+        prepareLighting(model)
+        joints = rigModel(model)
+      }
+      poseMotion(joints, seconds)
+      sun.shadow.needsUpdate = true
     },
     pose(width, height, yaw, pitch, magnification, phase, pan) {
       illuminate(phase)
@@ -384,6 +401,15 @@ export function portrait(canvas) {
   const pass = makePass(renderer)
   const specimens = new Map()
   let current = []
+  let speed = 0,
+    elapsed = 0,
+    last = 0,
+    report
+  function seek(seconds) {
+    elapsed = seconds
+    for (const part of current) part.spin(elapsed)
+    report?.(elapsed)
+  }
   let yaw = 0.56,
     pitch = 0.43,
     zoom = 1,
@@ -402,11 +428,11 @@ export function portrait(canvas) {
     const { columns, rows } = shape()
     const w = canvas.clientWidth,
       h = canvas.clientHeight
-    const cap = high ? 6200000 : pointers.size ? 1300000 : 2900000
+    const cap = high ? 6200000 : pointers.size || speed ? 1300000 : 2900000
     const ratio = Math.min(
       high
         ? Math.max(2, 2304 / Math.max(w, h))
-        : pointers.size
+        : pointers.size || speed
           ? 1
           : Math.max(1.55, window.devicePixelRatio),
       Math.sqrt(cap / (w * h)),
@@ -431,12 +457,27 @@ export function portrait(canvas) {
     }
   }
   function schedule() {
-    if (!frame && !closed)
-      frame = requestAnimationFrame(() => {
-        frame = 0
-        paint()
-      })
+    if (frame || closed || document.hidden) return
+    frame = requestAnimationFrame((time) => {
+      frame = 0
+      if (speed) {
+        // Limit animation to 30 fps. In a background tab it sleeps entirely.
+        if (last && time - last < 31) return schedule()
+        if (last) seek((elapsed + (Math.min(250, time - last) * speed) / 1000) % 20)
+        last = time
+      }
+      paint()
+      if (speed) schedule()
+    })
   }
+  function visibility() {
+    last = 0
+    if (document.hidden) {
+      cancelAnimationFrame(frame)
+      frame = 0
+    } else schedule()
+  }
+  document.addEventListener('visibilitychange', visibility)
   const observer = new ResizeObserver(schedule)
   observer.observe(canvas)
   const pointers = new Map()
@@ -487,7 +528,19 @@ export function portrait(canvas) {
     scale(Math.exp(-e.deltaY * 0.0011))
   }
   return {
+    movable(style) {
+      return current.some((p) => (!style || p.style === style) && p.movable())
+    },
+    motion(rate, seconds = elapsed, onTime) {
+      report = onTime
+      speed = current.some((p) => p.movable()) ? rate : 0
+      last = 0
+      seek(seconds)
+      schedule()
+    },
     load(theme, b, styles) {
+      speed = elapsed = last = 0
+      report = null
       current = styles.map((style) => {
         if (!specimens.has(style)) specimens.set(style, createSpecimen(renderer, style))
         return specimens.get(style)
@@ -516,6 +569,7 @@ export function portrait(canvas) {
     },
     dispose() {
       closed = true
+      document.removeEventListener('visibilitychange', visibility)
       cancelAnimationFrame(frame)
       observer.disconnect()
       for (const p of specimens.values()) p.free()

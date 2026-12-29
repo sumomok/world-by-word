@@ -235,10 +235,23 @@ function lights(mat, geometry, style) {
   mat.emissiveMap = cache.get('glow')
 }
 
+// Save spans in the original, non-indexed material batches. They stay
+// batched until a user actually plays or exports a moving model.
+export function recordRotor(batches, pivot, axis, rpm, build) {
+  const before = new Map(Object.values(batches).map((b) => [b, b.positions.length / 3]))
+  build()
+  for (const batch of Object.values(batches)) {
+    const start = before.get(batch) ?? 0
+    const end = batch.positions.length / 3
+    if (end === start) continue
+    ;(batch.rotors ??= []).push({ start, end, pivot: [...pivot], axis: [...axis], rpm })
+  }
+}
+
 export function finishModel(name, batches, style) {
   const root = new T.Group()
   root.name = name
-  for (const [kind, { positions, colors, normals }] of Object.entries(batches)) {
+  for (const [kind, { positions, colors, normals, rotors }] of Object.entries(batches)) {
     if (!positions?.length) continue
     const geo = new T.BufferGeometry()
     geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
@@ -246,6 +259,7 @@ export function finishModel(name, batches, style) {
     if (normals?.length === positions.length)
       geo.setAttribute('normal', new T.Float32BufferAttribute(normals, 3))
     else geo.computeVertexNormals()
+    if (rotors?.length) geo.userData.rotors = rotors
     const mat = surface(kind, style)
     if (kind === 'glow') lights(mat, geo, style)
     else mapSurface(geo, kind)

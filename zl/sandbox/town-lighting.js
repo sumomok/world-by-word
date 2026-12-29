@@ -79,6 +79,12 @@ function parse(model) {
   return data
 }
 
+// Capture window masks before a moving assembly is separated. New meshes
+// reuse these materials and carry the original UVs through the split.
+export function prepareLighting(model) {
+  if (!cache.has(model)) parse(model)
+}
+
 export function illuminateBuilding(model, theme, style, time, seed = 0) {
   const power = lampPower[time] ?? 0
   if (!power && !cache.has(model)) return []
