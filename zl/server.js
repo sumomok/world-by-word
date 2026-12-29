@@ -38,6 +38,8 @@ const files = {
   '/town-studio.js': 'sandbox/town-studio.js',
   '/town-studio.css': 'sandbox/town-studio.css',
   '/town-terrain.js': 'sandbox/town-terrain.js',
+  '/town-streams.js': 'sandbox/town-streams.js',
+  '/town-paper.js': 'sandbox/town-paper.js',
   '/real-models.js': 'sandbox/real-models.js',
   '/tech-models.js': 'sandbox/tech-models.js',
   '/town-routes.js': 'sandbox/town-routes.js',

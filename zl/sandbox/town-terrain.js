@@ -1,3 +1,5 @@
+import { addSpray, driftWater } from './town-streams.js'
+import { paperSky } from './town-paper.js'
 import { vegetation } from './town-framing.js'
 import * as T from 'three'
 
@@ -158,13 +160,29 @@ export function fitHorizon(map, phase, width, height) {
   const x = phase === 'day' ? 0.19 : 0.78
   const y = phase === 'day' ? 0.21 : phase === 'night' ? 0.165 : 0.18
   map.repeat.set(u, v)
-  map.offset.set((1 - u) * x, (1 - v) * (1 - y))
+  // Illustrated suns are larger than the realistic ones. On narrow phones
+  // the controls flank the sky, so leave room for the whole disc on each side.
+  let anchor = x
+  if (map.userData.orb && width < 650) {
+    const radius = (map.userData.orb * width) / (u * map.image.width)
+    const margin = min(0.4, (radius + 64) / width)
+    anchor = max(margin, min(1 - margin, x))
+  }
+  map.offset.set(max(0, min(1 - u, x - u * anchor)), (1 - v) * (1 - y))
   map.updateMatrix()
 }
 
 // A soft, distant matte behind the miniature. The upper decks, the rim and
 // all foreground vegetation are actual shadow-casting geometry.
 export function horizon(theme, style, phase = 'day') {
+  if (style === 'storybook') {
+    let orb
+    const map = paint(1920, 1280, (c, w, h) => {
+      orb = paperSky(c, w, h, theme, phase, sequence)
+    })
+    map.userData.orb = orb
+    return map
+  }
   const industrial = style === 'tech'
   const p = (industrial ? tech : real)[theme]
   const rnd = sequence(874),
@@ -476,7 +494,10 @@ function workshop(group) {
     }
   }
   const flush = () => batches.forEach((batch) => batch())
-  return { use, shape, flush, grove }
+  const water = (map, bumpMap) => {
+    group.userData.drift = (seconds) => driftWater(map, bumpMap, seconds)
+  }
+  return { use, shape, flush, grove, water }
 }
 const box = () => new T.BoxGeometry()
 const pole = () => new T.CylinderGeometry(0.5, 0.5, 1, 14)
@@ -542,6 +563,7 @@ function waterSurface(work, rnd, techStyle, geometry = box, repeat = 4) {
     }),
     repeat,
   )
+  work.water(waves, map)
   return work.shape(
     geometry,
     matte({
@@ -566,7 +588,19 @@ function cascades(group, sky) {
     random = sequence(429)
   const deep = new T.Color(sky ? '#57beca' : '#459590'),
     froth = new T.Color('#dbf5ef')
+  const pours = []
   function spill(x, y, z, dx, dz, width, height) {
+    pours.push({
+      x,
+      y,
+      z,
+      dx,
+      dz,
+      width,
+      height: sky ? height : 1.919,
+      reach: sky ? 0.75 : 0.44,
+      mist: sky,
+    })
     const cols = sky ? 46 : 24,
       rows = 20
     for (let i = 0; i <= cols; i++) {
@@ -616,6 +650,7 @@ function cascades(group, sky) {
   fall.material.forceSinglePass = true
   fall.material.userData.nightGlow = sky ? 0x266c82 : 0x1a4456
   group.add(fall)
+  addSpray(group, pours, 'real')
 }
 const outlets = [-5.47, 3.39, 8.13]
 

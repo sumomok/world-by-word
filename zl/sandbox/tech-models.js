@@ -1826,75 +1826,419 @@ export function buildTechModel(theme, building) {
       antenna(0, h + 0.078, 0, 0.42)
     })
   }
-  function tree(x, y, z, h) {
-    local(
-      x,
-      y,
-      z,
-      () => {
-        if (snow) {
-          drum(steel, 0, 0.35, 0, 0.07, 0.7, 0.04, 8)
-          for (let i = 0; i < 4; i++) {
-            const r = 0.35 - 0.052 * i
-            drum(leaf, 0, 0.307 + i * 0.17, 0, r, 0.348, 0.01, 9)
-            drum(ice, 0, 0.367 + i * 0.17, 0, r * 0.873, 0.282, 0.005, 9)
-          }
-        } else if (dune) {
-          for (let i = 0; i < 9; i++)
-            drum(i % 2 ? trim : steel, 0, 0.046 + i * 0.084, 0, 0.058, 0.091, 0.049, 8)
-          radial(11, 0, 0.78, (i) => {
-            const points = [
-              [0, 0, 0],
-              [0, 0.125, 0.19],
-              [0, 0.082, 0.344],
-              [0, -0.065, 0.456],
-            ]
-            local(
-              0,
-              0,
-              0,
-              () => {
-                for (let j = 0; j < 3; j++) {
-                  beam(i % 2 ? leaf : bud, points[j], points[j + 1], j === 1 ? 0.141 : 0.075, 0.023)
-                  beam(
-                    trim,
-                    [0, points[j][1] + 0.012, points[j][2]],
-                    [0, points[j + 1][1] + 0.012, points[j + 1][2]],
-                    0.009,
-                  )
-                }
-                if (i % 2) gem(signal, 0, -0.04, 0.071, 0.041, 0.116, 0.043)
-              },
-              0,
-              i % 2 ? 0.11 : -0.264,
-            )
-          })
-        } else {
-          const blossom = color('leaf', sky ? 0x39b39b : 0xe76883)
-          tube(steel, [0, 0, 0], [-0.063, 0.484, 0], 0.056, 0.039)
-          tube(trim, [-0.063, 0.46, 0], [0.07, 0.867, 0.02], 0.043, 0.023)
-          radial(7, 0, 0.451, (i) => {
-            const t = i * 0.061
-            tube(steel, [0, t, 0], [0.04, t + 0.136, 0.232], 0.033, 0.019)
-            for (let j = -1; j <= 1; j++)
-              gem(
-                j ? blossom : leaf,
-                j * 0.083,
-                t + 0.122 + j * 0.054,
-                0.231,
-                0.159,
-                sky ? 0.059 : 0.126,
-                0.147,
-              )
-          })
-          gem(blossom, 0, 1, 0, 0.236, 0.133, 0.194)
-        }
-      },
-      0,
-      0,
-      0,
-      h,
+  // Folded, solid leaves. The midrib can rise above the final tip, e.g. a date palm.
+  function frond(p, length, rise, spread, arc = 0, rib = 0.024) {
+    const h = rise * 0.52 + arc,
+      z = length * 0.52
+    const loop = [
+      [spread, h, z],
+      [0, h + rib, z],
+      [-spread, h, z],
+      [0, h - rib, z],
+    ]
+    for (let i = 0; i < 4; i++) {
+      const a = loop[i],
+        b = loop[(i + 1) % 4]
+      tri(p, [0, 0, 0], b, a)
+      tri(p, [0, rise, length], a, b)
+    }
+  }
+  function rosette(x, y, z, count, r, h, spread, phase) {
+    local(x, y, z, () =>
+      radial(
+        count,
+        0,
+        0,
+        (i) => {
+          frond(
+            i % 3 ? leaf : bud,
+            r * (1 + 0.18 * cos(i * 3)),
+            h * (0.8 + 0.31 * sin(i * 2)),
+            spread,
+            h * 0.33,
+            spread * 0.32,
+          )
+        },
+        phase,
+      ),
     )
+  }
+  function datePalm(x, z, h, phase) {
+    const bark = color('wood', 0x8d4c2c)
+    local(x, 0.477, z, () => {
+      for (let i = 0; i < 9; i++)
+        drum(i % 2 ? bark : color('wood', 0x6a381d), 0, (h * (i + 0.5)) / 9, 0, 0.069, h / 8.7, 0.095, 8)
+      radial(
+        12,
+        0,
+        h,
+        (i) => {
+          // Drooping outer leaves, upright inner crown and a lighter central rib.
+          const reach = i % 2 ? 0.51 : 0.38,
+            rise = i % 2 ? -0.18 : 0.118
+          frond(i % 2 ? leaf : bud, reach, rise, 0.108, 0.143)
+          beam(color('leaf', 0xc5ce61), [0, 0, 0], [0, 0.52 * rise + 0.164, reach * 0.52], 0.014)
+          if (i % 2) return
+          tube(bark, [0, -0.025, 0], [0, -0.094, 0.153], 0.018, 0.016, 5)
+          for (let k = 0; k < 5; k++) {
+            gem(
+              color('leaf', k % 2 ? 0xe48829 : 0xb63915),
+              0.044 * sin(2.4 * k),
+              -0.111 - k * 0.039,
+              0.153 + 0.031 * cos(k * 2.4),
+              0.052,
+              0.087,
+              0.049,
+            )
+          }
+        },
+        phase,
+      )
+    })
+  }
+  function farmServices() {
+    for (const s of sides) {
+      local(
+        s * 1.056,
+        0.576,
+        0.286,
+        () => {
+          plate(steel, 0, 0, 0.035, 0.392, 0.239, 0.099, 0.049, 0.019)
+          cover(shell, 0, 0, 0.094, 0.357, 0.209, 0.036)
+          if (s === 1) monitor(0, 0.009, 0.113, 0.283, 0.151)
+          else vents(0, 0, 0.113, 0.273, 0.139, 4)
+        },
+        (s * PI) / 2,
+      )
+    }
+    if (dune) {
+      // Fold-out photovoltaic wings also shade the roots during irrigation.
+      for (const s of sides) {
+        const x = 0.792 * s
+        beam(trim, [1.048 * s, 0.576, -0.866], [0.891 * s, 2.039, -0.831], 0.056)
+        beam(steel, [0.935 * s, 1.826, -0.296], [0.891 * s, 2.039, -0.831], 0.082)
+        beam(steel, [0.891 * s, 2.039, -0.831], [0.353 * s, 2.194, -0.324], 0.048)
+        local(
+          0.719 * s,
+          2.147,
+          -0.597,
+          () => {
+            plate(body, 0, 0, 0, 0.809, 0.078, 0.724, 0.052, 0.01)
+            for (let j = -1; j <= 1; j++) {
+              plate(glass, 0, 0.045, j * 0.215, 0.735, 0.042, 0.202, 0.016)
+              for (const t of sides) plate(trim, t * 0.152, 0.067, j * 0.215, 0.009, 0.009, 0.195)
+            }
+            plate(steel, 0, -0.047, 0, 0.706, 0.037, 0.109, 0.016)
+            plate(warm, 0, -0.068, 0, 0.527, 0.018, 0.047)
+          },
+          0,
+          0.052,
+          -s * 0.234,
+        )
+        plate(trim, x, 0.531, -0.513, 0.074, 0.099, 0.433, 0.019)
+      }
+      circuit(
+        steel,
+        [
+          [-0.782, 0.496, -0.467],
+          [-0.414, 0.506, 0.575],
+          [-0.303, 0.506, 0.603],
+        ],
+        0.028,
+      )
+      circuit(
+        steel,
+        [
+          [0.785, 0.51, -0.498],
+          [0.487, 0.511, 0.246],
+          [0.255, 0.507, 0.511],
+        ],
+        0.028,
+      )
+      local(-0.606, 0.504, 0.637, () => {
+        plate(steel, 0, 0.107, 0, 0.398, 0.265, 0.416, 0.062, 0.016)
+        plate(body, 0, 0.247, 0, 0.416, 0.066, 0.43, 0.051)
+        plate(gap, 0, 0.279, 0, 0.313, 0.009, 0.327, 0.041)
+        for (let j = -2; j <= 2; j++) plate(trim, j * 0.064, 0.292, 0, 0.022, 0.023, 0.29, 0.009)
+        vents(0, 0.11, 0.211, 0.257, 0.149, 4)
+      })
+    } else if (river) {
+      // Feed tray for the silkworms behind the raised mulberry bed.
+      local(
+        -0.637,
+        0,
+        -0.914,
+        () => {
+          for (const t of sides) plate(steel, t * 0.264, 0.819, 0, 0.059, 0.799, 0.068, 0.012)
+          for (let j = 0; j < 3; j++) {
+            const y = 0.743 + 0.229 * j
+            plate(shell, 0, y, 0, 0.571, 0.061, 0.267, 0.032)
+            plate(trim, 0, y + 0.034, 0.121, 0.541, 0.078, 0.032, 0.012)
+            for (let i = -2; i <= 2; i++)
+              gem(color('leaf', 0xffead3), i * 0.089, y + 0.081, 0.022, 0.049, 0.067, 0.087)
+          }
+          plate(body, 0, 1.383, 0, 0.659, 0.071, 0.337, 0.049)
+          beam(trim, [-0.243, 1.202, 0], [-0.243, 1.385, 0], 0.033)
+          beam(trim, [0.243, 1.202, 0], [0.243, 1.385, 0], 0.033)
+          ledStrip(0, 1.38, 0.17, 0.411)
+        },
+        PI,
+      )
+      circuit(
+        alloy,
+        [
+          [0.624, 0.544, -1.081],
+          [0.944, 0.748, -1.081],
+          [0.933, 1.678, -0.492],
+          [0.932, 1.761, -0.278],
+        ],
+        0.029,
+      )
+      local(
+        0.909,
+        0.836,
+        -0.958,
+        () => {
+          plate(steel, 0, -0.145, 0, 0.187, 0.564, 0.119, 0.029)
+          meter(0, 0, 0.059, 0.131)
+        },
+        PI,
+      )
+    } else if (snow) {
+      // Heated glazing has a bottom gasket and a segmented upper seal.
+      for (const t of sides) {
+        tube(trim, [0.946 * t, 1.235, -0.831], [0.946 * t, 1.235, 0.846], 0.036)
+        for (const z of [-0.387, 0.384]) plate(led, 0.951 * t, 1.233, z, 0.083, 0.033, 0.409)
+        for (const x of [0.482, 0.814])
+          tube(
+            steel,
+            [t * x, 1.502 - (x - 0.641) * 0.709, -0.749],
+            [t * x, 1.502 - (x - 0.641) * 0.709, 0.749],
+            0.017,
+          )
+      }
+    } else {
+      for (const s of sides) {
+        // Sampling lances at the end of each herb terrace.
+        for (let i = 0; i < 3; i++) {
+          const y = 0.455 + i * 0.164,
+            z = 0.658 - i * 0.649
+          tube(trim, [s * 0.931, y - 0.078, z], [s * 1.042, 0.556, z], 0.028)
+          tube(alloy, [s * 0.923, y, z], [s * 0.923, y + 0.312, z], 0.019)
+          local(s * 0.923, y + 0.331, z, () => {
+            drum(steel, 0, 0, 0, 0.058, 0.124, 0.049, 8)
+            drum(led, 0, 0.073, 0, 0.039, 0.05, 0.035, 8)
+            drum(trim, 0, 0.106, 0, 0.051, 0.029, 0.04, 8)
+          })
+        }
+      }
+    }
+  }
+  function plantingBeds() {
+    const soil = color('stone', dune ? 0xd49a50 : 0x604235)
+    if (dune) {
+      plate(enamel, 0, 0.323, 0, 2.003, 0.158, 1.976, 0.133, 0.022)
+      plate(soil, 0, 0.418, 0, 1.926, 0.136, 1.912, 0.147, 0.025)
+      for (const [x, z, h] of [
+        [-0.565, -0.482, 1.034],
+        [0.553, -0.463, 1.057],
+        [-0.068, 0.505, 0.898],
+      ]) {
+        local(x, 0, z, () => {
+          band(steel, 0.306, 0.485, 0.062, 0.073, 16)
+          radial(4, 0.304, 0.533, () => plate(trim, 0, 0, 0, 0.124, 0.061, 0.091, 0.013))
+          radial(3, 0.19, 0.47, (i) => rosette(0, 0, 0, 5, 0.142, 0.204, 0.045, i * 0.8))
+        })
+        datePalm(x, z, h, x)
+      }
+      // Harvest hopper, with a separate weigh head.
+      plate(steel, 0.651, 0.599, 0.643, 0.461, 0.269, 0.412, 0.042)
+      plate(body, 0.651, 0.697, 0.643, 0.496, 0.097, 0.429, 0.038)
+      plate(gap, 0.651, 0.743, 0.643, 0.413, 0.019, 0.332, 0.014)
+      for (let i = 0; i < 12; i++)
+        gem(
+          color('leaf', i % 3 ? 0xb64518 : 0xe98b2d),
+          0.51 + (i % 4) * 0.092,
+          0.768 + 0.019 * sin(i),
+          0.546 + Math.floor(i / 4) * 0.092,
+          0.063,
+          0.052,
+          0.071,
+        )
+      monitor(0.651, 0.598, 0.85, 0.305, 0.132)
+      for (const s of sides) {
+        circuit(
+          trim,
+          [
+            [s * 0.521, 0.481, -0.739],
+            [s * 0.584, 0.586, -0.884],
+            [s * 0.796, 0.59, -0.884],
+            [s * 1.046, 0.54, -0.705],
+          ],
+          0.033,
+        )
+        local(
+          s * 0.694,
+          0.481,
+          -0.847,
+          () => {
+            drum(steel, 0, 0.167, 0, 0.133, 0.37, 0.133, 10)
+            drum(shell, 0, 0.252, 0, 0.143, 0.146, 0.143, 10)
+            drum(trim, 0, 0.37, 0, 0.114, 0.082, 0.061, 10)
+            meter(0, 0.208, 0.13, 0.082)
+          },
+          PI,
+        )
+      }
+      return
+    }
+    if (sky) {
+      // Staggered terraces keep each medicinal crop under the grow lamp.
+      for (let i = 0; i < 3; i++) {
+        const h = 0.474 + 0.163 * i,
+          z = 0.648 - 0.651 * i
+        plate(enamel, 0, (h + 0.24) / 2, z, 1.901, h - 0.24, 0.566, 0.102, 0.037)
+        plate(trim, 0, h - 0.026, z, 1.933, 0.086, 0.582, 0.103)
+        plate(body, 0, h - 0.104, z, 1.921, 0.091, 0.579, 0.094)
+        plate(soil, 0, h + 0.006, z, 1.857, 0.034, 0.511, 0.079)
+        for (let j = -2; j <= 2; j++) {
+          const x = 0.365 * j,
+            k = i * 5 + j + 2,
+            H = 0.336 + 0.053 * sin(k * 2)
+          drum(shell, x, h + 0.044, z, 0.152, 0.091, 0.173, 8)
+          drum(leaf, x, h + 0.084, z, 0.135, 0.029, 0.139, 8)
+          rosette(x, h + 0.084, z, 8, 0.189, 0.223, 0.064, k)
+          tube(leaf, [x, h + 0.084, z], [x, h + H, z], 0.018, 0.011, 5)
+          if (i === 1) {
+            drum(color('leaf', 0xf45648), x, h + H, z, 0.135, 0.097, 0.083, 10)
+            drum(color('leaf', 0xffac49), x, h + H + 0.064, z, 0.094, 0.063, 0.034, 10)
+          } else if (i === 2) {
+            for (let b = 0; b < 4; b++)
+              gem(
+                color('leaf', b % 2 ? 0xb07ce6 : 0x8349b9),
+                x,
+                h + H + 0.052 * b,
+                z,
+                0.079 - 0.009 * b,
+                0.072,
+                0.081 - 0.008 * b,
+              )
+          } else {
+            local(x, h + H, z, () =>
+              radial(6, 0, 0, () => frond(color('leaf', 0xffa1ad), 0.13, 0.061, 0.054, 0.01), k * 0.4),
+            )
+            gem(champagne, x, h + H + 0.029, z, 0.049)
+          }
+        }
+        for (const s of sides) ledStrip(0.573 * s, h - 0.098, z + 0.292, 0.323)
+      }
+      local(
+        0,
+        0.522,
+        -0.935,
+        () => {
+          plate(steel, 0, 0, 0.019, 1.472, 0.414, 0.152, 0.045, 0.018)
+          monitor(0, 0, 0.096, 0.401, 0.261)
+          for (const s of sides)
+            for (let j = 0; j < 4; j++) {
+              const x = s * (0.318 + j * 0.106)
+              drum(j % 2 ? glass : water, x, 0, 0.11, 0.044, 0.251, 0.044, 8)
+              for (const t of sides) drum(trim, x, t * 0.117, 0.11, 0.051, 0.049, 0.051, 8)
+            }
+        },
+        PI,
+      )
+      return
+    }
+    for (const x of [-0.665, 0, 0.665]) {
+      plate(steel, x, 0.366, 0, 0.609, 0.238, 1.982, 0.079, 0.024)
+      plate(river && x >= 0 ? water : soil, x, 0.492, 0, 0.532, 0.042, 1.864, 0.064)
+      ledStrip(x, 0.378, 0.993, 0.337)
+      for (const t of sides) {
+        tube(alloy, [x + t * 0.247, 0.511, -0.896], [x + t * 0.247, 0.511, 0.896], 0.021)
+        bolt(x + t * 0.201, 0.379, 0.984, 0.024)
+      }
+      if (snow) {
+        for (let i = 0; i < 5; i++) {
+          const z = -0.687 + i * 0.34
+          drum(body, x, 0.537, z, 0.174, 0.066, 0.185, 10)
+          drum(soil, x, 0.572, z, 0.153, 0.023, 0.153, 10)
+          if (x < 0) {
+            rosette(x, 0.566, z, 9, 0.204, 0.231, 0.099, i)
+            gem(color('leaf', 0xbdd958), x, 0.714, z, 0.132, 0.167, 0.142)
+          } else
+            for (const s of sides) {
+              gem(color('leaf', x ? 0xf05c23 : 0xcf2559), x + s * 0.084, 0.598, z, 0.093, 0.103, 0.104)
+              rosette(x + s * 0.084, 0.639, z, 6, x ? 0.104 : 0.13, x ? 0.328 : 0.178, x ? 0.038 : 0.055, i + s)
+            }
+        }
+      } else if (x < 0) {
+        // Coppiced mulberries on a dry bund beside the rice.
+        for (let i = 0; i < 4; i++) {
+          const z = 0.675 - 0.455 * i
+          tube(color('wood', 0x714534), [x, 0.503, z], [x, 1.01, z], 0.044, 0.028, 7)
+          for (let k = 0; k < 3; k++) {
+            const H = 0.71 + k * 0.149
+            rosette(x, H, z, 7, 0.232, 0.175, 0.104, i + k * 1.7)
+            for (const s of sides)
+              gem(
+                color('leaf', k % 2 ? 0x661c53 : 0xc02d53),
+                x + 0.097 * s,
+                H + 0.071,
+                z + 0.088,
+                0.058,
+                0.099,
+                0.051,
+              )
+          }
+        }
+      } else {
+        for (let i = 0; i < 7; i++)
+          for (const s of sides) {
+            const xx = x + s * 0.108,
+              z = 0.769 - i * 0.249 - 0.034 * s,
+              H = 0.922 + 0.085 * sin(i * 4 + s + x)
+            rosette(xx, 0.503, z, 6, 0.153, 0.394, 0.025, i + x)
+            const straw = color('leaf', 0xc1bb45)
+            tube(straw, [xx, 0.494, z], [xx, H, z], 0.016, 0.011, 5)
+            local(
+              xx,
+              H,
+              z,
+              () => {
+                tube(straw, [0, -0.015, 0], [0, 0.047, 0.086], 0.012, 0.016, 5)
+                for (let k = 0; k < 4; k++)
+                  gem(
+                    color('leaf', k % 2 ? 0xfbb339 : 0xffde62),
+                    k % 2 ? 0.009 : -0.01,
+                    0.044 - k * 0.033,
+                    0.089 + k * 0.023,
+                    0.031,
+                    0.046,
+                    0.038,
+                  )
+              },
+              i * 0.43 + s * 1.24,
+            )
+          }
+      }
+    }
+    if (snow) {
+      local(
+        0,
+        0.736,
+        -0.956,
+        () => {
+          plate(steel, 0, 0, 0, 1.782, 0.583, 0.204, 0.058, 0.019)
+          cover(shell, 0, 0, 0.112, 1.653, 0.477, 0.063)
+          for (const s of sides) vents(0.541 * s, 0.012, 0.146, 0.468, 0.274, 6)
+          meter(0, 0, 0.145, 0.172)
+          for (let j = 0; j < 3; j++)
+            tube(trim, [-0.778, 0.294, -0.064 + j * 0.066], [0.78, 0.294, -0.064 + j * 0.066], 0.023)
+        },
+        PI,
+      )
+    }
   }
   function animal(x, y, z, s) {
     // Articulated pack frames and load panniers.
@@ -6075,53 +6419,1191 @@ export function buildTechModel(theme, building) {
     }
   }
 
+  function dockLight(x, y, z, h) {
+    lathe(
+      steel,
+      x,
+      z,
+      [
+        [y, 0.104],
+        [y + 0.081, 0.083],
+        [y + 0.106, 0.039, trim],
+        [y + h - 0.186, 0.039],
+        [y + h - 0.149, 0.083, warm],
+        [y + h, 0.076],
+        [y + h + 0.03, 0.106],
+        [y + h + 0.069, 0.028],
+      ],
+      8,
+    )
+    local(x, y + h - 0.072, z, () =>
+      radial(4, 0.071, 0, () => plate(trim, 0, 0, 0, 0.021, 0.168, 0.022), PI / 4),
+    )
+  }
+  function gardenSeat(x, z, angle) {
+    const slat = color('wood', 0xb36237)
+    local(
+      x,
+      0,
+      z,
+      () => {
+        for (const s of sides) {
+          plate(steel, s * 0.328, 0.417, 0, 0.087, 0.347, 0.29, 0.027)
+          plate(trim, s * 0.328, 0.526, 0, 0.096, 0.043, 0.34, 0.021)
+          beam(steel, [s * 0.328, 0.531, -0.116], [s * 0.328, 0.856, -0.193], 0.059)
+        }
+        for (let i = 0; i < 3; i++) plate(slat, 0, 0.603, -0.107 + 0.107 * i, 0.887, 0.056, 0.098, 0.011)
+        for (let i = 0; i < 2; i++)
+          plate(i ? shell : slat, 0, 0.725 + i * 0.102, -0.135 - i * 0.021, 0.909, 0.093, 0.063, 0.015)
+        ledStrip(0, 0.562, 0.101, 0.654)
+      },
+      angle,
+    )
+  }
+  function vineCourt() {
+    deck(2.341, 2.289)
+    const terracotta = color('ceramic', 0xb34725)
+    plate(body, 0, 0.269, 0, 1.984, 0.067, 2.02, 0.167)
+    for (let j = -2; j <= 2; j++)
+      plate(
+        j % 2 ? color('stone', 0xe5bb83) : color('stone', 0xf0d8b1),
+        j * 0.355,
+        0.307,
+        0,
+        0.342,
+        0.038,
+        1.885,
+        0.052,
+      )
+    for (const s of sides) {
+      gardenSeat(0.662 * s, 0.037, (-s * PI) / 2)
+      plate(steel, 0.913 * s, 0.391, 0.011, 0.219, 0.284, 1.673, 0.055)
+      tube(trim, [0.899 * s, 0.535, -0.725], [0.899 * s, 0.535, 0.724], 0.038)
+      for (const t of sides) {
+        const x = 0.913 * s,
+          z = 0.718 * t
+        craneLeg(x, 0.314, z, 1.916, 0.126)
+        drum(terracotta, x, 0.536, z, 0.131, 0.32, 0.184, 8)
+        drum(body, x, 0.68, z, 0.197, 0.041, 0.197, 8)
+        rosette(x, 0.692, z, 7, 0.214, 0.292, 0.081, s + t)
+        beam(trim, [x, 1.792, z], [x, 2.203, 0.281 * t], 0.056)
+        beam(trim, [x, 1.873, z], [s * 0.576, 2.215, z], 0.056)
+        const points = seq(15, (i) => [
+          x + 0.096 * sin(i * 0.941),
+          0.703 + 0.108 * i,
+          z + 0.097 * cos(i * 0.941),
+        ])
+        circuit(leaf, points, 0.018)
+        points.forEach(([u, h, v], i) =>
+          local(u, h, v, () => frond(i % 2 ? bud : leaf, 0.172, 0.093, 0.074, 0.055), i * 0.941),
+        )
+      }
+      plate(shell, s * 0.911, 2.188, 0, 0.132, 0.128, 2.016, 0.047, 0.02)
+      plate(trim, 0, 2.229, s * 0.721, 2.165, 0.112, 0.148, 0.053)
+      ledStrip(0, 2.195, s * 0.721 + 0.074, 1.423)
+    }
+    // Lattice windbreak and dimmable reading lights over each bench.
+    for (const s of sides) {
+      for (let j = -2; j <= 2; j++) plate(trim, 0.938 * s, 1.163, j * 0.258, 0.033, 1.312, 0.034)
+      for (const y of [0.879, 1.756]) plate(shell, 0.934 * s, y, 0, 0.061, 0.066, 1.417, 0.015)
+      for (let j = -2; j < 2; j++) {
+        for (const t of sides)
+          beam(trim, [0.916 * s, 1.16, j * 0.258], [0.916 * s, 1.16 + t * 0.401, j * 0.258 + 0.258], 0.022)
+        local(
+          0.943 * s,
+          1.711,
+          j * 0.258,
+          () => frond(j % 2 ? leaf : bud, 0.196, -0.227, 0.089, 0.036),
+          0.337 * s,
+        )
+      }
+      plate(steel, 0.704 * s, 2.147, -0.022, 0.09, 0.143, 1.453, 0.028)
+      for (const t of sides) drum(warm, 0.704 * s, 2.059, t * 0.329, 0.073, 0.049, 0.067, 8)
+    }
+    // Sun louvres carry the drip hose and a canopy of trailing blossoms.
+    for (let j = -4; j <= 4; j++) {
+      const z = j * 0.232
+      local(0, 2.286, z, () => plate(j % 2 ? shell : body, 0, 0, 0, 2.196, 0.084, 0.171, 0.032, 0.01), 0, 0.192)
+      for (const s of sides) {
+        const x = s * (0.715 + 0.163 * cos(j * 1.479))
+        tube(leaf, [s * 0.804, 2.361, z - 0.125], [x, 2.364, z + 0.123], 0.039, 0.033, 6)
+        rosette(x, 2.352, z, 7, 0.227, 0.113, 0.092, j)
+        if (j % 2 === 0) {
+          const u = x - s * 0.188
+          tube(leaf, [x, 2.359, z], [u, 2.278, z + 0.074], 0.028, 0.018, 6)
+          tube(leaf, [u, 2.286, z + 0.074], [u, 1.856, z + 0.074], 0.018, 0.011, 6)
+          for (let k = 0; k < 6; k++)
+            gem(
+              color('leaf', k % 2 ? 0xdb5797 : 0xa33779),
+              u + 0.042 * sin(k * 2),
+              2.2 - 0.066 * k,
+              z + 0.074 + 0.039 * cos(k * 2),
+              0.082 - k * 0.007,
+              0.105,
+              0.083 - k * 0.007,
+            )
+        }
+      }
+    }
+    // A drinking fountain between the facing benches.
+    lathe(
+      terracotta,
+      0,
+      0,
+      [
+        [0.32, 0.247],
+        [0.397, 0.211, trim],
+        [0.613, 0.121],
+        [0.705, 0.306],
+        [0.76, 0.316],
+      ],
+      12,
+    )
+    drum(water, 0, 0.761, 0, 0.273, 0.023, 0.274, 12)
+    drum(trim, 0, 0.832, 0, 0.043, 0.186, 0.064, 8)
+    gem(led, 0, 0.941, 0, 0.056)
+    local(0, 0, -0.818, () => utilityBox(0, 0.319, 0, 0.542, 0.507), PI)
+    for (const s of sides)
+      circuit(
+        trim,
+        [
+          [s * 0.203, 0.605, -0.874],
+          [s * 0.904, 0.605, -0.874],
+          [s * 0.973, 2.187, -0.797],
+        ],
+        0.024,
+      )
+  }
+  function nursery() {
+    deck()
+    // Open south face, sheltered north wall with a heat exchanger and pipe coil.
+    plate(enamel, 0, 1.007, -0.833, 1.996, 1.522, 0.169, 0.072, 0.027)
+    local(
+      0,
+      1.028,
+      -0.913,
+      () => {
+        plate(body, 0, 0, 0.031, 1.786, 1.276, 0.101, 0.071, 0.023)
+        for (const s of sides) {
+          for (let i = 0; i < 4; i++)
+            tube(trim, [s * (0.426 + i * 0.119), -0.528, 0.116], [s * (0.426 + i * 0.119), 0.553, 0.116], 0.046)
+          for (const y of [-0.496, 0.482]) plate(steel, s * 0.597, y, 0.112, 0.513, 0.108, 0.164, 0.032)
+        }
+        cover(steel, 0, 0, 0.089, 0.618, 1.197, 0.151)
+        meter(0, 0.25, 0.167, 0.205)
+        vents(0, -0.236, 0.167, 0.471, 0.412, 8)
+      },
+      PI,
+    )
+    for (const s of sides) {
+      craneLeg(0.95 * s, 0.255, -0.682, 1.558, 0.111)
+      beam(trim, [s * 0.94, 0.267, 0.49], [s * 0.94, 1.699, -0.67], 0.059)
+      beam(steel, [s * 0.937, 1.728, -0.719], [s * 0.937, 1.889, 0.294], 0.092)
+      plate(ice, s * 0.941, 1.786, -0.745, 0.251, 0.118, 0.385, 0.059, 0.02)
+      plate(shell, s * 0.946, 1.888, 0.265, 0.166, 0.153, 0.251, 0.035)
+      hinge(s * 0.947, 1.881, 0.394, 0.062)
+    }
+    for (let j = -1; j <= 1; j++) {
+      const z = -0.579 + j * 0.308
+      local(
+        0,
+        1.817 + (z + 0.58) * 0.158,
+        z,
+        () => {
+          plate(shell, 0, 0, 0, 1.982, 0.103, 0.281, 0.034)
+          plate(ice, 0, 0.067, 0, 1.864, 0.064, 0.26, 0.051)
+        },
+        0,
+        -0.156,
+      )
+    }
+    for (const s of sides) {
+      for (let i = 0; i < 3; i++) {
+        const z = 0.726 - i * 0.574,
+          H = 0.447 + 0.147 * i
+        plate(trim, 0.946 * s, H - 0.087, z, 0.079, 0.065, 0.481, 0.014)
+        plate(steel, 0.946 * s, H + 0.036, z, 0.051, 0.265, 0.083, 0.021)
+        local(
+          0.969 * s,
+          H + 0.135,
+          z,
+          () => {
+            plate(shell, 0, 0, 0, 0.241, 0.142, 0.069, 0.016)
+            plate(led, 0, 0, 0.036, 0.172, 0.018, 0.02)
+          },
+          (s * PI) / 2,
+        )
+      }
+      circuit(
+        trim,
+        [
+          [s * 0.923, 0.387, 0.721],
+          [s * 0.933, 0.628, -0.426],
+          [s * 0.939, 0.632, -0.748],
+        ],
+        0.026,
+      )
+    }
+    plate(steel, 0, 1.893, 0.282, 1.863, 0.091, 0.143, 0.033)
+    plate(led, 0, 1.849, 0.286, 1.616, 0.029, 0.116, 0.013)
+    for (let j = 0; j < 3; j++) {
+      const z = 0.726 - j * 0.574,
+        H = 0.447 + 0.147 * j
+      plate(steel, 0, (0.242 + H) / 2, z, 1.845, H - 0.242, 0.541, 0.046, 0.021)
+      plate(shell, 0, H - 0.074, z, 1.871, 0.128, 0.548, 0.054)
+      plate(ice, 0, H, z, 1.809, 0.064, 0.496, 0.088)
+      for (let i = 0; i < 4; i++) {
+        const x = (i - 1.5) * 0.451,
+          h = 0.418 + j * 0.198 + 0.073 * sin(i * 2 + j)
+        drum(body, x, H + 0.063, z, 0.152, 0.122, 0.177, 8)
+        drum(leaf, x, H + 0.116, z, 0.138, 0.031, 0.14, 8)
+        drum(color('wood', 0x72472c), x, H + 0.115 + h * 0.45, z, 0.032, h, 0.018, 6)
+        local(x, H + 0.122, z, () => {
+          for (let k = 0; k < 4; k++) {
+            const r = (0.159 + j * 0.033) * (1 - 0.181 * k),
+              y = h * (0.27 + 0.184 * k)
+            drum(k % 2 ? color('leaf', 0x225145) : leaf, 0, y, 0, r, h * 0.347, 0.019, 8)
+            if (k % 2) drum(ice, 0, y + h * 0.041, 0, r * 0.876, h * 0.298, 0.012, 8)
+            if (!k)
+              radial(
+                7,
+                0,
+                y + 0.046,
+                (b) => frond(b % 2 ? leaf : color('leaf', 0x388d73), r * 1.181, -0.102, 0.068, 0.029),
+                i,
+              )
+          }
+        })
+        ledStrip(x, H - 0.069, z + 0.278, 0.162, i === j ? warm : led)
+      }
+    }
+  }
+  function trainedTree(x, z, h, phase) {
+    const bark = color('wood', river ? 0x6c3028 : 0x57342c)
+    const pale = color('leaf', river ? 0xff9eac : 0x5ecdaa),
+      shade = color('leaf', river ? 0xdf3f67 : 0x198975)
+    local(
+      x,
+      0.399,
+      z,
+      () => {
+        const joints = [
+          [0, 0, 0],
+          [-0.111, 0.336, 0.06],
+          [0.068, 0.533, 0.023],
+          [0.018, 0.811, -0.045],
+          [0.091, 1.003, -0.061],
+        ]
+        for (let j = 0; j < 4; j++) {
+          tube(bark, joints[j], joints[j + 1], 0.079 - j * 0.013, 0.061 - j * 0.013, 7)
+          gem(bark, ...joints[j + 1], 0.084 - 0.013 * j)
+        }
+        for (let i = 0; i < 8; i++) {
+          const base = joints[Math.floor(i / 2) + 1],
+            a = 2.397 * i + phase,
+            r = 0.386 - 0.024 * i
+          const fork = [base[0] + sin(a) * r, base[1] + 0.103, base[2] + cos(a) * r]
+          tube(bark, base, fork, 0.032, 0.014, 6)
+          local(...fork, () => {
+            gem(shade, 0, 0.021, 0, 0.212, river ? 0.112 : 0.075, 0.194)
+            for (let j = 0; j < 5; j++) {
+              const b = 1.312 * j
+              const u = 0.144 * sin(b),
+                v = 0.143 * cos(b),
+                Y = 0.022 + 0.043 * sin(j * 2 + i)
+              gem(j % 2 ? pale : shade, u, Y, v, 0.124, river ? 0.118 : 0.071, 0.132)
+              if (river) {
+                local(
+                  u * 1.517,
+                  Y + 0.064,
+                  v * 1.517,
+                  () => {
+                    radial(5, 0, 0, () =>
+                      frond(color('leaf', j % 2 ? 0xffede4 : 0xdf2253), 0.081, 0.031, 0.038, 0.013, 0.019),
+                    )
+                    gem(champagne, 0, 0.023, 0, 0.032)
+                  },
+                  b,
+                  -0.947,
+                )
+              }
+            }
+          })
+        }
+        radial(5, 0, 0.023, () => tube(bark, [0, 0.092, 0], [0, -0.031, 0.143], 0.044, 0.019, 6))
+      },
+      0,
+      0,
+      0,
+      h,
+    )
+  }
+  function whiteCrane() {
+    local(
+      0.447,
+      0.331,
+      0.178,
+      () => {
+        gem(body, 0, 0.559, 0, 0.152, 0.153, 0.286)
+        for (const t of sides) {
+          const x = 0.059 * t
+          tube(steel, [x, 0, 0.031 * t], [x, 0.461, -0.017], 0.016, 0.023)
+          gem(trim, x, 0.273, 0.003, 0.032)
+          gem(body, t * 0.119, 0.598, -0.062, 0.085, 0.107, 0.197)
+          for (let j = 0; j < 4; j++)
+            tube(
+              j % 2 ? steel : enamel,
+              [t * 0.141, 0.615 - 0.025 * j, -0.108],
+              [t * (0.12 - 0.026 * j), 0.58 - 0.03 * j, -0.355],
+              0.044,
+              0.008,
+              6,
+            )
+        }
+        circuit(
+          body,
+          [
+            [0, 0.593, 0.128],
+            [0, 0.805, 0.259],
+            [0, 0.997, 0.171],
+            [0, 1.153, 0.259],
+          ],
+          0.054,
+        )
+        gem(body, 0, 1.154, 0.274, 0.084, 0.083, 0.134)
+        gem(color('paint', 0xd53126), 0, 1.207, 0.274, 0.059, 0.047, 0.067)
+        for (const s of sides) gem(gap, s * 0.063, 1.164, 0.298, 0.016)
+        tube(trim, [0, 1.152, 0.342], [0, 1.1, 0.639], 0.038, 0.004)
+      },
+      -0.75,
+    )
+  }
+  function islandGarden() {
+    disk()
+    drum(water, 0, 0.301, 0, 0.987, 0.104, 0.987, 32)
+    const rock = color('stone', river ? 0x726354 : 0x49607e)
+    for (let j = 0; j < 5; j++) {
+      const z = -0.717 + j * 0.319
+      gem(rock, -0.362 + 0.146 * cos(j), 0.354, z, 0.331, 0.177, 0.279)
+    }
+    for (let i = 0; i < 4; i++)
+      drum(body, 0.204 * cos(i * 1.871) + 0.156, 0.377, 0.813 - i * 0.204, 0.147, 0.104, 0.131, 7)
+    if (sky) {
+      // Offset moon gate, with anti-glare light on the inner band.
+      local(
+        0,
+        1.349,
+        -0.402,
+        () => {
+          band(trim, 1.008, 0, 0.054, 0.073, 48)
+          band(shell, 1.081, 0, 0.084, 0.119, 48, 0.545, 5.15)
+          radial(15, 1.008, 0, () => plate(led, 0, 0, 0, 0.047, 0.084, 0.058))
+          radial(10, 1.078, 0.068, () => plate(steel, 0, 0, 0, 0.101, 0.052, 0.132, 0.014), PI / 10)
+          band(trim, 1.12, 0.031, 0.023, 0.018, 48, 0.545, 5.15)
+        },
+        0,
+        PI / 2,
+      )
+      for (const t of sides) beam(steel, [t * 0.46, 0.247, -0.397], [t * 0.75, 0.643, -0.397], 0.123)
+      trainedTree(-0.389, -0.166, 1.481, 0.17)
+      whiteCrane()
+      for (const r of [0.157, 0.223, 0.304])
+        local(0.447, 0.354, 0.178, () =>
+          band(color('water', 0x7cdee7), r, 0, 0.016, 0.011, 24, 0.67 + r * 3, 3.47),
+        )
+      // Monitors at the rear of the rookery sense wind and water level.
+      for (const t of sides)
+        local(
+          0.493 * t,
+          0.489,
+          -0.55,
+          () => {
+            drum(trim, 0, -0.135, 0, 0.106, 0.126, 0.106, 8)
+            plate(steel, 0, 0.003, 0, 0.222, 0.276, 0.241, 0.048, 0.021)
+            plate(shell, 0, 0.121, 0, 0.221, 0.096, 0.227, 0.047)
+            meter(0, 0, 0.128, 0.083)
+            circuit(
+              trim,
+              [
+                [0, 0.106, 0.057],
+                [-0.101 * t, 0.206, 0.057],
+                [-0.194 * t, 0.243, -0.132],
+              ],
+              0.018,
+            )
+          },
+          PI,
+        )
+      dockLight(0.758, 0.295, -0.278, 0.556)
+      rosette(-0.46, 0.339, 0.513, 9, 0.272, 0.486, 0.069, 1.23)
+    } else {
+      trainedTree(-0.257, -0.291, 1.627, 0.541)
+      trainedTree(-0.482, 0.349, 0.866, 1.1)
+      gardenSeat(0.723, -0.089, -PI / 2)
+      for (let j = 0; j < 4; j++) {
+        const x = -0.046 + 0.102 * j,
+          z = -0.132 + 0.16 * j
+        drum(leaf, x, 0.361, z, 0.108, 0.024, 0.119, 8)
+        if (j % 2 === 0)
+          local(x, 0.364, z, () => radial(7, 0, 0, () => frond(color('leaf', 0xfaa5c6), 0.067, 0.077, 0.025)))
+      }
+      dockLight(0.44, 0.31, 0.692, 0.689)
+      // A low retaining wall and a slotted drain on the rear bank.
+      plate(steel, 0, 0.437, -0.78, 1.453, 0.318, 0.173, 0.061)
+      plate(shell, 0, 0.594, -0.778, 1.466, 0.074, 0.223, 0.062)
+      local(0, 0.432, -0.864, () => vents(0, 0, 0, 1.079, 0.143, 4), PI)
+      for (const s of sides) {
+        dockLight(0.615 * s, 0.458, -0.778, 0.589)
+        rosette(s * 0.277, 0.341, -0.552, 8, 0.214, 0.278, 0.054, s)
+      }
+    }
+  }
+  function spout(x, y, z, base = 0.905, r = 0.052) {
+    drum(trim, x, y, z, r * 1.387, r * 1.562, r * 1.297, 10)
+    drum(steel, x, y - r * 0.736, z, r * 1.309, r * 0.527, r * 1.46, 10)
+    tube(water, [x, y - r * 0.878, z], [x, base, z + 0.006], r * 0.82, r * 0.651, 8)
+    local(x, base + 0.008, z, () => band(water, r * 1.626, 0, 0.019, 0.012, 16))
+  }
+  function drawWell() {
+    const stone = color('stone', 0x789598)
+    for (let j = 0; j < 3; j++)
+      for (let i = 0; i < 10; i++)
+        band(
+          i % 3 ? stone : color('stone', 0x96a8a6),
+          0.694,
+          0.521 + j * 0.136,
+          0.083,
+          0.129,
+          3,
+          ((i + j * 0.5) * tau) / 10,
+          0.614,
+        )
+    for (const s of sides) {
+      const x = s * 0.809
+      craneLeg(x, 0.237, -0.062, 1.983, 0.18)
+      plate(shell, x, 1.829, -0.061, 0.265, 0.43, 0.441, 0.054, 0.018)
+      beam(trim, [x, 1.8, -0.061], [s * 0.394, 2.178, -0.066], 0.069)
+      for (const t of sides) beam(steel, [x, 1.882, -0.062], [x, 2.194, 0.434 * t], 0.071)
+      local(x, 1.523, -0.15, () => utilityBox(0, -0.552, 0, 0.304, 0.484), PI)
+    }
+    plate(steel, 0, 2.161, 0, 1.875, 0.119, 0.269, 0.028)
+    roof(0, 2.196, 0, 1.987, 1.329, 0.389)
+    // Exposed winding drum over the opening, with rope tangent to the front.
+    local(
+      0,
+      1.817,
+      -0.059,
+      () => {
+        drum(steel, 0, 0, 0, 0.079, 2.025, 0.079, 12)
+        drum(enamel, 0, 0, 0, 0.131, 1.077, 0.131, 12)
+        for (let i = -6; i <= 6; i++) drum(color('fabric', 0xb98044), 0, i * 0.046, 0, 0.17, 0.042, 0.17, 14)
+        for (const s of sides) {
+          drum(trim, 0, s * 0.327, 0, 0.219, 0.069, 0.219, 12)
+          drum(shell, 0, s * 0.492, 0, 0.163, 0.109, 0.163, 12)
+          drum(trim, 0, s * 0.961, 0, 0.141, 0.108, 0.123, 12)
+        }
+        beam(signal, [0, 1.014, 0], [-0.284, 1.014, 0.181], 0.073)
+        drum(steel, -0.282, 1.1, 0.181, 0.046, 0.22, 0.042, 8)
+      },
+      0,
+      0,
+      -PI / 2,
+    )
+    tube(color('fabric', 0xb98044), [0, 1.824, 0.097], [0, 1.481, 0.097], 0.024)
+    for (const s of sides) tube(trim, [0, 1.514, 0.097], [s * 0.192, 1.286, 0.097], 0.021)
+    local(0, 0, 0.097, () => {
+      lathe(
+        shell,
+        0,
+        0,
+        [
+          [0.985, 0.146],
+          [1.029, 0.179, trim],
+          [1.074, 0.184, shell],
+          [1.284, 0.213, trim],
+          [1.327, 0.231],
+        ],
+        12,
+      )
+      drum(water, 0, 1.333, 0, 0.195, 0.022, 0.195, 12)
+      radial(8, 0.187, 1.174, () => beam(steel, [0, -0.126, -0.014], [0, 0.115, 0.024], 0.029))
+    })
+    utilityBox(0.745, 0.233, 0.317, 0.324, 0.451)
+    for (const s of sides) {
+      // Bracket lights and drain spigots are clear of the bucket path.
+      local(
+        s * 0.367,
+        0.663,
+        0.594,
+        () => {
+          tube(trim, [0, 0, -0.073], [0, 0, 0.183], 0.041)
+          drum(steel, 0, -0.042, 0.177, 0.053, 0.139, 0.065, 8)
+          drum(steel, 0, 0.079, 0.089, 0.019, 0.109, 0.021, 8)
+          plate(signal, 0, 0.13, 0.089, 0.145, 0.037, 0.046, 0.017)
+        },
+        s * 0.548,
+      )
+      plate(steel, s * 0.737, 1.991, 0.237, 0.091, 0.092, 0.532, 0.027)
+      drum(trim, s * 0.737, 1.884, 0.434, 0.049, 0.197, 0.019, 8)
+      drum(warm, s * 0.737, 1.76, 0.434, 0.078, 0.142, 0.079, 8)
+      drum(steel, s * 0.737, 1.688, 0.434, 0.081, 0.036, 0.091, 8)
+    }
+    meter(0.807, 1.261, 0.048, 0.132)
+    cover(steel, 0.807, 1.261, 0.019, 0.284, 0.306, 0.076)
+  }
+  function aquiferWell() {
+    const sand = color('stone', 0xcf8543)
+    // The side of the deep well exposes the strata and a level recorder.
+    for (let i = 0; i < 3; i++) band(i % 2 ? trim : sand, 0.712, 0.526 + i * 0.125, 0.098, 0.118, 16)
+    cover(steel, 0, 0.645, 0.716, 0.602, 0.322, 0.127)
+    monitor(0, 0.645, 0.783, 0.476, 0.221)
+    for (const s of sides) {
+      beam(steel, [s * 0.182, 0.244, -0.947], [-0.12, 2.016, -0.471], 0.14)
+      beam(body, [s * 0.641, 0.905, -0.224], [-0.12, 2.016, -0.471], 0.156)
+      plate(steel, s * 0.644, 0.987, -0.226, 0.219, 0.121, 0.249, 0.042, 0.016)
+      plate(trim, s * 0.644, 1.045, -0.226, 0.207, 0.043, 0.23, 0.029)
+      beam(trim, [s * 0.661, 1.023, -0.287], [s * 0.421, 1.271, -0.319], 0.069)
+    }
+    plate(shell, -0.076, 1.376, -0.543, 0.639, 0.131, 0.499, 0.053)
+    plate(steel, -0.12, 2.043, -0.463, 0.449, 0.333, 0.481, 0.058, 0.021)
+    hinge(-0.12, 2.05, -0.203, 0.174)
+    local(-0.12, 2.05, -0.714, () => hinge(0, 0, 0, 0.169), PI)
+    // Counterbalanced walking beam, pump rod and service filter.
+    local(
+      -0.12,
+      2.082,
+      -0.456,
+      () => {
+        plate(body, 0.071, 0.092, 0, 1.909, 0.189, 0.219, 0.047, 0.016)
+        plate(steel, 0.076, 0.157, 0, 1.969, 0.097, 0.27, 0.024)
+        for (const t of sides) plate(signal, -0.63, 0.102, 0.135 * t, 0.182, 0.237, 0.084, 0.019)
+        drum(steel, -0.788, -0.091, 0, 0.122, 0.424, 0.136, 8)
+        for (let j = 0; j < 3; j++)
+          plate(j % 2 ? trim : shell, -0.795, -0.062 - j * 0.098, 0, 0.413, 0.094, 0.388, 0.025, 0.009)
+        cover(shell, 1.013, -0.048, 0, 0.246, 0.612, 0.417, 0.083)
+        hinge(0.999, -0.079, 0.211, 0.093)
+        ledStrip(0.436, 0.051, 0.111, 0.459)
+      },
+      0,
+      0,
+      -0.22,
+    )
+    tube(alloy, [0.846, 1.741, -0.456], [0.846, 1.164, -0.456], 0.049)
+    lathe(
+      steel,
+      0.846,
+      -0.456,
+      [
+        [0.241, 0.195],
+        [0.334, 0.207, trim],
+        [0.41, 0.169, shell],
+        [1.095, 0.169, trim],
+        [1.15, 0.206],
+        [1.244, 0.193],
+        [1.297, 0.089],
+      ],
+      12,
+    )
+    meter(0.846, 0.871, -0.275, 0.122)
+    for (const s of sides) drum(trim, 0.846 + s * 0.167, 0.748, -0.418, 0.021, 0.831, 0.021, 6)
+    circuit(
+      trim,
+      [
+        [0.845, 1.123, -0.381],
+        [0.845, 1.12, 0.061],
+        [0.729, 1.221, 0.154],
+        [0.394, 1.222, 0.154],
+        [0.319, 1.147, 0.154],
+      ],
+      0.071,
+    )
+    spout(0.319, 1.142, 0.154)
+    local(0, 0, -0.949, () => utilityBox(0, 0.241, 0, 0.584, 0.749), PI)
+    // Closed hydraulic assist behind the counterweight.
+    tube(steel, [-0.145, 0.866, -0.925], [-0.418, 1.645, -0.672], 0.103, 0.092, 10)
+    tube(trim, [-0.401, 1.601, -0.686], [-0.642, 2.193, -0.553], 0.043, 0.043, 8)
+    tube(enamel, [-0.376, 1.519, -0.721], [-0.426, 1.67, -0.672], 0.119, 0.098, 10)
+    local(-0.642, 2.191, -0.592, () => hinge(0, 0, 0, 0.088), PI)
+    for (const s of sides)
+      circuit(
+        steel,
+        [
+          [s * 0.327, 0.39, 0.696],
+          [s * 0.327, 0.485, 0.881],
+          [s * 0.326, 0.541, 0.893],
+        ],
+        0.032,
+      )
+    plate(trim, 0, 0.414, 0.855, 0.741, 0.048, 0.133, 0.03)
+    for (let i = -4; i <= 4; i++) plate(steel, 0.063 * i, 0.442, 0.861, 0.036, 0.029, 0.117, 0.008)
+    for (const t of sides)
+      circuit(
+        trim,
+        [
+          [0.851, 0.499 + t * 0.106, -0.49],
+          [0.756, 0.499 + t * 0.106, -0.86],
+          [0.208, 0.498 + t * 0.106, -0.932],
+        ],
+        0.038,
+      )
+  }
+  function snowCatchment() {
+    // Snow falls on two sloping heat mats and drains to a screened valley.
+    for (const s of sides) {
+      const x = s * 0.846
+      brace(body, x, 0.243, 0, 0.29, 1.814, 0.393, -s * 0.076)
+      beam(steel, [x, 1.487, 0], [s * 0.339, 1.877, 0], 0.159)
+      plate(steel, 0.751 * s, 2.011, 0, 0.19, 0.112, 1.354, 0.036)
+      meter(x * 0.932, 1.385, 0.16, 0.112)
+      local(
+        0.629 * s,
+        2.134,
+        0,
+        () => {
+          plate(steel, 0, 0, 0, 1.132, 0.164, 1.624, 0.052, 0.019)
+          plate(shell, 0, 0.063, 0, 1.142, 0.1, 1.596, 0.049)
+          for (let i = -3; i <= 3; i++) {
+            tube(signal, [-0.519, 0.119, i * 0.201], [0.511, 0.119, i * 0.201], 0.024)
+            if (i % 2) plate(ice, s * 0.193, 0.156, i * 0.201, 0.782, 0.101, 0.182, 0.041, 0.024)
+          }
+          plate(ice, s * 0.351, 0.197, 0, 0.366, 0.182, 1.555, 0.109, 0.043)
+          plate(trim, s * 0.525, 0.163, 0, 0.093, 0.228, 1.546, 0.043)
+          for (const t of sides) {
+            plate(body, 0, 0.084, t * 0.761, 1.092, 0.243, 0.092, 0.038)
+            plate(signal, 0, 0.039, t * 0.808, 0.605, 0.067, 0.045)
+          }
+        },
+        0,
+        0,
+        0.358 * s,
+      )
+      local(x, 0, -0.187, () => utilityBox(0, 0.499, 0, 0.283, 0.632), PI)
+      circuit(
+        trim,
+        [
+          [x, 0.733, -0.186],
+          [x, 0.811, -0.482],
+          [x, 1.892, -0.482],
+          [s * 0.623, 2.06, -0.482],
+        ],
+        0.039,
+      )
+      for (const t of sides) plate(signal, s * 0.789, 1.845, 0.595 * t, 0.078, 0.402, 0.091, 0.029)
+    }
+    plate(enamel, 0, 1.86, 0, 0.391, 0.224, 1.581, 0.064, 0.03)
+    for (let i = -6; i <= 6; i++) plate(trim, 0, 1.978, i * 0.11, 0.27, 0.032, 0.046)
+    for (const t of [-1, 0, 1]) {
+      drum(steel, 0, 1.698, t * 0.384, 0.103, 0.276, 0.118, 10)
+      drum(signal, 0, 1.624, t * 0.384, 0.122, 0.065, 0.122, 10)
+      spout(0, 1.559, t * 0.384)
+    }
+    for (let k = 0; k < 5; k++) band(k % 2 ? trim : enamel, 0.697, 0.486 + k * 0.071, 0.077, 0.064, 24)
+    cover(shell, 0, 0.661, 0.704, 0.562, 0.299, 0.118)
+    vents(0, 0.666, 0.766, 0.448, 0.188, 4)
+    local(0, 0.642, -0.714, () => monitor(0, 0, 0, 0.495, 0.276), PI)
+  }
+  function lotusWell() {
+    const jade = color('ceramic', 0x49cabc)
+    radial(8, 0.692, 0.667, (i) => {
+      cover(i % 2 ? jade : body, 0, 0, 0, 0.37, 0.306, 0.068, 0.076)
+      plate(trim, 0, 0, 0.04, 0.054, 0.241, 0.039, 0.012)
+      gem(led, 0, 0.004, 0.057, 0.049, 0.079, 0.031)
+    })
+    // Two superposed scalloped leaf courses around the condensate sump.
+    for (const s of sides) {
+      beam(enamel, [s * 0.737, 0.315, -0.092], [s * 0.959, 1.509, -0.212], 0.146)
+      beam(trim, [s * 0.959, 1.461, -0.212], [s * 0.436, 2.019, -0.067], 0.106)
+      beam(body, [s * 0.669, 0.36, 0.039], [s * 0.744, 1.444, -0.054], 0.131)
+      beam(shell, [s * 0.744, 1.404, -0.054], [s * 0.267, 1.921, -0.034], 0.139)
+      for (let j = 0; j < 4; j++)
+        beam(
+          j === 3 ? led : trim,
+          [s * (0.688 + j * 0.017), 0.669 + j * 0.241, 0.014 - 0.023 * j],
+          [s * (0.81 + j * 0.043), 0.66 + j * 0.25, -0.132 - 0.023 * j],
+          0.052,
+        )
+      hinge(s * 0.728, 1.414, 0.024, 0.131)
+      tube(trim, [s * 0.934, 1.451, -0.198], [s * 0.731, 1.413, -0.049], 0.069)
+    }
+    lathe(
+      body,
+      0,
+      0,
+      [
+        [1.716, 0.144],
+        [1.849, 0.294, shell],
+        [1.926, 0.456, trim],
+        [2.024, 0.639],
+        [2.094, 0.61],
+      ],
+      24,
+    )
+    drum(water, 0, 2.093, 0, 0.568, 0.061, 0.568, 24)
+    lathe(
+      trim,
+      0,
+      0,
+      [
+        [2.105, 0.162],
+        [2.157, 0.15, jade],
+        [2.199, 0.081],
+        [2.228, 0.093],
+      ],
+      12,
+    )
+    gem(led, 0, 2.239, 0, 0.078, 0.131, 0.078)
+    for (const r of [0.323, 0.481]) band(jade, r, 2.121, 0.019, 0.021, 24)
+    radial(
+      12,
+      0,
+      1.991,
+      (i) => {
+        local(0, 0, 0.383, () => {
+          frond(i % 2 ? jade : body, i % 2 ? 0.676 : 0.797, i % 2 ? 0.592 : 0.384, 0.294, -0.079, 0.067)
+          beam(trim, [0, 0, 0], [0, i % 2 ? 0.268 : 0.155, i % 2 ? 0.391 : 0.46], 0.039)
+          beam(
+            trim,
+            [0, i % 2 ? 0.268 : 0.155, i % 2 ? 0.391 : 0.46],
+            [0, i % 2 ? 0.584 : 0.372, i % 2 ? 0.671 : 0.791],
+            0.029,
+          )
+          gem(led, 0, i % 2 ? 0.584 : 0.372, i % 2 ? 0.671 : 0.791, 0.037, 0.064, 0.039)
+        })
+      },
+      PI / 12,
+    )
+    radial(6, 0.352, 1.843, () => {
+      drum(trim, 0, -0.105, 0, 0.045, 0.317, 0.072, 8)
+      drum(jade, 0, -0.193, 0, 0.109, 0.113, 0.057, 8)
+      spout(0, -0.281, 0, 0.904 - 1.843, 0.032)
+    })
+    spout(0, 1.696, 0, 0.905, 0.111)
+    local(
+      0,
+      0.517,
+      -0.835,
+      () => {
+        lathe(
+          steel,
+          0,
+          0,
+          [
+            [-0.278, 0.196],
+            [-0.211, 0.214, trim],
+            [-0.166, 0.172, jade],
+            [0.217, 0.176, trim],
+            [0.273, 0.194],
+            [0.314, 0.158],
+          ],
+          12,
+        )
+        meter(0, 0.032, 0.177, 0.118)
+        for (const s of sides)
+          circuit(
+            trim,
+            [
+              [s * 0.116, 0.119, 0],
+              [s * 0.536, 0.123, -0.374],
+              [s * 0.688, 0.392, -0.719],
+            ],
+            0.028,
+          )
+      },
+      PI,
+    )
+  }
+  function fishPond() {
+    const cedar = color('wood', 0xae6536)
+    // Narrow feeding jetty with a screened return and aerating waterfall.
+    for (const s of sides) {
+      plate(steel, -0.698, 0.552, 0.547 * s, 0.384, 0.302, 0.074, 0.024)
+      beam(trim, [-0.74, 0.538, 0.566 * s], [-0.74, 0.306, 0.781 * s], 0.044)
+    }
+    for (const s of sides) plate(steel, -0.682 + s * 0.137, 0.647, -0.011, 0.057, 0.083, 1.448, 0.016)
+    for (let i = 0; i < 10; i++) plate(cedar, -0.68, 0.702, -0.681 + i * 0.149, 0.478, 0.057, 0.139, 0.019)
+    local(-0.668, 0.72, 0.475, () => {
+      lathe(
+        steel,
+        0,
+        0,
+        [
+          [0, 0.102],
+          [0.232, 0.079, trim],
+          [0.264, 0.124, shell],
+          [0.443, 0.169, trim],
+          [0.472, 0.174],
+        ],
+        10,
+      )
+      drum(color('stone', 0xd48a49), 0, 0.481, 0, 0.154, 0.034, 0.149, 10)
+      for (let j = 0; j < 6; j++) gem(champagne, 0.095 * sin(j), 0.492, 0.096 * cos(j), 0.039)
+      beam(steel, [0.048, 0.202, 0], [0.274, 0.146, 0], 0.091, 0.057)
+      ledStrip(0, 0.342, 0.151, 0.082)
+    })
+    plate(steel, -0.127, 0.728, -0.748, 0.981, 0.619, 0.322, 0.082, 0.028)
+    plate(shell, -0.124, 1.061, -0.744, 0.994, 0.137, 0.344, 0.083, 0.023)
+    local(
+      -0.135,
+      0.776,
+      -0.897,
+      () => {
+        cover(body, 0, 0, 0.034, 0.821, 0.423, 0.104)
+        vents(-0.145, 0, 0.085, 0.401, 0.27, 6)
+        meter(0.223, 0.019, 0.093, 0.144)
+      },
+      PI,
+    )
+    for (const s of sides) {
+      const x = -0.119 + s * 0.319
+      plate(trim, x, 1.111, -0.517, 0.059, 0.126, 0.41, 0.023)
+      beam(steel, [x, 0.744, -0.628], [x, 1.077, -0.347], 0.058)
+      tube(trim, [x, 0.935, -0.898], [x, 0.587, -0.937], 0.038)
+    }
+    plate(steel, -0.119, 1.069, -0.519, 0.669, 0.076, 0.396, 0.039)
+    plate(water, -0.119, 1.131, -0.516, 0.583, 0.065, 0.449, 0.019)
+    for (let i = 0; i < 7; i++) {
+      const x = -0.364 + 0.082 * i
+      beam(water, [x, 1.142, -0.317], [x, 0.516, -0.211 - 0.042 * sin(i)], 0.079, 0.06)
+      gem(color('water', 0x95f5d4), x, 0.553, -0.189 - 0.042 * sin(i), 0.085, 0.042, 0.106)
+    }
+    circuit(
+      trim,
+      [
+        [0.574, 1.164, -0.658],
+        [0.422, 1.193, -0.658],
+        [0.22, 1.026, -0.699],
+      ],
+      0.049,
+    )
+    rosette(-0.766, 0.705, -0.576, 9, 0.266, 0.65, 0.068, 1.32)
+    rosette(0.743, 0.508, 0.131, 8, 0.179, 0.478, 0.042, 0.443)
+    for (let i = 0; i < 5; i++) {
+      const a = i * 1.192,
+        r = i % 2 ? 0.547 : 0.296
+      local(
+        0.133 + r * sin(a),
+        0.553,
+        r * 0.713 * cos(a) + 0.217,
+        () => {
+          const vermilion = color('paint', 0xf24519)
+          gem(i % 2 ? vermilion : body, 0, 0, 0, 0.071, 0.086, 0.195)
+          gem(i % 2 ? body : vermilion, 0, 0.044, 0.061, 0.065, 0.052, 0.072)
+          for (const s of sides) {
+            gem(vermilion, s * 0.045, 0, -0.185, 0.046, 0.047, 0.072)
+            gem(vermilion, s * 0.07, 0, 0.026, 0.056, 0.024, 0.061)
+            gem(gap, s * 0.038, 0.022, 0.106, 0.014)
+          }
+        },
+        a + PI / 2,
+      )
+    }
+    for (const [x, z, r] of [
+      [-0.315, 0.463, 0.125],
+      [-0.239, 0.629, 0.113],
+      [0.449, -0.129, 0.103],
+    ]) {
+      drum(leaf, x, 0.549, z, r, 0.029, r, 9)
+      if (x < -0.27)
+        local(x, 0.554, z, () =>
+          radial(6, 0, 0, () => frond(color('leaf', 0xff95b2), 0.076, 0.104, 0.039, -0.008)),
+        )
+    }
+  }
+  function cistern() {
+    // Raised rain catchment. The two wings slope into a central filter.
+    plate(enamel, 0, 0.963, -0.108, 0.427, 1.165, 0.451, 0.071, 0.032)
+    lathe(
+      shell,
+      0,
+      -0.108,
+      [
+        [1.369, 0.257],
+        [1.42, 0.311, trim],
+        [1.552, 0.273, glass],
+        [1.89, 0.273, trim],
+        [1.968, 0.34],
+        [2.048, 0.334],
+      ],
+      16,
+    )
+    local(0, 1.73, -0.108, () => radial(8, 0.278, 0, () => plate(trim, 0, 0, 0, 0.038, 0.421, 0.048)))
+    plate(steel, 0, 2.062, -0.092, 0.443, 0.238, 1.748, 0.094, 0.039)
+    for (let i = -7; i <= 7; i++) plate(trim, 0, 2.186, -0.086 + i * 0.101, 0.326, 0.034, 0.043)
+    for (const s of sides) {
+      const x = 0.649 * s
+      beam(trim, [0, 1.387, -0.147], [x, 2.28, -0.086], 0.092)
+      beam(alloy, [0, 1.717, -0.229], [s * 0.911, 2.447, -0.229], 0.069)
+      local(
+        x,
+        2.374,
+        -0.087,
+        () => {
+          plate(shell, 0, 0, 0, 1.053, 0.109, 1.693, 0.053, 0.023)
+          for (let i = -3; i <= 3; i++)
+            plate(i % 2 ? color('ceramic', 0x66c0b8) : glass, 0, 0.069, i * 0.22, 0.948, 0.045, 0.207, 0.033)
+          for (const t of sides) {
+            plate(trim, 0, 0.064, t * 0.815, 1.063, 0.168, 0.071, 0.029)
+            plate(body, 0, 0.044, t * 0.848, 0.531, 0.112, 0.034, 0.01)
+            tube(alloy, [-0.498, -0.051, t * 0.461], [0.488, -0.051, t * 0.461], 0.041)
+          }
+          plate(body, s * 0.496, 0.058, 0, 0.086, 0.214, 1.692, 0.031)
+          plate(trim, s * 0.532, 0.103, 0, 0.046, 0.083, 1.727, 0.019)
+          plate(led, s * 0.527, 0.034, 0, 0.037, 0.039, 1.353)
+        },
+        0,
+        0,
+        s * 0.455,
+      )
+      circuit(
+        trim,
+        [
+          [s * 0.155, 1.431, 0.019],
+          [0.416 * s, 1.406, 0.113],
+          [s * 0.494, 1.282, 0.172],
+          [s * 0.494, 1.161, 0.172],
+        ],
+        0.063,
+      )
+      spout(s * 0.494, 1.156, 0.172, 0.532, 0.061)
+      circuit(
+        trim,
+        [
+          [s * 0.196, 0.69, -0.11],
+          [s * 0.363, 0.838, -0.642],
+          [s * 0.603, 0.837, -0.684],
+        ],
+        0.057,
+      )
+    }
+    // Level gauge and three outflow taps over a grated service apron.
+    lathe(
+      steel,
+      -0.618,
+      -0.667,
+      [
+        [0.258, 0.217],
+        [0.427, 0.202, shell],
+        [1.391, 0.173, trim],
+        [1.424, 0.212],
+        [1.517, 0.188],
+      ],
+      12,
+    )
+    for (const s of sides)
+      local(
+        -0.618,
+        0.942,
+        -0.667,
+        () => {
+          cover(trim, 0, 0, 0.177, 0.196, 0.825, 0.069)
+          plate(glass, 0, 0, 0.216, 0.114, 0.754, 0.041)
+          plate(water, 0, -0.116, 0.239, 0.089, 0.471, 0.016)
+          for (let j = -3; j <= 3; j++) plate(body, 0.057, j * 0.092, 0.247, 0.104, 0.014, 0.028)
+        },
+        s === 1 ? 0 : PI,
+      )
+    plate(shell, 0, 0.772, 0.815, 1.065, 0.504, 0.236, 0.084, 0.034)
+    plate(trim, 0, 1.033, 0.834, 1.149, 0.093, 0.265, 0.043)
+    plate(steel, 0, 0.388, 1.06, 1.132, 0.131, 0.33, 0.064, 0.018)
+    for (let j = -7; j <= 7; j++) plate(alloy, j * 0.065, 0.457, 1.118, 0.039, 0.028, 0.178)
+    for (let i = -1; i <= 1; i++) {
+      const x = i * 0.331
+      tube(trim, [x, 0.822, 0.916], [x, 0.822, 1.102], 0.046)
+      drum(trim, x, 0.789, 1.102, 0.051, 0.141, 0.067, 8)
+      drum(steel, x, 0.899, 1.055, 0.021, 0.119, 0.021, 8)
+      plate(signal, x, 0.963, 1.055, 0.157, 0.041, 0.055, 0.018)
+      ledStrip(x, 0.664, 0.936, 0.117)
+    }
+    meter(0, 1.046, 0.12, 0.145)
+    local(0, 0.933, -0.352, () => utilityBox(0, -0.306, 0, 0.423, 0.615), PI)
+  }
+  function hotSpring() {
+    const cedar = color('wood', 0x9e5736),
+      rock = color('stone', 0x766766)
+    radial(24, 1.032, 0.442, (i) =>
+      plate(i % 2 ? cedar : color('wood', 0xbe8052), 0, 0, 0, 0.258, 0.343, 0.091, 0.021),
+    )
+    for (const h of [0.342, 0.554]) band(steel, 1.083, h, 0.038, 0.056, 36)
+    for (let i = 0; i < 9; i++) {
+      const x = (i - 4) * 0.221,
+        z = -0.758 + 0.298 * x * x
+      const h = 0.688 + 0.192 * cos(3 * i)
+      gem(rock, x, 0.674 + h * 0.291, z, 0.294, h * 0.647, 0.322)
+      gem(ice, x, 0.686 + h * 0.748, z, 0.259, 0.109, 0.307)
+    }
+    for (const s of sides) {
+      craneLeg(0.789 * s, 0.249, -0.544, 1.591, 0.143)
+      plate(cedar, 0.79 * s, 1.722, -0.573, 0.131, 0.132, 0.755, 0.037)
+      beam(trim, [s * 0.79, 1.211, -0.572], [s * 0.79, 1.724, -0.281], 0.062)
+      local(s * 0.792, 1.246, -0.316, () => {
+        lathe(
+          steel,
+          0,
+          0,
+          [
+            [0, 0.084],
+            [0.047, 0.098, warm],
+            [0.236, 0.112],
+            [0.294, 0.085, trim],
+            [0.473, 0.013],
+          ],
+          8,
+        )
+        radial(4, 0.098, 0.147, () => plate(trim, 0, 0, 0, 0.024, 0.256, 0.018))
+      })
+    }
+    plate(shell, 0, 1.446, -0.794, 1.543, 0.747, 0.152, 0.051, 0.017)
+    local(
+      0,
+      1.39,
+      -0.879,
+      () => {
+        for (let i = -4; i <= 4; i++) plate(cedar, 0.15 * i, 0, 0.018, 0.141, 0.675, 0.096, 0.025)
+        plate(steel, 0, -0.271, 0.097, 1.325, 0.084, 0.083, 0.018)
+        utilityBox(0, -0.419, 0.121, 0.557, 0.676)
+        for (const t of sides)
+          circuit(
+            trim,
+            [
+              [0.266 * t, -0.034, 0.146],
+              [0.476 * t, -0.034, 0.146],
+              [0.481 * t, -0.608, 0.105],
+            ],
+            0.034,
+          )
+      },
+      PI,
+    )
+    roof(0, 1.869, -0.65, 2.121, 1.046, 0.323)
+    plate(steel, 0, 1.187, -0.455, 0.516, 0.148, 0.622, 0.046)
+    plate(cedar, 0, 1.261, -0.457, 0.424, 0.046, 0.63, 0.021)
+    plate(water, 0, 1.293, -0.393, 0.356, 0.049, 0.556, 0.012)
+    beam(water, [0, 1.29, -0.153], [0, 0.518, -0.003], 0.352, 0.058)
+    for (let j = 0; j < 7; j++)
+      gem(color('water', 0xdfebef), -0.17 + 0.056 * j, 0.549, 0.014, 0.061, 0.044, 0.119 + 0.039 * sin(j))
+    // Steps, grab handles and a folded towel on the dry landing.
+    for (let i = 0; i < 3; i++) plate(cedar, 0, 0.315 + i * 0.14, 1.14 - i * 0.149, 0.814, 0.153, 0.181, 0.021)
+    for (const t of sides)
+      circuit(
+        trim,
+        [
+          [0.364 * t, 0.311, 1.182],
+          [0.364 * t, 0.71, 1.182],
+          [0.364 * t, 0.953, 0.806],
+          [0.364 * t, 0.551, 0.692],
+        ],
+        0.028,
+      )
+    plate(cedar, 0.818, 0.648, 0.166, 0.387, 0.083, 0.593, 0.052)
+    for (let j = 0; j < 3; j++)
+      plate(
+        color('fabric', j % 2 ? 0xe56338 : 0xfff3d4),
+        0.817,
+        0.72 + j * 0.064,
+        0.178,
+        0.295,
+        0.072,
+        0.32,
+        0.031,
+        0.022,
+      )
+  }
+  function quenchPool() {
+    const basalt = color('stone', 0x495277)
+    for (const [x, h, z] of [
+      [-0.724, 1.388, -0.38],
+      [-0.556, 2.082, -0.58],
+      [-0.317, 2.431, -0.734],
+      [0.014, 1.977, -0.738],
+      [0.211, 1.445, -0.572],
+    ]) {
+      lathe(
+        basalt,
+        x,
+        z,
+        [
+          [0.285, 0.213],
+          [h * 0.755, 0.186],
+          [h, 0.139],
+        ],
+        6,
+      )
+      drum(color('stone', 0x8888aa), x, h, z, 0.154, 0.097, 0.126, 6)
+    }
+    rosette(-0.472, 2.054, -0.598, 8, 0.202, 0.229, 0.068, 1.5)
+    rosette(0.123, 1.942, -0.681, 6, 0.151, 0.227, 0.056, 0.226)
+    circuit(
+      trim,
+      [
+        [0.61, 1.166, -0.644],
+        [0.529, 1.452, -0.891],
+        [-0.194, 1.803, -0.879],
+        [-0.242, 2.051, -0.624],
+      ],
+      0.06,
+    )
+    for (let j = 0; j < 3; j++) {
+      const y = 2.077 - 0.547 * j,
+        z = -0.361 + 0.163 * j,
+        w = 0.428 + j * 0.084
+      plate(enamel, -0.259, y - 0.068, z - 0.121, w + 0.067, 0.128, 0.43, 0.045)
+      plate(water, -0.259, y, z - 0.123, w, 0.044, 0.433, 0.022)
+      beam(water, [-0.259, y, z + 0.067], [-0.259, y - 0.568, z + 0.139], w - 0.047, 0.058)
+      for (const s of sides) plate(trim, -0.259 + s * w * 0.5, y + 0.02, z - 0.115, 0.044, 0.102, 0.471, 0.021)
+    }
+    // Serviceable return line on the dry back of the cascade.
+    local(
+      -0.301,
+      1.134,
+      -0.928,
+      () => {
+        cover(enamel, 0, 0, 0.012, 0.48, 0.611, 0.133, 0.066)
+        meter(0, 0.091, 0.089, 0.168)
+        vents(0, -0.165, 0.084, 0.312, 0.107, 3)
+        for (const t of sides) {
+          circuit(
+            trim,
+            [
+              [0.183 * t, -0.38, -0.091],
+              [0.193 * t, 0, 0.018],
+              [0.214 * t, 0.641, 0.011],
+              [0.07 * t, 0.743, -0.115],
+            ],
+            0.031,
+          )
+          plate(steel, t * 0.213, 0.476, 0, 0.109, 0.076, 0.128, 0.021)
+        }
+      },
+      PI,
+    )
+    rosette(-0.766, 1.394, -0.392, 8, 0.247, 0.248, 0.081, 2)
+    rosette(0.081, 0.569, 0.081, 6, 0.122, 0.132, 0.042, 0.296)
+    // The crossguards rest on a slotted rack; the tips sit in the stream.
+    for (const s of sides) {
+      const x = 0.696 * s
+      plate(steel, x, 0.876, 0.331, 0.143, 1.066, 0.184, 0.043)
+      plate(trim, x, 1.374, 0.336, 0.198, 0.153, 0.252, 0.024)
+      beam(trim, [x, 0.694, 0.333], [x, 1.251, 0.641], 0.059)
+      beam(steel, [x, 1.377, 0.342], [x, 1.369, 0.797], 0.104)
+      hinge(x, 1.382, 0.783, 0.091)
+    }
+    for (const z of [0.331, 0.523]) {
+      plate(shell, 0, 1.404, z, 1.429, 0.091, 0.082, 0.019)
+      plate(trim, 0, 1.456, z, 1.411, 0.044, 0.093, 0.017)
+    }
+    for (const s of sides) {
+      chisel(s * 0.344, 0.621, 0.429, 0.782)
+      for (const t of sides) plate(body, s * 0.344 + t * 0.171, 1.486, 0.432, 0.066, 0.058, 0.269, 0.013)
+    }
+    monitor(0, 0.449, 1.042, 0.337, 0.17)
+    for (const t of sides)
+      local(0.34 * t, 0.537, 0.434, () => band(color('water', 0x7cdee7), 0.166, 0, 0.016, 0.012, 24))
+  }
   switch (form) {
     case 'farm': {
       deck(2.35, 2.31)
-      // Growth channels with a travelling irrigation rail.
-      for (const x of [-0.665, 0, 0.665]) {
-        plate(steel, x, 0.368, 0, 0.604, 0.239, 1.976, 0.099, 0.027)
-        plate(river ? water : glass, x, 0.494, 0, 0.515, 0.036, 1.814, 0.064)
-        ledStrip(x, 0.381, 0.989, 0.327)
-        for (const t of sides) {
-          tube(alloy, [x + t * 0.244, 0.528, -0.806], [x + t * 0.244, 0.528, 0.809], 0.019)
-          bolt(x + t * 0.188, 0.378, 0.985, 0.022)
-          for (let i = 0; i < 5; i++)
-            plate(steel, x + t * 0.244, 0.528, -0.577 + i * 0.292, 0.068, 0.073, 0.037, 0.014)
-        }
-        for (let i = 0; i < 6; i++) {
-          const z = -0.724 + i * 0.292
-          plate(trim, x, 0.508, z, 0.55, 0.036, 0.066)
-          if (!dune) {
-            if (river) drum(enamel, x, 0.516, z, 0.088, 0.048, 0.103, 8)
-            local(x, 0.526, z, () =>
-              radial(5, 0.05, 0, (k) => {
-                const h = (river ? 0.292 : 0.18) + 0.065 * cos(i + k + x)
-                tube(bud, [0, 0, 0], [0, h, 0.107], river ? 0.021 : 0.038, river ? 0.01 : 0.016, 5)
-                gem(
-                  k % 2 ? leaf : bud,
-                  0,
-                  h * 0.76,
-                  0.085,
-                  river ? 0.02 : 0.052,
-                  river ? 0.124 : 0.084,
-                  river ? 0.025 : 0.059,
-                )
-                if (river) {
-                  tube(champagne, [0, h - 0.025, 0.096], [0, h + 0.041, 0.164], 0.017, 0.024, 5)
-                  gem(trim, 0, h + 0.039, 0.164, 0.026, 0.041, 0.021)
-                } else if (sky || k === 1)
-                  gem(sky ? color('leaf', 0xf3a5c7) : warm, 0, h + 0.02, 0.106, sky ? 0.051 : 0.037)
-              }),
-            )
-          }
-        }
-      }
-      if (dune) {
-        tree(-0.644, 0.513, -0.332, 1.207)
-        tree(0.655, 0.513, -0.396, 1.25)
-        tree(0, 0.513, 0.483, 1.403)
-      }
+      plantingBeds()
+      farmServices()
       for (const s of sides) {
         plate(shell, s * 1.053, 0.548, 0, 0.074, 0.091, 2.11, 0.024)
         for (const t of sides) craneLeg(s * 1.054, 0.25, 0.789 * t, 0.381, 0.101)
@@ -6235,82 +7717,9 @@ export function buildTechModel(theme, building) {
       break
     }
     case 'garden': {
-      disk()
-      drum(water, 0, 0.301, 0, 0.98, 0.104, 0.98, 32)
-      for (const [x, z, h] of [
-        [-0.379, -0.355, 1.81],
-        [0.483, -0.317, 1.35],
-        [-0.506, 0.449, 1.026],
-      ]) {
-        drum(steel, x, 0.382, z, 0.318, 0.251, 0.273, 12)
-        drum(trim, x, 0.521, z, 0.309, 0.043, 0.308, 12)
-        tree(x, 0.536, z, h)
-        local(x, 0.427, z, () => {
-          band(shell, 0.285, 0.018, 0.042, 0.098, 12)
-          radial(6, 0.289, 0, (i) => {
-            cover(steel, 0, 0, 0, 0.105, 0.104, 0.046, 0.017)
-            if (i % 2) bolt(0, 0, 0.021, 0.023, trim)
-            else plate(led, 0, 0, 0.029, 0.064, 0.028, 0.029)
-          })
-        })
-      }
-      if (dune) {
-        for (const t of sides) {
-          craneLeg(0.91 * t, 0.23, 0, 2.22)
-          beam(trim, [t * 0.918, 2.411, 0], [0, 2.773, 0], 0.084)
-        }
-        sail(0, 2.32, 0, 1.15, 0.53)
-      } else {
-        local(
-          0,
-          1.315,
-          -0.364,
-          () => {
-            band(trim, 1.008, 0, 0.054, 0.073, 48)
-            band(shell, 1.081, 0, 0.084, 0.119, 48, 0.545, 5.15)
-            radial(15, 1.008, 0, () => plate(led, 0, 0, 0, 0.047, 0.084, 0.058))
-            radial(
-              10,
-              1.078,
-              0.068,
-              () => {
-                plate(steel, 0, 0, 0, 0.101, 0.052, 0.132, 0.014)
-                drum(trim, 0, 0.033, 0, 0.032, 0.024, 0.027, 6)
-              },
-              PI / 10,
-            )
-            band(trim, 1.12, 0.031, 0.023, 0.018, 48, 0.545, 5.15)
-          },
-          0,
-          PI / 2,
-        )
-        for (const t of sides) beam(steel, [t * 0.46, 0.25, -0.356], [t * 0.75, 0.606, -0.356], 0.123)
-      }
-      for (let i = 0; i < 4; i++)
-        drum(body, 0.245 + 0.185 * cos(i), 0.379, 0.753 - i * 0.199, 0.166, 0.086, 0.141, 8)
-      if (snow) {
-        for (const t of sides) utilityBox(t * 0.711, 0.328, 0.521, 0.265, 0.276)
-      }
-      if (sky)
-        local(0.438, 0.346, 0.379, () => {
-          gem(body, 0, 0.577, 0, 0.129, 0.137, 0.249)
-          for (const t of sides) {
-            tube(trim, [t * 0.048, 0, 0], [t * 0.05, 0.52, 0], 0.018)
-            gem(shell, t * 0.109, 0.578, -0.103, 0.066, 0.092, 0.191)
-          }
-          circuit(
-            body,
-            [
-              [0, 0.569, 0.13],
-              [0, 0.798, 0.269],
-              [0, 1.027, 0.219],
-              [0, 1.1, 0.32],
-            ],
-            0.04,
-          )
-          gem(signal, 0, 1.1, 0.32, 0.073)
-          tube(trim, [0, 1.109, 0.362], [0, 1.076, 0.594], 0.039, 0.003)
-        })
+      if (dune) vineCourt()
+      else if (snow) nursery()
+      else islandGarden()
       break
     }
     case 'stable': {
@@ -6400,80 +7809,21 @@ export function buildTechModel(theme, building) {
         24,
       )
       drum(water, 0, 0.893, 0, 0.664, 0.042, 0.664, 24)
-      band(body, 0.726, 0.938, 0.115, 0.089)
-      radial(12, 0.667, 0.613, (i) => plate(i % 3 ? trim : led, 0, 0, 0, 0.097, 0.332, 0.088, 0.029))
-      for (const t of sides) {
-        brace(body, t * 0.828, 0.25, 0, 0.271, 1.562, 0.326, -t * 0.206)
-        circuit(
-          trim,
-          [
-            [t * 0.941, 0.295, 0.062],
-            [t * 0.941, 0.74, 0.062],
-            [t * 0.736, 1.674, 0.064],
-            [t * 0.314, 1.894, 0.064],
-          ],
-          0.048,
-        )
-        beam(steel, [t * 0.632, 1.772, 0], [t * 0.242, 2.068, 0], 0.199, 0.244)
-        hinge(t * 0.696, 1.501, 0.141, 0.107)
-      }
-      plate(shell, 0, 2, 0, 0.853, 0.289, 0.489, 0.081, 0.037)
-      ledStrip(0, 2, 0.25, 0.592)
-      drum(trim, 0, 1.809, 0, 0.144, 0.115, 0.163, 12)
-      drum(led, 0, 1.346, 0, 0.04, 0.861, 0.039, 8)
-      if (sky || snow) {
-        if (sky) {
-          // A dew collector catches drips from six inductive condensers.
-          radial(6, 0.851, 2.528, () => {
-            beam(trim, [0, -0.079, 0.079], [0, 0.101, 0.179], 0.046)
-            beam(trim, [0, 0.101, 0.179], [0, 0.339, 0.104], 0.045)
-            gem(led, 0, 0.339, 0.104, 0.044, 0.108, 0.046)
-          })
-          band(trim, 0.925, 2.784, 0.029, 0.048, 36)
-        } else {
-          // Black heat pipes under the open melt pan.
-          radial(8, 0.473, 2.181, () => {
-            beam(steel, [0, 0, 0], [0, 0.216, 0.398], 0.052)
-            plate(signal, 0, 0.217, 0.398, 0.1, 0.122, 0.107, 0.013)
-          })
-          band(signal, 0.692, 2.308, 0.068, 0.074, 24)
-          for (const t of sides) hinge(0.414 * t, 0.72, 0.557, 0.088)
-        }
-        lathe(
-          body,
-          0,
-          0,
-          [
-            [2.122, 0.264],
-            [2.234, 0.443],
-            [2.455, 1.011, trim],
-            [2.535, 1.011],
-          ],
-          24,
-        )
-        drum(water, 0, 2.545, 0, 0.92, 0.021, 0.919, 24)
-        radial(8, 0.911, 2.561, () => plate(shell, 0, 0, 0, 0.106, 0.058, 0.265, 0.021))
-      } else roof(0, 2.196, 0, 1.658, 1.227, 0.369)
+      band(river ? color('stone', 0xa4b3ae) : body, 0.726, 0.938, 0.115, 0.089)
       motor(-0.781, 0.25, 0.493, 0.199, 0.514, true)
-      radial(
-        12,
-        0.684,
-        0.631,
-        (i) => {
-          if (i === 3 || i === 9) return
-          cover(steel, 0, 0, 0, 0.194, 0.228, 0.038, 0.025)
-          if (i % 2 === 0) vents(0, 0, 0.019, 0.151, 0.12, 4)
-          else {
-            cover(shell, 0, 0, 0.025, 0.154, 0.199, 0.021, 0.018)
-            bolt(0, 0.056, 0.036, 0.023, trim)
-            plate(body, 0, -0.047, 0.037, 0.064, 0.02, 0.026)
-          }
-        },
-        PI / 12,
+      circuit(
+        alloy,
+        [
+          [-0.738, 0.478, 0.506],
+          [-0.554, 0.486, 0.546],
+          [-0.387, 0.493, 0.457],
+        ],
+        0.049,
       )
-      meter(0.749, 1.009, 0.168, 0.129)
-      loom(-0.756, 0.899, 0.143, 0.09, 0.42)
-      band(trim, 0.187, 1.856, 0.053, 0.079, 16)
+      if (river) drawWell()
+      else if (dune) aquiferWell()
+      else if (snow) snowCatchment()
+      else lotusWell()
       break
     }
     case 'bath': {
@@ -6481,63 +7831,24 @@ export function buildTechModel(theme, building) {
       band(steel, 0.972, 0.422, 0.152, 0.343)
       drum(water, 0, 0.491, 0, 0.936, 0.092, 0.936, 36)
       band(trim, 0.961, 0.586, 0.172, 0.069)
-      radial(16, 1.036, 0.429, (i) => {
-        if (i === 0) monitor(0, 0, 0.021, 0.273, 0.173)
-        else if (i % 4 === 0) hatch(0, 0, 0.011, 0.281, 0.198, shell)
-        else {
-          cover(i % 2 ? enamel : steel, 0, 0, 0.009, 0.317, 0.207, 0.036)
-          if (i % 2) stripes(0, 0, 0.027, 0.157, 0.046, 4, trim)
-          else vents(0, 0, 0.026, 0.201, 0.121, 4)
-        }
-      })
-      radial(16, 0.966, 0.626, (i) => plate(i % 4 ? body : signal, 0, 0, 0, 0.312, 0.08, 0.188, 0.043, 0.014))
-      for (const r of [0.29, 0.416, 0.67]) band(led, r, 0.54, 0.014, 0.006, 36, 0.222 + r * 5, 2.921)
-      for (const t of sides) {
-        const x = t * 0.588
-        motor(x, 0.26, -0.667, 0.266, t === 1 ? (snow ? 1.106 : 1.431) : 1.177, t === 1 && !snow)
-        circuit(
-          trim,
-          [
-            [x, 0.62, -0.59],
-            [x, 1.318, -0.59],
-            [x, 1.407, -0.402],
-            [x, 1.407, -0.238],
-            [x, 1.271, -0.193],
-          ],
-          0.065,
+      if (!snow) {
+        motor(0.588, 0.26, -0.667, 0.266, 1.431, true)
+        radial(16, 1.034, 0.428, (i) => {
+          if (i === 0 && sky) return
+          cover(i % 2 ? enamel : shell, 0, 0, 0.008, 0.313, 0.212, 0.038)
+          if (i % 4 === 1) vents(0, 0, 0.027, 0.211, 0.103, 3)
+          else ledStrip(0, 0, 0.03, 0.127)
+        })
+        radial(16, 0.967, 0.622, (i) =>
+          plate(i % 4 ? body : signal, 0, 0, 0, 0.311, 0.079, 0.181, 0.046, 0.013),
         )
-        tube(water, [x, 1.28, -0.194], [x, 0.531, -0.194], 0.047, 0.066)
       }
-      if (sky) for (const t of sides) chisel(0.274 * t, 0.572, 0, 1.177, -0.234 * t)
-      if (river) {
-        for (let i = 0; i < 5; i++)
-          local(
-            0.438 * cos(i * 1.17),
-            0.535,
-            0.434 * sin(i * 1.17),
-            () => {
-              gem(i % 2 ? signal : body, 0, 0, 0, 0.064, 0.062, 0.161)
-              for (const t of sides) gem(signal, t * 0.048, 0, -0.149, 0.039, 0.041, 0.068)
-            },
-            -1.14 * i,
-          )
-      }
-      if (dune) {
-        motor(0, 0.541, 0, 0.281, 1.472)
-        drum(body, 0, 2.159, 0, 0.244, 0.333, 0.9, 20)
-        drum(water, 0, 2.331, 0, 0.867, 0.035, 0.867, 20)
-        band(trim, 0.899, 2.34, 0.054, 0.094, 20)
-        radial(6, 0.869, 1.537, () => drum(water, 0, 0, 0, 0.019, 1.596, 0.037, 6))
-      }
-      if (snow) {
-        plate(shell, 0, 1.231, -0.742, 1.239, 0.637, 0.137, 0.041, 0.021)
-        roof(0, 1.707, -0.716, 1.934, 0.988, 0.29)
-        for (let i = 0; i < 12; i++)
-          gem(ice, -0.798 + 0.124 * i, 0.682, 0.472 + sin(i) * 0.09, 0.139, 0.084, 0.091)
-      }
+      if (river) fishPond()
+      else if (dune) cistern()
+      else if (snow) hotSpring()
+      else quenchPool()
       break
     }
-
     case 'wind': {
       disk()
       if (river || dune) {

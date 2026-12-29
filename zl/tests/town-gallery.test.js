@@ -38,6 +38,8 @@ test('单文件图鉴的三维展厅、静态和动画导出都由本地模块�
     'gallery/town.js',
     'gallery/orbit.js',
     'gallery/town-scene.js',
+    'gallery/town-paper.js',
+    'gallery/town-streams.js',
     'gallery/town-clearance.js',
     'gallery/town-source.js',
     'gallery/town-studio.js',

@@ -1,3 +1,4 @@
+import { addSpray, paperFalls } from './town-streams.js'
 import { aimShadow, captureBoard, closeLight } from './town-shade.js'
 import { boardClock } from './town-motion.js'
 import { plotLibrary } from './town-instances.js'
@@ -19,7 +20,6 @@ const { PI, sin, cos } = Math
 const V = (...xyz) => new T.Vector3(...xyz)
 const palettes = {
   river: {
-    sky: ['#fff4d2', '#c7e8d7', '#87cacc'],
     sun: '#ffedc8',
     bounce: '#a3cbb6',
     plots: ['#b0cd79', '#b6d582', '#bfd985', '#b8d47c'],
@@ -31,7 +31,6 @@ const palettes = {
     water: '#36b5b2',
   },
   dune: {
-    sky: ['#ffedc5', '#ffd19b', '#df936e'],
     sun: '#ffe3b0',
     bounce: '#edb090',
     plots: ['#f2cc83', '#f5d28d', '#f2ce8f', '#efc581'],
@@ -43,7 +42,6 @@ const palettes = {
     water: '#19bbbd',
   },
   snow: {
-    sky: ['#eaf7ff', '#c3e1ef', '#81a9ce'],
     sun: '#fff0d8',
     bounce: '#94b1ed',
     plots: ['#e1f0fa', '#d5eaf6', '#e6f3fd', '#dcebf4'],
@@ -55,7 +53,6 @@ const palettes = {
     water: '#68c8e0',
   },
   sky: {
-    sky: ['#ffe5cc', '#e1d4eb', '#9188bf'],
     sun: '#fff1e3',
     bounce: '#c5a8e1',
     plots: ['#acd9ab', '#c0e2b0', '#b1d8aa', '#b7dca6'],
@@ -68,32 +65,13 @@ const palettes = {
   },
 }
 
-function backdrop(palette, time) {
-  const c = document.createElement('canvas')
-  c.width = 2
-  c.height = 512
-  const context = c.getContext('2d')
-  const gradient = context.createLinearGradient(0, 0, 0, c.height)
-  const colors =
-    time === 'night'
-      ? ['#181e45', '#283b65', '#4f7894']
-      : time === 'dusk'
-        ? ['#6a739c', '#f0aba3', '#ffd98d']
-        : palette.sky
-  colors.forEach((color, i) => gradient.addColorStop(i / 2, color))
-  context.fillStyle = gradient
-  context.fillRect(0, 0, c.width, c.height)
-  const texture = new T.CanvasTexture(c)
-  texture.colorSpace = T.SRGBColorSpace
-  return texture
-}
-
 function landscape(theme) {
   const p = palettes[theme]
   const snow = theme === 'snow',
     river = theme === 'river',
     sky = theme === 'sky',
     dune = theme === 'dune'
+  const pours = []
   const group = new T.Group()
   // Deterministic scenery. A saved blueprint always has the same surroundings.
   let seed = 4737
@@ -232,7 +210,9 @@ function landscape(theme) {
     for (let i = -10; i <= 10; i++) {
       for (const across of [false, true]) {
         const a = side * (10.86 + random() * 0.44),
-          b = i + random() * 0.3
+          raw = i + random() * 0.3
+        const outlet = across ? 4.5 : -4.5
+        const b = river && Math.abs(raw - outlet) < 1.09 ? outlet + Math.sign(raw - outlet) * 1.09 : raw
         const [x, z] = across ? [a, b] : [b, a]
         const n = 0.58 + random() * 0.82
         const sink = random() * 1.11
@@ -345,8 +325,39 @@ function landscape(theme) {
       [-4.5, -11.17],
       [-11.17, 4.5],
     ]) {
-      channel('#6ee0d8', x, -1.06, z, Math.abs(x) > 11 ? 0.5 : 0.69, 2.12, Math.abs(z) > 11 ? 0.5 : 0.69)
-      stone(pale, x * 1.03, -2.09, z * 1.03, 1.08, 0.48, 1.15)
+      const dx = Math.abs(x) > 11 ? Math.sign(x) : 0,
+        dz = dx === 0 ? Math.sign(z) : 0
+      pours.push({
+        x,
+        y: -0.009,
+        z,
+        dx,
+        dz,
+        width: 0.65,
+        height: 2.13,
+        reach: 0.48,
+        mist: false,
+      })
+      for (const sign of [-1, 1]) {
+        const a = x + dz * sign * 0.415,
+          b = z - dx * sign * 0.415
+        box('#ad9d82', a, -0.133, b, dx ? 0.51 : 0.18, 0.4, dx ? 0.18 : 0.51)
+        box('#e7cd99', a, 0.087, b, dx ? 0.57 : 0.21, 0.063, dx ? 0.21 : 0.57)
+      }
+      for (let j = -3; j <= 3; j++) {
+        const u = x + dx * (0.51 + 0.12 * sin(j * 3.1)) + dz * j * 0.13
+        const v = z + dz * (0.51 + 0.12 * sin(j * 3.1)) - dx * j * 0.13
+        stone(j % 2 ? pale : '#b5ffed', u, -2.11, v, 0.36, 0.175 + 0.09 * cos(j * 3), 0.33, j)
+        channel(
+          '#b6f4ea',
+          u + 0.32 * dx,
+          -2.12,
+          v + 0.32 * dz,
+          dx ? 0.08 : 0.21,
+          0.017,
+          dx ? 0.21 : 0.08,
+        )
+      }
     }
     // Moored sampans outside the play area.
     for (const x of [-7.8, 5.65]) {
@@ -418,8 +429,20 @@ function landscape(theme) {
       pillar('#a5cb87', x, y + 0.22, z, 2.66, 0.26, 2.66)
       stone('#ffabb3', x, y + 1.33, z, 1.84, 1.24, 1.75)
       pillar(dock, x, y + 0.74, z, 0.18, 1, 0.18)
-      for (let i = 0; i < 3; i++)
-        channel(i === 1 ? '#adffff' : p.water, x + i * 0.2 - 0.2, y - 2.06, z + 1.15, 0.19, 4.62, 0.22)
+      channel('#73cfdb', x, y + 0.353, z + 0.83, 0.56, 0.036, 0.95)
+      for (const side of [-1, 1])
+        stone('#8b84a8', x + side * 0.39, y + 0.377, z + 0.87, 0.24, 0.23, 0.69, side * 0.19)
+      pours.push({
+        x,
+        y: y + 0.371,
+        z: z + 1.3,
+        dx: 0,
+        dz: 1,
+        width: 0.56,
+        height: 4.99,
+        reach: 0.54,
+        mist: true,
+      })
       cloud(x, y - 4.47, z + 1, 1.18)
     }
   }
@@ -444,6 +467,8 @@ function landscape(theme) {
     mesh.castShadow = type !== 'ground' && type !== 'water'
     group.add(mesh)
   })
+  paperFalls(group, pours)
+  addSpray(group, pours, 'storybook')
   return group
 }
 
@@ -678,11 +703,16 @@ export function createTownScene(canvas, makeModel, onCell) {
   let frame = 0,
     disposed = false,
     dirty = false
+  function pose(time) {
+    models.pose(time)
+    terrain?.userData.drift?.(time ?? 0)
+    terrain?.userData.spray?.(time ?? 0)
+  }
   function playback(on) {
     if (on === null) {
       if (clock.time === null) return
       clock.reset()
-      models.pose(null)
+      pose(null)
       renderer.shadowMap.needsUpdate = true
     } else clock.play(on && models.movable())
     draw()
@@ -704,7 +734,7 @@ export function createTownScene(canvas, makeModel, onCell) {
     if (clock.playing && !document.hidden) {
       frame = requestAnimationFrame(paint)
       if (clock.tick(now)) {
-        models.pose(clock.time)
+        pose(clock.time)
         renderer.shadowMap.needsUpdate = true
         dirty = true
       }
@@ -850,7 +880,7 @@ export function createTownScene(canvas, makeModel, onCell) {
     camera.updateProjectionMatrix()
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2, Math.sqrt(3200000 / (w * h))))
     renderer.setSize(w, h, false)
-    if (look !== 'storybook') fitHorizon(scene.background, phase, w, h)
+    fitHorizon(scene.background, phase, w, h)
     if (groupCells) {
       const previous = groupKey
       frameGroup(groupCells)
@@ -896,10 +926,8 @@ export function createTownScene(canvas, makeModel, onCell) {
     }
     if (changed || styleChanged || lightChanged) {
       scene.background?.dispose()
-      scene.background =
-        style === 'storybook' ? backdrop(palettes[theme], time) : horizon(theme, style, time)
-      if (look !== 'storybook')
-        fitHorizon(scene.background, phase, canvas.clientWidth, canvas.clientHeight)
+      scene.background = horizon(theme, style, time)
+      fitHorizon(scene.background, phase, canvas.clientWidth, canvas.clientHeight)
       lightBoard(style, styleChanged)
     }
     const inspectPlot = inspecting?.userData.plot
@@ -953,7 +981,7 @@ export function createTownScene(canvas, makeModel, onCell) {
     models.release(previousGhost)
     if (clock.time !== null) {
       if (!models.movable()) playback(null)
-      else models.pose(clock.time)
+      else pose(clock.time)
     }
     if (inspectPlot) {
       const entry = plots.get(key(inspectPlot.x, inspectPlot.z))
