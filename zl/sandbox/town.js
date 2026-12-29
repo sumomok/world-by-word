@@ -292,7 +292,7 @@ function setMotion(on) {
   scene.playback(on)
   motor.setAttribute('aria-pressed', String(!!on))
   motor.querySelector('span').textContent = on ? '暂停' : '运转'
-  motor.title = motor.disabled ? '当前沙盘没有可动机构' : on ? '暂停沙盘机械' : '运转沙盘机械'
+  motor.title = motor.disabled ? '当前沙盘没有可动机构或联动街景' : on ? '暂停建筑和街景' : '运转建筑和街景'
   motor.setAttribute('aria-label', motor.title)
 }
 function expandMap(on) {

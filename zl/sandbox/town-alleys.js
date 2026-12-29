@@ -72,6 +72,22 @@ export function alleyModels(theme, style, sites) {
     stone: tech ? '#67788c' : p.stone,
   }
   const batches = []
+  const drives = []
+  let active, offsetCycles
+  // Capture each local hinge once, including the rotation of the street.
+  // The rest matrices remain immutable, even across pause and repeated seeks.
+  kit.move = (axis, x, y, z, cycles, curve, build) => {
+    active = {
+      axis: axis && new T.Vector3(0, Number(axis === 'y'), Number(axis === 'z')).applyQuaternion(yaw),
+      pivot: new T.Vector3(x, y, z).multiplyScalar(0.001).applyQuaternion(yaw).add(origin),
+      cycles: cycles + offsetCycles,
+      curve,
+      bindings: [],
+    }
+    drives.push(active)
+    build()
+    active = null
+  }
   const origin = new T.Vector3(),
     yaw = new T.Quaternion()
   const position = new T.Vector3(),
@@ -85,7 +101,7 @@ export function alleyModels(theme, style, sites) {
       position.set(x, y, z).multiplyScalar(0.001).applyQuaternion(yaw).add(origin)
       rotation.setFromEuler(angles.set(rx, ry, rz, 'YXZ')).premultiply(yaw)
       scale.set(w * 0.001, h * 0.001, d * 0.001)
-      instances.push([new T.Matrix4().compose(position, rotation, scale), color])
+      instances.push([new T.Matrix4().compose(position, rotation, scale), color, active])
     }
   }
   const cylinder = () => new T.CylinderGeometry(0.5, 0.5, 1, real ? 12 : 8)
@@ -99,6 +115,9 @@ export function alleyModels(theme, style, sites) {
     lamp: profile(cylinder, true),
   })
   for (const { x, z, type, color, along } of sites) {
+    // All speeds close on the board's 20-second loop. Use coordinates
+    // rather than insertion order so importing a plan preserves the timing.
+    offsetCycles = Math.abs(Math.round((x * 2 + z * 4) / 3)) % 3
     const cross = along === 'corner'
     const wet = theme === 'river' && (x === -4.5 || z === 4.5)
     const level = wet ? 66 : tech ? 43 : 28
@@ -139,6 +158,7 @@ export function alleyModels(theme, style, sites) {
     if (type === 'supply') grain(kit, color)
     if (type === 'craft') stock(kit, color)
   }
+  const animated = new Set()
   const tint = new T.Color()
   for (const { geometry, instances, lit } of batches) {
     if (!instances.length) continue
@@ -165,7 +185,11 @@ export function alleyModels(theme, style, sites) {
       material.emissive.set(tech ? p.neon : light).multiplyScalar(tech ? 0.45 : 0.19)
     }
     const mesh = new T.InstancedMesh(form, material, instances.length)
-    instances.forEach(([matrix, color], i) => {
+    instances.forEach(([matrix, color, drive], i) => {
+      if (drive) {
+        animated.add(mesh)
+        drive.bindings.push({ mesh, i, matrix })
+      }
       mesh.setMatrixAt(i, matrix)
       mesh.setColorAt(i, tint.set(color))
     })
@@ -173,7 +197,41 @@ export function alleyModels(theme, style, sites) {
     mesh.receiveShadow = !lit
     group.add(mesh)
   }
+  for (const mesh of animated) {
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    // Avoid culling moving tips against a bounding sphere from a previous pose.
+    mesh.computeBoundingSphere()
+    mesh.boundingSphere.radius += 0.4
+  }
+  if (drives.length) group.userData.pose = streetMotion(drives, animated)
   return group
+}
+
+// Write only the moving fittings into the existing seven or fewer draws.
+// No Object3D per part and no geometry, matrix or vector allocations per frame.
+function streetMotion(drives, animated) {
+  const transform = new T.Matrix4(),
+    target = new T.Matrix4()
+  const position = new T.Vector3()
+  let previous = 0
+  return (seconds) => {
+    const time = (seconds ?? 0) % 20
+    if (previous === time) return
+    previous = time
+    for (const { axis, pivot, cycles, curve, bindings } of drives) {
+      if (time) {
+        const v = curve((time * cycles * Math.PI) / 10)
+        if (axis) {
+          transform.makeRotationAxis(axis, v)
+          position.copy(pivot).applyMatrix4(transform).negate().add(pivot)
+          transform.setPosition(position)
+        } else transform.makeTranslation(0, v * 0.001, 0)
+      }
+      for (const { mesh, i, matrix } of bindings)
+        mesh.setMatrixAt(i, time ? target.multiplyMatrices(transform, matrix) : matrix)
+    }
+    for (const mesh of animated) mesh.instanceMatrix.needsUpdate = true
+  }
 }
 
 // Piles reach the bed of the canal or utility trench. Do not bridge two
@@ -212,39 +270,61 @@ function footing({ box, post, strip, tech, real, stone, wood, frame, neon }, wet
 }
 
 function lantern(
-  { tech, real, theme, frame, roof, stone, neon, box, post, peak, lamp, gem, strip },
+  { tech, real, theme, frame, roof, stone, neon, box, post, peak, lamp, gem, strip, move },
   x,
   color,
 ) {
   post(stone, x, 35, 0, 172, 70, 172)
   post(frame, x, 203, 0, tech ? 76 : 51, 268, tech ? 76 : 51)
   post(color, x, 102, 0, 88, 55, 88)
-  if (tech) {
-    for (const s of sides) {
-      box(stone, x + s * 82, 380, 0, 35, 242, 88, -s * 0.1)
-      strip(neon, x + s * 83, 387, 46, 14, 147, 8, -s * 0.1)
-    }
-    box(frame, x, 316, 0, 204, 49, 109)
-    strip(neon, x, 433, 0, 86, 189, 86)
-    box(color, x, 536, 0, 156, 32, 107)
-  } else {
-    post(brass, x, 340, 0, 179, 29, 179)
-    lamp(light, x, 428, 0, 151, 148, 151)
-    for (const s of sides) for (const f of sides) box(frame, x + s * 56, 428, f * 56, 17, 153, 17)
-    post(roof, x, 507, 0, 229, 25, 229)
-    if (theme === 'dune') gem(roof, x, 512, 0, 215, 154, 215)
-    else peak(theme === 'snow' ? '#fafcff' : roof, x, 548, 0, 242, 66, 242)
-    if (theme === 'sky') {
-      post(brass, x, 559, 0, 177, 14, 177)
-      peak(roof, x, 585, 0, 177, 43, 177)
-    }
-    post(brass, x, 580, 0, 38, 61, 38)
-    if (real) {
-      for (const y of [128, 297]) post(brass, x, y, 0, 91, 18, 91)
-      post(frame, x, 406, 0, 162, 12, 162)
-      post(brass, x, 491, 0, 188, 14, 188)
-    }
-  }
+  // A wind lantern with an asymmetric vane and two small counterweights.
+  move(
+    'y',
+    x,
+    328,
+    0,
+    4,
+    (a) => a,
+    () => {
+      if (tech) {
+        for (const s of sides) {
+          box(stone, x + s * 82, 380, 0, 35, 242, 88, -s * 0.1)
+          strip(neon, x + s * 83, 387, 46, 14, 147, 8, -s * 0.1)
+        }
+        box(frame, x, 316, 0, 204, 49, 109)
+        strip(neon, x, 433, 0, 86, 189, 86)
+        box(color, x, 536, 0, 156, 32, 107)
+      } else {
+        post(brass, x, 340, 0, 179, 29, 179)
+        lamp(light, x, 428, 0, 151, 148, 151)
+        for (const s of sides) for (const f of sides) box(frame, x + s * 56, 428, f * 56, 17, 153, 17)
+        post(roof, x, 507, 0, 229, 25, 229)
+        if (theme === 'dune') gem(roof, x, 512, 0, 215, 154, 215)
+        else peak(theme === 'snow' ? '#fafcff' : roof, x, 548, 0, 242, 66, 242)
+        if (theme === 'sky') {
+          post(brass, x, 559, 0, 177, 14, 177)
+          peak(roof, x, 585, 0, 177, 43, 177)
+        }
+        post(brass, x, 580, 0, 38, 61, 38)
+        if (real) {
+          for (const y of [128, 297]) post(brass, x, y, 0, 91, 18, 91)
+          post(frame, x, 406, 0, 162, 12, 162)
+          post(brass, x, 491, 0, 188, 14, 188)
+        }
+      }
+      const height = tech ? 580 : 604
+      if (tech) post(silver, x, 563, 0, 24, 46, 24)
+      box(tech ? silver : brass, x, height, 0, 242, 10, 10)
+      box(color, x - 97, height, 0, 64, 43, 12)
+      peak(tech ? neon : brass, x + 114, height, 0, 42, 57, 42, -halfPi)
+      for (const side of sides) {
+        const at = x + side * (tech ? 105 : 100)
+        const top = tech ? 435 : 503
+        post(frame, at, top - 49, 0, 9, 104, 9)
+        lamp(tech ? neon : color, at, top - 106, 0, 22, 33, 22)
+      }
+    },
+  )
 }
 
 function plant({ theme, box, post, peak, gem, wood, leaf, bloom, tech }, x, color) {
@@ -291,21 +371,30 @@ function seat(kit, color) {
     }
   }
   for (let n = -1; n <= 1; n++) box(wood, -111, 127, n * 68, 424, 32, 58)
-  for (let i = 0; i < 2; i++) box(i ? color : wood, -111, 214 + i * 66, -94 - i * 9, 419, 53, 26, 0, -0.14)
+  for (let i = 0; i < 2; i++)
+    box(i ? color : wood, -111, 214 + i * 66, -94 - i * 9, 419, 53, 26, 0, -0.14)
   if (tech) strip(neon, -111, 132, 101, 368, 9, 13)
   plant(kit, 207, color)
 }
 
 // Water pump and open cistern, with an uninterrupted pour into the pool.
-function pump({ tech, real, box, post, strip, lamp, frame, roof, stone, wood, neon }, color) {
+function pump({ move, tech, real, box, post, strip, lamp, frame, roof, stone, wood, neon }, color) {
   box(stone, 69, 83, 0, 422, 166, 273)
   box(water, 69, 174, 0, 393, 24, 250)
+  if (real)
+    for (const side of sides) {
+      for (let i = -3; i <= 3; i++) {
+        box(i % 2 ? stone : '#93877c', 69 + i * 60, 106, side * 137, 57, 97, 5)
+        if (Math.abs(i) === 2) box(brass, 69 + i * 60, 200, side * 131, 10, 4, 10)
+      }
+      post(iron, -221, 315 + side * 19, 0, 129, 10, 129)
+    }
   for (const s of sides) {
     box(wood, 69, 177, s * 131, 452, 45, 29)
     box(wood, 69 + s * 206, 177, 0, 31, 45, 244)
     box(frame, 69 + s * 135, 92, 0, 27, 176, 289)
   }
-  for (let i = 0; i < 3; i++) box(milk, 1 + i * 86, 188, 53 * Math.sin(i * 4), 56, 6, 13)
+  for (let i = 0; i < 2; i++) box(milk, 114 + i * 86, 188, 53 * Math.cos(i * 4), 56, 6, 13)
   post(frame, -221, 38, 0, 165, 76, 165)
   post(roof, -221, 253, 0, 121, 365, 121)
   post(color, -221, 240, 0, 129, real ? 67 : 156, 129)
@@ -313,13 +402,47 @@ function pump({ tech, real, box, post, strip, lamp, frame, roof, stone, wood, ne
   box(frame, -111, 389, 0, 213, 45, 59)
   post(tech ? silver : brass, -12, 360, 0, 67, 72, 67)
   post(water, -12, 254, 0, 27, 148, 27)
+  move(
+    null,
+    0,
+    0,
+    0,
+    21,
+    (a) => -144 * ((a / (2 * Math.PI)) % 1) ** 2,
+    () => {
+      post(tech ? neon : '#bffbff', -12, 324, 0, 39, 13, 39)
+    },
+  )
+  move(
+    'y',
+    -12,
+    186,
+    0,
+    9,
+    (a) => a,
+    () => {
+      for (const s of sides) box('#bffbff', -12 + s * 43, 186, s * 8, 66, 7, 16)
+    },
+  )
   if (tech) {
     lamp(neon, -221, 474, 0, 125, 95, 125)
     post(wood, -221, 537, 0, 163, 54, 163)
     strip(neon, 69, 106, 139, 146, 21, 12)
   } else {
     post(frame, -221, 478, 0, 48, 116, 48)
-    box(wood, -116, 487, 0, 339, 35, 40, -0.35)
+    move(
+      'z',
+      -220,
+      518,
+      0,
+      12,
+      (a) => 0.31 * (1 - Math.cos(a)),
+      () => {
+        box(wood, -116, 487, 0, 339, 35, 40, -0.35)
+        box(frame, 16, 438, 0, 91, 46, 53, -0.35)
+        if (real) post(brass, 39, 428, 0, 27, 66, 27, 0, halfPi)
+      },
+    )
     post(brass, -220, 518, 0, 56, 64, 56, 0, halfPi)
     lamp(light, -221, 134, 0, 132, 27, 132)
     if (real) {
@@ -327,13 +450,12 @@ function pump({ tech, real, box, post, strip, lamp, frame, roof, stone, wood, ne
         box(stone, 70, 39, s * 137, 449, 61, 25)
         post(brass, -221, 240 + s * 39, 0, 141, 14, 141)
       }
-      box(frame, 16, 438, 0, 91, 46, 53, -0.35)
       post(iron, -220, 518, 0, 25, 79, 25, 0, halfPi)
     }
   }
 }
 
-function fountain({ tech, real, stone, roof, post, lamp, peak, gem, neon }, color) {
+function fountain({ move, tech, real, stone, roof, post, lamp, peak, gem, neon }, color) {
   post(stone, 0, 34, 0, 264, 68, 264)
   post(roof, 0, 95, 0, 333, 74, 333)
   post(water, 0, 135, 0, 287, 25, 287)
@@ -346,6 +468,20 @@ function fountain({ tech, real, stone, roof, post, lamp, peak, gem, neon }, colo
     post(brass, 0, 121, 0, 338, 14, 338)
     post(brass, 0, 278, 0, 214, 17, 214)
     for (const s of sides) post(water, 0, 223, s * 105, 34, 171, 25)
+  }
+  for (const side of sides) {
+    move(
+      null,
+      0,
+      0,
+      0,
+      18 + side,
+      (a) => -158 * ((a / (2 * Math.PI)) % 1) ** 2,
+      () => {
+        post(tech ? neon : '#bffbff', side * 105, 303, 0, 33, 17, 42)
+        if (real) post('#bffbff', 0, 303, side * 105, 42, 17, 33)
+      },
+    )
   }
   if (tech) gem(neon, 0, 400, 0, 114, 147, 114)
   else peak(color, 0, 394, 0, 136, 123, 136)
@@ -375,37 +511,65 @@ function grain({ theme, tech, post, box, peak, lamp, gem, roof, wood, frame, neo
   }
 }
 
-function saw({ tech, real, box, post, strip, wood, frame, stone, neon, roof }, color) {
+function saw({ move, tech, real, box, post, strip, wood, frame, stone, neon, roof }, color) {
   // Tooth blocks follow a circular plate, clamped below the split guide.
   for (const s of sides) {
     const x = 235 * s
-    box(frame, x, 98, 0, 50, 196, 239)
-    box(color, x, 69, 0, 64, 62, 254)
+    for (const f of sides) {
+      box(frame, x, 98, 70 * f, 50, 196, 99)
+      box(color, x, 69, 74 * f, 64, 62, 106)
+    }
     box(wood, 0, 211, s * 81, 623, 58, 127)
   }
-  box(roof, 0, 133, 0, 432, 101, 221)
+  // Split the case beneath the table too so the lower teeth run in a channel.
+  for (const s of sides) box(roof, 0, 133, s * 64, 432, 101, 93)
   box(frame, 0, 137, 114, 261, 69, 16)
   for (let i = 0; i < 3; i++) strip(tech ? neon : light, -74 + i * 74, 136, 125, 41, 24, 11)
   const cx = -48,
-    cy = 266
-  post(tech ? '#70bfd3' : '#aebdca', cx, cy, 0, 339, 24, 339, 0, halfPi)
-  for (let n = 0; n <= 10; n++) {
-    const a = (n * Math.PI) / 10
-    box(silver, cx + 166 * Math.cos(a), cy + 166 * Math.sin(a), 0, 36, 43, 23, a - 0.36)
-  }
-  post(frame, cx, cy, 0, 91, 48, 91, 0, halfPi)
-  post(tech ? color : brass, cx, cy, 0, 55, 73, 55, 0, halfPi)
+    cy = 288
+  box(frame, cx, 268, -69, 53, 72, 64)
+  post(iron, cx, cy, -36, 36, 64, 36, 0, halfPi)
+  move(
+    'z',
+    cx,
+    cy,
+    0,
+    11,
+    (a) => -a,
+    () => {
+      post(tech ? '#70bfd3' : '#aebdca', cx, cy, 0, 339, 24, 339, 0, halfPi)
+      for (let n = 0; n < 20; n++) {
+        const a = (n * Math.PI) / 10
+        box(silver, cx + 166 * Math.cos(a), cy + 166 * Math.sin(a), 0, 36, 43, 23, a - 0.36)
+      }
+      for (let i = 0; i < (real ? 8 : 4); i++) {
+        const a = (i * Math.PI) / (real ? 4 : 2)
+        box(
+          i === 0 ? color : iron,
+          cx + 116 * Math.cos(a),
+          cy + 116 * Math.sin(a),
+          0,
+          20,
+          20,
+          30,
+          a + Math.PI / 4,
+        )
+      }
+      post(frame, cx, cy, 0, 79, 48, 79, 0, halfPi)
+      post(tech ? color : brass, cx, cy, 0, 55, 73, 55, 0, halfPi)
+    },
+  )
   if (tech) {
-    box(frame, 193, 330, -89, 63, 194, 79)
-    box(wood, 48, 434, -28, 362, 43, 156, -0.08)
-    strip(neon, 51, 429, 52, 263, 21, 9, -0.08)
+    box(frame, 193, 368, -89, 63, 270, 79)
+    box(wood, 48, 516, -28, 362, 43, 156, -0.08)
+    strip(neon, 51, 511, 52, 263, 21, 9, -0.08)
   } else {
     box('#e3ab67', 104, 264, 87, 382, 48, 77)
     box(stone, 237, 300, 85, 29, 32, 92)
     if (real) {
-      for (let i = 0; i < 5; i++) {
-        const a = (Math.PI * (i + 1)) / 6
-        post(iron, cx + 120 * Math.cos(a), cy + 120 * Math.sin(a), 0, 22, 28, 22, 0, halfPi)
+      for (const side of sides) {
+        for (const x of [-275, 275]) box(iron, x, 241, side * 88, 14, 6, 14)
+        for (const y of [113, 160]) box(brass, side * 115, y, 123, 11, 11, 7)
       }
       post(brass, 237, 334, 84, 20, 55, 20)
       box(frame, 237, 362, 84, 91, 17, 17)
@@ -432,7 +596,7 @@ function stock({ tech, theme, frame, wood, post, strip, box, neon }, color) {
   if (tech) strip(neon, 0, 268, 0, 262, 15, 27)
 }
 
-function anvil({ tech, roof, stone, frame, box, post, lamp, peak, neon }, color) {
+function anvil({ move, tech, roof, stone, frame, box, post, lamp, peak, neon }, color) {
   post(stone, 0, 57, 0, 242, 114, 242)
   lamp(tech ? neon : light, 0, 91, 0, 248, 34, 248)
   box(frame, 0, 134, 0, 212, 48, 162)
@@ -440,11 +604,34 @@ function anvil({ tech, roof, stone, frame, box, post, lamp, peak, neon }, color)
   box(roof, 29, 251, 0, 224, 72, 148)
   box(silver, 27, 294, 0, 250, 22, 156)
   peak(silver, -115, 263, 0, 82, 109, 82, halfPi)
-  // Upright mallet, resting head-down on the anvil.
-  box(color, 13, 349, 0, 159, 88, 81)
-  for (const s of sides) box(iron, 13 + s * 69, 349, 0, 31, 93, 88)
-  post(tech ? silver : brass, 13, 483, 0, 39, 189, 39)
-  post(frame, 13, 547, 0, 51, 76, 51)
+  // The guided hammer falls faster than it rises. The shaft stays
+  // inside a collar tied to the rear post throughout the stroke.
+  box(frame, 13, 289, -94, 40, 490, 33)
+  box(tech ? silver : brass, 13, 522, -67, 45, 21, 64)
+  for (const side of sides) {
+    box(frame, 13, 522, side * 32, 82, 24, 18)
+    box(frame, 13 + side * 32, 522, 0, 18, 24, 49)
+  }
+  move(
+    null,
+    0,
+    0,
+    0,
+    13,
+    (a) => {
+      const t = (a / (Math.PI * 2)) % 1
+      if (t < 0.15) return 0
+      return t < 0.72
+        ? 106 * Math.sin(((t - 0.15) / 0.57) * halfPi)
+        : 106 * (1 - ((t - 0.72) / 0.28) ** 2)
+    },
+    () => {
+      box(color, 13, 349, 0, 159, 88, 81)
+      for (const s of sides) box(iron, 13 + s * 69, 349, 0, 31, 88, 88)
+      post(tech ? silver : brass, 13, 456, 0, 39, 142, 39)
+      post(iron, 13, 395, 0, 55, 12, 55)
+    },
+  )
 }
 
 // Striped canvas has a ridge, two pitched leaves and a hanging valance.
@@ -499,9 +686,21 @@ function cart(kit, color) {
       gem(j < 0 ? leaf : j === 0 ? straw : fruit, j * 80, 261, s * 47, 93, 94, 108, j)
   }
   for (const s of sides) {
-    post(frame, s * 229, 476, s * 107, 12, 104, 12)
-    lamp(tech ? neon : light, s * 229, 387, s * 107, 52, 79, 52)
-    post(brass, s * 229, 346, s * 107, 62, 14, 62)
+    kit.move(
+      'z',
+      s * 229,
+      507,
+      s * 107,
+      8 + s,
+      (a) => 0.27 * Math.sin(a) + 0.045 * Math.sin(2 * a),
+      () => {
+        post(frame, s * 229, 465, s * 107, 12, 88, 12)
+        lamp(tech ? neon : light, s * 229, 387, s * 107, 52, 79, 52)
+        post(brass, s * 229, 346, s * 107, 62, 14, 62)
+        post(brass, s * 229, 427, s * 107, 58, 11, 58)
+        box(color, s * 229, 325, s * 107, 12, 34, 13)
+      },
+    )
   }
   canopy(kit, 641, 578, color)
 }
@@ -515,9 +714,46 @@ function kiosk(kit, color) {
     post(frame, s * 115, 277, 0, 24, 219, 24)
     gem(fruit, s * 49, 191, 0, 107, 94, 121)
   }
-  post(frame, 0, 341, 0, 21, 92, 21)
-  lamp(tech ? neon : light, 0, 273, 0, 66, 66, 66)
+  kit.move(
+    'z',
+    0,
+    381,
+    0,
+    9,
+    (a) => 0.24 * Math.sin(a),
+    () => {
+      post(frame, 0, 341, 0, 21, 92, 21)
+      lamp(tech ? neon : light, 0, 273, 0, 66, 66, 66)
+      post(brass, 0, 303, 0, 71, 11, 71)
+    },
+  )
   canopy(kit, 322, 391, color)
+  // A coin-shaped trade sign suspended from the front valance. Its
+  // mounting pin, rim and inlay are visible from above street level.
+  const y = tech ? 328 : 283
+  post(tech ? silver : brass, 53, y, 164, 18, 35, 18, 0, halfPi)
+  kit.move(
+    'z',
+    53,
+    y,
+    158,
+    6,
+    (a) => 0.41 * Math.sin(a),
+    () => {
+      box(frame, 53, y - 20, 158, 11, 45, 9)
+      post(frame, 53, y - 74, 158, 84, 16, 84, 0, halfPi)
+      post(tech ? neon : brass, 53, y - 74, 158, 69, 19, 69, 0, halfPi)
+      for (const side of sides) box(roof, 53, y - 74, 158 + side * 10, 27, 27, 4, Math.PI / 4)
+    },
+  )
+  if (kit.real) {
+    for (const side of sides) {
+      box(frame, side * 100, 74, 0, 17, 146, 183)
+      for (const x of [-60, 60]) post(brass, x, 89, side * 93, 12, 6, 12, 0, halfPi)
+      box(frame, 0, 30, side * 86, 207, 14, 7)
+      for (let i = -1; i <= 1; i++) box(wood, i * 36, 88, side * 93, 18, 32, 7, Math.PI / 4)
+    }
+  }
 }
 
 function parcels({ tech, theme, wood, roof, frame, fruit, box, post, neon, strip }, color) {

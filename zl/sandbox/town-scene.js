@@ -703,8 +703,12 @@ export function createTownScene(canvas, makeModel, onCell) {
   let frame = 0,
     disposed = false,
     dirty = false
+  function movable() {
+    return models.movable() || !!alleys?.userData.pose
+  }
   function pose(time) {
     models.pose(time)
+    alleys?.userData.pose?.(time)
     terrain?.userData.drift?.(time ?? 0)
     terrain?.userData.spray?.(time ?? 0)
   }
@@ -714,7 +718,7 @@ export function createTownScene(canvas, makeModel, onCell) {
       clock.reset()
       pose(null)
       renderer.shadowMap.needsUpdate = true
-    } else clock.play(on && models.movable())
+    } else clock.play(on && movable())
     draw()
   }
   function resume() {
@@ -980,7 +984,7 @@ export function createTownScene(canvas, makeModel, onCell) {
     }
     models.release(previousGhost)
     if (clock.time !== null) {
-      if (!models.movable()) playback(null)
+      if (!movable()) playback(null)
       else pose(clock.time)
     }
     if (inspectPlot) {
@@ -1115,5 +1119,5 @@ export function createTownScene(canvas, makeModel, onCell) {
     plots.clear()
     renderer.dispose()
   }
-  return { update, home, zoom, inspect, photograph, playback, movable: models.movable, dispose }
+  return { update, home, zoom, inspect, photograph, playback, movable, dispose }
 }
