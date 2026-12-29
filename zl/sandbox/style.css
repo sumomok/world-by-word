@@ -1787,3 +1787,116 @@ dialog:has(.sitePicker) {
 .waterAI .drawingButtons button {
   background: #deeee4;
 }
+dialog:has(.timeline) {
+  width: min(1120px, 96vw);
+  max-height: 96dvh;
+  padding: 16px;
+}
+.timeline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(310px, 32%);
+  gap: 16px;
+  white-space: normal;
+  line-height: 1.5;
+}
+.timeScene {
+  position: relative;
+  min-height: clamp(380px, 63dvh, 720px);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.timeFocus,
+.timeNav,
+.timeCaption,
+.timeStats > div {
+  display: flex;
+  gap: 6px;
+  justify-content: space-between;
+  align-items: center;
+}
+.timeFocus {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  background: var(--cream);
+  border-radius: 10px;
+  padding: 3px;
+  box-shadow: var(--shadow);
+}
+.timeline button {
+  padding: 7px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.timeNav button {
+  background: #e4eddc;
+  flex: 1;
+}
+.timeline button:hover {
+  background: #d3e5c8;
+}
+.timeline button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+.timeline input {
+  width: 100%;
+  margin: 8px 0;
+  accent-color: var(--green);
+  cursor: pointer;
+}
+.timeCaption span,
+.timeStats {
+  font-size: 13px;
+  color: #617466;
+  font-variant-numeric: tabular-nums;
+}
+.timeline p {
+  margin: 12px 0;
+  padding: 10px;
+  background: #f7edcf;
+  border-radius: 9px;
+  font-size: 13px;
+}
+.timeStats > div {
+  padding: 6px 0;
+  border-bottom: 1px solid #334b3918;
+}
+.timeStats span {
+  flex: none;
+}
+.timeStats strong {
+  text-align: right;
+  font-weight: 500;
+}
+.timeStats .changed {
+  color: var(--green);
+  font-weight: 650;
+}
+.timeline .timeBack {
+  width: 100%;
+  background: var(--green);
+  color: white;
+  margin-top: 14px;
+}
+.timeline .timeBack:hover {
+  background: #114b38;
+}
+@media (max-width: 760px) {
+  dialog:has(.timeline) {
+    padding: 12px;
+  }
+  .timeline {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .timeScene {
+    min-height: clamp(205px, 36dvh, 340px);
+  }
+  .timeline button {
+    padding: 7px 5px;
+  }
+  .timeStats > div {
+    padding: 4px 0;
+  }
+}

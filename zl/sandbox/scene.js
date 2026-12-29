@@ -442,10 +442,10 @@ export function createScene(canvas, markers, select) {
     }
     return { ...pose, run, rise }
   }
-  function update(w) {
+  function update(w, from = current) {
     customDeck = null
     clearCue()
-    previous = current
+    previous = from
     current = w
     sites.bridge = riverSection(w.station ?? 5).z
     clear(bridgeBuild)
@@ -828,6 +828,48 @@ export function createScene(canvas, markers, select) {
     camera.position.copy(controls.target).add(offset.setLength(distance))
     controls.update()
   }
+  // The timeline borrows the renderer, but has its own camera and no live simulation.
+  function replay() {
+    controls.enableDamping = false
+    controls.update()
+    const eye = camera.position.clone(),
+      target = controls.target.clone(),
+      original = current
+    const observer = new ResizeObserver(resize)
+    observer.observe(canvas)
+    function display(world, from, id, kind) {
+      cue(null)
+      update(world, from)
+      reservoir.position.y = gateLevel * 0.46
+      if (gateLeaf) gateLeaf.position.y = world.opened ? 1.85 : 0
+      if (id) cue(id, kind)
+    }
+    return {
+      display,
+      focus(kind) {
+        resize()
+        const site = Object.hasOwn(sites, kind)
+        const z = site ? sites[kind] : 0.7
+        const half = site ? radius(z) + 3.4 : 12.4
+        const distance = max(
+          site ? 17 : 34,
+          half / (Math.tan((camera.fov * PI) / 360) * camera.aspect) + 2,
+        )
+        controls.target.set(site ? bend(z) : -2, 1, z)
+        camera.position.copy(controls.target).add(V(0.4, site ? 0.65 : 1.3, 1).setLength(distance))
+        controls.update()
+      },
+      leave() {
+        observer.disconnect()
+        display(original, original)
+        camera.position.copy(eye)
+        controls.target.copy(target)
+        controls.enableDamping = true
+        resize()
+        controls.update()
+      },
+    }
+  }
   function stage(parts, result) {
     if (!preview) {
       cue(null)
@@ -956,6 +998,7 @@ export function createScene(canvas, markers, select) {
   renderer.setAnimationLoop(render)
   return {
     update,
+    replay,
     stage,
     leaveStage,
     angle,

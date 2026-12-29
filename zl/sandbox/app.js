@@ -1,3 +1,4 @@
+import { showTimeline } from './timeline-view.js'
 import { openSaves } from './saves.js'
 import { chooseSite, localSitePlan, siteIntent } from './site-order.js'
 import { pickSite } from './site-picker.js'
@@ -6,7 +7,7 @@ import { gateState } from './gate.js'
 import { manageBoards } from './sluice.js'
 import { openBench } from './workshop.js'
 import { openLibrary } from './library.js'
-import { applyAction, simulate } from './planner.js'
+import { applyAction, simulate, timeline } from './planner.js'
 import {
   prefs,
   actionName,
@@ -518,11 +519,23 @@ function locationNote(world) {
     (world.bridge.plan?.boat && gateState(world).closed ? '上游水门关闭，仍需开闸才能试航。' : '')
   )
 }
+function previewScene(plan) {
+  if (preview !== plan || job || requesting || dialog.open) return
+  if (!scene) return modal('三维预演不可用', '请开启 WebGL 2 后重试。')
+  let frames
+  try {
+    frames = timeline(state.w, plan, prefs.protect)
+  } catch (error) {
+    return modal('无法预演', error.message)
+  }
+  showTimeline(modal, scene, frames)
+}
 function offerSitePlan(goal, steps, after, protect, summary, local) {
   const snapshot = { goal, steps, revision: state.w.revision, protect, remaining: 0, local }
   preview = snapshot
   showPlan(goal, '确认桥址与步骤', locationNote(after) + '\n' + summary, [
     ['确认执行', () => launch(snapshot)],
+    ['三维预演', () => previewScene(snapshot)],
     ['修改', () => edit(goal)],
     ['取消', stop],
   ])
@@ -560,6 +573,7 @@ function offerBoardPlan(goal, steps, after, protect, local) {
   preview = snapshot
   showPlan(goal, '调节闸板前请确认', msg, [
     ['确认执行', () => launch(snapshot)],
+    ['三维预演', () => previewScene(snapshot)],
     ['修改', () => edit(goal)],
     ['取消', stop],
   ])
@@ -637,6 +651,7 @@ async function ask(goal, feedback = '', limit = 2) {
     preview = snapshot
     showPlan(goal, data.attempts > 1 ? '重新规划通过' : '预演通过', summary, [
       ['执行方案', () => launch(snapshot)],
+      ['三维预演', () => previewScene(snapshot)],
       ['修改', () => edit(goal)],
       ['取消', stop],
     ])

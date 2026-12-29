@@ -273,3 +273,20 @@ export function simulate(world, plan, context = {}) {
   }
   return { world: current, steps }
 }
+
+// For an already validated, expanded plan. Never use model text or saved results as scene data.
+export function timeline(world, { revision, steps, protect }, lock = false) {
+  check(revision === world.revision, '现场已变化，需要重新规划。')
+  check(
+    Array.isArray(steps) && steps.length > 0 && steps.length <= maxActions * skills.length,
+    '方案步数无效。',
+  )
+  const frames = [{ world: structuredClone(world), result: '尚未执行方案，拖动进度条查看每一步。' }]
+  for (const step of steps) {
+    const before = frames.at(-1).world
+    const { world: next, result } = applyAction(before, step)
+    check(!(lock || protect) || next.forest >= before.forest, '护林锁禁止采伐。')
+    frames.push({ id: step.id, kind: step.kind, world: structuredClone(next), result })
+  }
+  return frames
+}
