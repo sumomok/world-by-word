@@ -24,6 +24,7 @@ const files = {
   '/workbench.js': 'skill-engine/workbench.js',
   '/library.js': 'sandbox/library.js',
   '/sluice.js': 'sandbox/sluice.js',
+  '/board-order.js': 'skill-engine/board-order.js',
   '/gate.js': 'skill-engine/gate.js',
   '/engine.js': 'skill-engine/engine.js',
   '/planner.js': 'skill-engine/planner.js',

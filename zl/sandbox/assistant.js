@@ -18,7 +18,8 @@ const examples = [
 ]
 const labels = Object.fromEntries(skills.map((s) => [s.id, s.name]))
 Object.assign(labels, {
-  'select-bridge-site':'选择桥址',
+  'adjust-boards': '调节闸板',
+  'select-bridge-site': '选择桥址',
   'open-gate': '打开水门',
   'close-gate': '关闭水门',
   'test-cart': '货车过桥',
@@ -74,12 +75,17 @@ export function showSteps(steps, before, after) {
   const costs = diff
     .filter(([, n]) => n !== 0)
     .map(([s, n]) => s + (n > 0 ? ' ' : ' 回收 ') + Math.abs(n))
-  $('cost').textContent = '预演 ' + steps.length + ' 步 · ' + (costs.join('  /  ') || '无需新增材料')
+  $('cost').textContent =
+    '预演 ' +
+    steps.length +
+    ' 步 · ' +
+    (steps.some((s) => s.id === 'adjust-boards') ? '净用量 ' : '') +
+    (costs.join('  /  ') || '无需新增材料')
   for (const [i, st] of steps.entries()) {
     const li = element('li', '', $('itinerary'))
     li.title = st.result
     element('b', i + 1, li)
-    li.append(actionName(st.id))
+    li.append(st.id === 'adjust-boards' ? '保留 ' + st.options.boards + ' 块闸板' : actionName(st.id))
     element('span', st.id.startsWith('test-') ? '试验' : names[st.kind], li)
   }
 }
@@ -93,7 +99,8 @@ export function progress(n, phase) {
   const current = list.children[n]
   if (current) list.scrollTop = current.offsetTop - list.firstChild.offsetTop - list.clientHeight * 0.42
 }
-export function initPanel({ mobile, settings, change }) {
+export function initPanel({ mobile, settings, change, world }) {
+  let transfer = false
   let available = true,
     model = 'dsh'
   function redraw() {
@@ -107,13 +114,15 @@ export function initPanel({ mobile, settings, change }) {
       ? '告诉助手你的目标，或补充新的要求…'
       : '本地指令，如「帮我建一座桥」'
     $('suggestions').replaceChildren()
-    for (const [icon, title, input] of prefs.ai
+    const choices = prefs.ai
       ? examples
       : [
           ['construction', '修一座木桥', '建造人行桥'],
           ['waves', '建造水门', '修水门'],
           ['trees', '只用旧木建桥', '不要砍树，建一座桥'],
-        ]) {
+        ]
+    const transferExample = ['layers-3', '抽闸板，用旧木搭桥', '把水门闸板全部抽出，不砍树搭一座人行桥']
+    for (const [icon, title, input] of transfer ? [transferExample, ...choices.slice(0, 2)] : choices) {
       const btn = element('button', '', $('suggestions'))
       btn.innerHTML =
         '<i data-lucide="' + icon + '"></i>' + title + '<i data-lucide="arrow-up-left"></i>'
@@ -150,7 +159,7 @@ export function initPanel({ mobile, settings, change }) {
     }
     element(
       'p',
-      'DSH 模式会发送目标、工地和库存、最近 6 条操作与 3 轮对话给 DeepSeek。每个目标最多请求两次模型，使用本机凭据和额度。点击技能库和场景快捷按钮无需模型。更改设置会停止当前任务。',
+      '涉及抽插闸板的方案始终需要手动确认。DSH 模式会发送目标、工地和库存、最近 6 条操作与 3 轮对话给 DeepSeek。每个目标最多请求两次模型，使用本机凭据和额度。点击技能库和场景快捷按钮无需模型。更改设置会停止当前任务。',
       $('content'),
     ).className = 'note'
   }
@@ -167,4 +176,17 @@ export function initPanel({ mobile, settings, change }) {
       available = false
       redraw()
     })
+
+  return () => {
+    const w = world()
+    const show =
+      w.gate.verified &&
+      w.gate.boards > 0 &&
+      !w.bridge.plan &&
+      w.salvage + w.gate.boards >= w.bridge.width
+    if (transfer !== show) {
+      transfer = show
+      redraw()
+    }
+  }
 }

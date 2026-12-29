@@ -1,3 +1,4 @@
+import { boardAction, mentionsBoards, localBoardPlan } from './board-order.js'
 import { gateState } from './gate.js'
 import { manageBoards } from './sluice.js'
 import { openBench } from './workshop.js'
@@ -354,6 +355,7 @@ function refresh() {
         : '水门工地'
   }
   scene?.update(w)
+  updateExamples()
   shortcuts()
 }
 function select(kind) {
@@ -428,6 +430,42 @@ function planError(goal, msg) {
   ])
   if (mobile()) $('agentActions').scrollIntoView({ block: 'nearest' })
 }
+// Cross-site transfers always stop here, including when automatic building is on.
+function offerBoardPlan(goal, steps, after, protect, local) {
+  const snapshot = { goal, steps, revision: state.w.revision, protect, remaining: 0, local }
+  const before = gateState(state.w),
+    next = gateState(after)
+  const delta = before.count - next.count
+  const flow = next.closed
+    ? '闸板落下，水门阻挡航船。'
+    : next.count
+      ? '闸板升起，水门可通船。'
+      : '闸槽清空，不再拦水。'
+  const msg =
+    '闸板 ' +
+    before.count +
+    ' → ' +
+    next.count +
+    ' 块，' +
+    (delta >= 0 ? '回收 ' : '补入 ') +
+    Math.abs(delta) +
+    ' 份旧木。' +
+    flow +
+    '\n全部步骤完成后，旧木余 ' +
+    after.salvage +
+    ' 份，林木余 ' +
+    after.forest +
+    ' 份。停止时已执行的步骤会保留。'
+  preview = snapshot
+  showPlan(goal, '调节闸板前请确认', msg, [
+    ['确认执行', () => launch(snapshot)],
+    ['修改', () => edit(goal)],
+    ['取消', stop],
+  ])
+  showSteps(steps, state.w, after)
+  shortcuts()
+  if (mobile()) $('agentActions').scrollIntoView({ block: 'nearest' })
+}
 async function ask(goal, feedback = '', limit = 2) {
   cancel()
   const controller = new AbortController()
@@ -482,6 +520,8 @@ async function ask(goal, feedback = '', limit = 2) {
       shortcuts()
       return
     }
+    if (steps.some((s) => s.id === boardAction))
+      return offerBoardPlan(goal, steps, world, data.protect, false)
     const snapshot = {
       goal,
       steps,
@@ -540,7 +580,8 @@ function advance() {
       ask(task.goal, '执行 ' + id + ' 时失败。' + e.message, task.remaining)
       return
     }
-    if (task.goal) planError(task.goal, e.message)
+    if (task.goal && !task.local) planError(task.goal, e.message)
+    else if (task.local) finishPanel()
     report('需要调整', e.message)
     remember(label, e.message)
     refresh()
@@ -650,6 +691,15 @@ document.querySelector('form').onsubmit = (e) => {
     return
   }
   try {
+    if (mentionsBoards(text)) {
+      cancel()
+      const plan = localBoardPlan(state.w, text, prefs.protect)
+      const { steps, world } = simulate(state.w, plan, { goal: text, protect: prefs.protect })
+      input.value = ''
+      input.blur()
+      offerBoardPlan(text, steps, world, prefs.protect, true)
+      return
+    }
     const kind = parse(text, state.kind).kind
     const q = parse(text, kind, preferences(kind))
     if (q.open !== undefined) {
@@ -663,10 +713,11 @@ document.querySelector('form').onsubmit = (e) => {
       clearTimeout(timer)
       job.paused = true
     }
+    shortcuts()
     report('指令提示', e.message)
   }
 }
-initPanel({ mobile, settings: modal, change: handleChange })
+const updateExamples = initPanel({ mobile, settings: modal, change: handleChange, world: () => state.w })
 $('home').onclick = () => scene.home()
 $('plus').onclick = () => scene.zoom(0.8)
 $('minus').onclick = () => scene.zoom(1.25)

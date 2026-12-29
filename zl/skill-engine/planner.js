@@ -1,4 +1,5 @@
-import { gateBoards } from './gate.js'
+import { boardAction, requestedBoards, boardIntent } from './board-order.js'
+import { gateBoards, setBoards, capacity, gateState } from './gate.js'
 // The model selects goals. Only the same local engine used for manual play can change the valley.
 import { crossing, stations, stationTitle } from './river.js'
 import { relocate, design, execute, passage, sequence, skills, toggle } from './engine.js'
@@ -6,7 +7,13 @@ import { relocate, design, execute, passage, sequence, skills, toggle } from './
 const gateControls = new Set(['open-gate', 'close-gate'])
 const probes = new Set(['test-walk', 'test-cart', 'test-boat'])
 const chooseSite = 'select-bridge-site'
-const ids = new Set([chooseSite, ...skills.map((skill) => skill.id), ...gateControls, ...probes])
+const ids = new Set([
+  boardAction,
+  chooseSite,
+  ...skills.map((skill) => skill.id),
+  ...gateControls,
+  ...probes,
+])
 const flags = ['cart', 'boat', 'protect']
 const maxActions = 32
 
@@ -16,6 +23,7 @@ export function makePrompt({ goal, world, kind, history = [], dialog = [], feedb
     kind,
     protect,
     world,
+    boardTarget: requestedBoards(world, goal),
     crossings: stations.map(({ station, name, width, detour }) => ({ station, name, width, detour })),
     recipes: {
       bridge: [{}, { cart: true }, { boat: true }, { cart: true, boat: true }].map((o) =>
@@ -34,8 +42,9 @@ export function makePrompt({ goal, world, kind, history = [], dialog = [], feedb
     '可用技能 ' + skills.map((s) => s.id + '=' + s.name).join('，') + '。',
     '工地 kind 只能是 bridge 下游桥址或 gate 上游闸址。build-bridge 仅用于 bridge，build-water-gate 仅用于 gate。另有 gate 的 open-gate/close-gate 和 bridge 的 test-walk/test-cart/test-boat。',
     'crossings 提供可选桥址，station 从 0 计数，越小越靠上游，界面编号为 station+1。detour 为双岸绕行米数。仅当玩家要求选址、换址或授权自选地点时，可以先添加 {"id":"select-bridge-site","kind":"bridge","options":{"station":1}}，再建造。其余情况沿用 world.station。选址后用新 width 重新计算木料。备料或开挖后不可迁移。比较地点时尽量减少用料和绕行。',
-    '建造只需给出最终技能。引擎会补齐勘察、备料、施工、验收等前置步骤，并跳过已完成部分。单独试行、验收、开关闸不会自动建造。建水门后默认关闭，试船前若已建水门且 gate.boards 大于零则须保持开启。gate.boards 为实际闸板数，空槽可以通船，不能升降。不能替玩家抽插闸板。若要求先后完成多项，按序组合。',
-    '除选址外，options 仅含可选布尔值。cart=true 可通载货车，boat=true 让桥下可通船，两者仅用于桥。protect=true 禁止采伐。已有方案省略选项就沿用。每处先消耗本地 stock 和 delivered，再取全局旧木 salvage，不足才砍林木 forest。stone 是可用石料。',
+    '建造只需给出最终技能。引擎会补齐勘察、备料、施工、验收等前置步骤，并跳过已完成部分。单独试行、验收、开关闸不会自动建造。建水门后默认关闭，试船前若已建水门且 gate.boards 大于零则须保持开启。gate.boards 为实际闸板数，空槽可以通船，不能升降。若要求先后完成多项，按序组合。',
+    '只有 boardTarget 为数字时，才可且必须在有操作的计划中包含一次 {"id":"adjust-boards","kind":"gate","options":{"boards":目标数字}}。直接使用 boardTarget 的值（保留数量，不是增减量），不能自行选数量。每抽一块闸板回收一份旧木，每插一块消耗一份旧木，不会自动砍树。先调闸板再建桥时必须按此顺序。无法完成全部目标则返回空 actions。',
+    '除选址和调节闸板外，options 仅含可选布尔值。cart=true 可通载货车，boat=true 让桥下可通船，两者仅用于桥。protect=true 禁止采伐。已有方案省略选项就沿用。每处先消耗本地 stock 和 delivered，再取全局旧木 salvage，不足才砍林木 forest。stone 是可用石料。',
     '基础木料数为工地 width。人行桥另需 4 石，载荷 300 kg，净空 1 米。车行另加 4 木 2 石，载荷提升至 1500 kg。通船另加 2 木 2 石，净空提升至 3 米。车船可叠加。水门需 width 份木和 6 石。',
     '现有桥梁 plan.components 是玩家确认的部件桥。以 plan 中实际载荷、航道与通行标记为准，只可沿用和续建，不得更改部件。',
     'placed 后不能改方案。built 为完工，verified 为已验收，opened 为水门开启。不得代玩家拆除、重置或绕过约束。',
@@ -69,6 +78,15 @@ function validateAction(action, previewStep = false) {
   check(kind === 'bridge' || kind === 'gate', '每个动作必须指定 bridge 或 gate 工地')
   if (gateControls.has(id) || id === 'build-water-gate') check(kind === 'gate', id + ' 仅适用于水门工地')
   if (probes.has(id) || id === 'build-bridge') check(kind === 'bridge', id + ' 仅适用于桥梁工地')
+  if (id === boardAction) {
+    check(kind === 'gate', '只能调节水门闸板')
+    record(options, ['boards'], '调节闸板')
+    check(
+      Number.isInteger(options.boards) && options.boards >= 0 && options.boards <= capacity,
+      '保留闸板数必须是 0 至 6 的整数',
+    )
+    return
+  }
   if (id === chooseSite) {
     check(kind === 'bridge', '仅桥梁可以选址')
     record(options, ['station'], '选址')
@@ -130,6 +148,22 @@ export function applyAction(world, action) {
       result: stationTitle(options.station) + '，实测跨度 ' + next.bridge.width + ' 米。',
     }
   }
+  if (id === boardAction) {
+    const next = setBoards(world, options.boards)
+    const delta = next.salvage - world.salvage
+    return {
+      world: next,
+      result:
+        '保留 ' +
+        options.boards +
+        ' 块闸板，' +
+        (delta >= 0 ? '回收 ' : '消耗 ') +
+        Math.abs(delta) +
+        ' 份旧木，水门' +
+        gateState(next).label +
+        '。',
+    }
+  }
   if (gateControls.has(id)) {
     check(world.gate.verified, '请先建造并验收水门')
     const open = id === 'open-gate'
@@ -157,10 +191,46 @@ export function applyAction(world, action) {
 // Re-evaluate each objective against the previous simulated result. A failure discards the entire preview.
 export function simulate(world, plan, context = {}) {
   validatePlan(plan)
+  const adjustments = plan.actions.filter((a) => a.id === boardAction)
+  const authorized = requestedBoards(world, context.goal)
+  if (authorized === null && boardIntent(context.goal || '') && !adjustments.length)
+    check(
+      plan.actions.every((a) => ['observe-world', 'analyze-terrain', 'survey-resources'].includes(a.id)),
+      '闸板数量不明确或现场条件不符，请先询问，不要执行其他操作',
+    )
+  if (adjustments.length || (authorized !== null && plan.actions.length)) {
+    check(
+      adjustments.length === 1 && adjustments[0].options.boards === authorized,
+      '请明确一次闸板操作，按本轮指令保留指定数量，不得省略或重复调节',
+    )
+    const pos = plan.actions.indexOf(adjustments[0])
+    if (!/桥|过河|对岸|通车|渡河/.test(context.goal))
+      check(!plan.actions.some((a) => a.id === 'build-bridge'), '玩家只要求调节闸板，不能顺带建桥')
+    if (/(?:建|造|修|架|搭)[^，。；,]{0,12}桥/.test(context.goal)) {
+      check(
+        plan.actions.some((a) => a.id === 'build-bridge'),
+        '组合目标还要求建桥，不可只调节闸板',
+      )
+    }
+    check(
+      plan.actions
+        .slice(0, pos)
+        .every((a) =>
+          ['observe-world', 'analyze-terrain', 'survey-resources', chooseSite].includes(a.id),
+        ),
+      '请先调整闸板，再进行施工',
+    )
+  }
   let current = structuredClone(world)
   const steps = []
   for (const [index, action] of plan.actions.entries()) {
     const { kind, id } = action
+    if (id === boardAction) {
+      const out = applyAction(current, action)
+      steps.push({ ...action, result: out.result })
+      current = out.world
+      continue
+    }
     if (id === chooseSite) {
       const request = context.goal || ''
       const explicit = /(?:^|[^0-9])([0-9]{1,2})\s*号/.exec(request)
