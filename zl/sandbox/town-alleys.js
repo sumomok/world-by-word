@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { cutBox } from './town-bevel.js'
 
 // Shared tints for one district. In the industrial set the two timber
 // finishes become the casing and frame of the street equipment.
@@ -71,15 +72,19 @@ export function streetSpecimen(theme, style, { site, side }) {
 // has to leave the current pose to provide rest matrices to an editor.
 export function streetAssembly(theme, style, sites, side) {
   const drives = []
-  return { group: buildStreet(theme, style, sites, side, drives), drives }
+  return {
+    group: buildStreet(theme, style, sites, side, drives, !!side && style !== 'storybook'),
+    drives,
+  }
 }
-function buildStreet(theme, style, sites, side, drives = []) {
+function buildStreet(theme, style, sites, side, drives = [], detailed = false) {
   const group = new T.Group()
   if (!sites.length) return group
   const tech = style === 'tech',
     real = style === 'real'
   const p = districts[theme]
   const kit = {
+    detailed,
     theme,
     tech,
     real,
@@ -88,6 +93,35 @@ function buildStreet(theme, style, sites, side, drives = []) {
     frame: tech ? '#203247' : p.frame,
     stone: tech ? '#67788c' : p.stone,
   }
+  // In close-ups each finish will receive its own set of PBR maps.
+  // The board instead keeps a single colour buffer per primitive.
+  const finishes =
+    detailed &&
+    new Map([
+      [silver, 'metal'],
+      [iron, 'metal'],
+      [brass, 'metal'],
+      ['#aebdca', 'metal'],
+      ['#70bfd3', 'metal'],
+      [kit.wood, tech ? 'paint' : 'wood'],
+      [kit.frame, tech ? 'metal' : 'wood'],
+      [kit.roof, tech ? 'metal' : 'tile'],
+      [kit.stone, tech ? 'metal' : 'stone'],
+      ['#93877c', 'stone'],
+      [kit.leaf, 'leaf'],
+      [kit.bloom, theme === 'snow' ? 'snow' : 'leaf'],
+      [kit.fruit, 'leaf'],
+      ['#fafcff', 'snow'],
+      ['#895338', 'wood'],
+      ['#b76535', 'wood'],
+      ['#ffcf8b', 'wood'],
+      [water, 'water'],
+      ['#bffbff', 'water'],
+      ['#7c8891', 'metal'],
+      ['#e3ab67', 'wood'],
+      ['#d5944b', 'wood'],
+      ['#bf7138', 'wood'],
+    ])
   const batches = []
   let active, offsetCycles
   // Capture each local hinge once, including the rotation of the street.
@@ -117,16 +151,22 @@ function buildStreet(theme, style, sites, side, drives = []) {
       position.set(x, y, z).multiplyScalar(0.001).applyQuaternion(yaw).add(origin)
       rotation.setFromEuler(angles.set(rx, ry, rz, 'YXZ')).premultiply(yaw)
       scale.set(w * 0.001, h * 0.001, d * 0.001)
-      instances.push([new T.Matrix4().compose(position, rotation, scale), color, active])
+      const finish = detailed && !lit && (kit.finish ?? finishes.get(color) ?? 'paint')
+      instances.push([new T.Matrix4().compose(position, rotation, scale), color, active, finish])
     }
   }
-  const cylinder = () => new T.CylinderGeometry(0.5, 0.5, 1, real ? 12 : 8)
+  function beveled() {
+    const geo = cutBox(0.07)
+    geo.userData.chamfer = true
+    return geo
+  }
+  const cylinder = () => new T.CylinderGeometry(0.5, 0.5, 1, detailed ? (real ? 32 : 20) : real ? 12 : 8)
   Object.assign(kit, {
-    box: profile(() => new T.BoxGeometry()),
+    box: profile(detailed ? beveled : () => new T.BoxGeometry()),
     post: profile(cylinder),
-    gem: profile(() => new T.IcosahedronGeometry(0.5)),
-    peak: profile(() => new T.ConeGeometry(0.5, 1, 8)),
-    tyre: profile(() => new T.TorusGeometry(0.43, 0.07, 5, 12)),
+    gem: profile(() => new T.IcosahedronGeometry(0.5, detailed && real ? 2 : 0)),
+    peak: profile(() => new T.ConeGeometry(0.5, 1, detailed ? 24 : 8)),
+    tyre: profile(() => new T.TorusGeometry(0.43, 0.07, detailed ? 10 : 5, detailed ? 36 : 12)),
     strip: profile(() => new T.BoxGeometry(), true),
     lamp: profile(cylinder, true),
   })
@@ -208,6 +248,7 @@ function buildStreet(theme, style, sites, side, drives = []) {
       material.emissive.set(tech ? p.neon : light).multiplyScalar(tech ? 0.45 : 0.19)
     }
     const mesh = new T.InstancedMesh(form, material, instances.length)
+    if (detailed && !lit) mesh.userData.finishes = instances.map((row) => row[3])
     instances.forEach(([matrix, color, drive], i) => {
       if (drive) {
         animated.add(mesh)
@@ -293,7 +334,7 @@ function footing({ box, post, strip, tech, real, stone, wood, frame, neon }, wet
 }
 
 function lantern(
-  { tech, real, theme, frame, roof, stone, neon, box, post, peak, lamp, gem, strip, move },
+  { tech, real, theme, frame, roof, stone, neon, box, post, peak, lamp, gem, strip, move, detailed },
   x,
   color,
 ) {
@@ -334,6 +375,20 @@ function lantern(
           post(frame, x, 406, 0, 162, 12, 162)
           post(brass, x, 491, 0, 188, 14, 188)
         }
+      }
+      if (detailed) {
+        if (real) {
+          for (let i = 0; i < 16; i++) {
+            const a = (i * Math.PI) / 8
+            post(i % 2 ? brass : frame, x + 76 * Math.cos(a), 422, 76 * Math.sin(a), 4, 144, 4)
+          }
+          for (const h of [357, 373, 457, 473]) post(brass, x, h, 0, 159, 5, 159)
+          for (const h of [502, 514]) post(brass, x, h, 0, 233, 4, 233)
+        } else
+          for (const s of sides) {
+            for (let j = 0; j < 6; j++) box(frame, x + s * 84, 340 + j * 18, 50, 30, 6, 6, -s * 0.09)
+            box(silver, x + s * 68, 526, 0, 10, 18, 112)
+          }
       }
       const height = tech ? 580 : 604
       if (tech) post(silver, x, 563, 0, 24, 46, 24)
@@ -401,7 +456,10 @@ function seat(kit, color) {
 }
 
 // Water pump and open cistern, with an uninterrupted pour into the pool.
-function pump({ move, tech, real, box, post, strip, lamp, frame, roof, stone, wood, neon }, color) {
+function pump(
+  { move, detailed, tech, real, box, post, strip, lamp, frame, roof, stone, wood, neon },
+  color,
+) {
   box(stone, 69, 83, 0, 422, 166, 273)
   box(water, 69, 174, 0, 393, 24, 250)
   if (real)
@@ -447,6 +505,23 @@ function pump({ move, tech, real, box, post, strip, lamp, frame, roof, stone, wo
       for (const s of sides) box('#bffbff', -12 + s * 43, 186, s * 8, 66, 7, 16)
     },
   )
+  if (detailed) {
+    for (let i = 0; i < 10; i++) {
+      const a = (i * Math.PI) / 5
+      post(iron, -221 + 72 * Math.cos(a), 78, 72 * Math.sin(a), 10, 7, 10)
+    }
+    for (const y of [92, 189, 313, 352, 420]) post(tech ? silver : brass, -221, y, 0, 130, 9, 130)
+    for (const y of [329, 338, 375]) post(iron, -12, y, 0, 70, 5, 70)
+    for (const x of [-143, -68]) {
+      box(tech ? neon : brass, x, 390, 0, 8, 51, 65)
+      for (const side of sides) post(iron, x, 390, side * 34, 6, 6, 6, 0, halfPi)
+    }
+    for (const sign of sides)
+      for (const x of [-137, 275]) {
+        box(tech ? silver : brass, x, 182, sign * 132, 27, 38, 32)
+        post(iron, x, 184, sign * 148, 9, 5, 9, 0, halfPi)
+      }
+  }
   if (tech) {
     lamp(neon, -221, 474, 0, 125, 95, 125)
     post(wood, -221, 537, 0, 163, 54, 163)
@@ -478,7 +553,7 @@ function pump({ move, tech, real, box, post, strip, lamp, frame, roof, stone, wo
   }
 }
 
-function fountain({ move, tech, real, stone, roof, post, lamp, peak, gem, neon }, color) {
+function fountain({ move, detailed, tech, real, stone, roof, post, lamp, peak, gem, neon }, color) {
   post(stone, 0, 34, 0, 264, 68, 264)
   post(roof, 0, 95, 0, 333, 74, 333)
   post(water, 0, 135, 0, 287, 25, 287)
@@ -487,6 +562,27 @@ function fountain({ move, tech, real, stone, roof, post, lamp, peak, gem, neon }
   post(water, 0, 308, 0, 173, 17, 173)
   for (const s of sides) post(water, s * 105, 223, 0, 25, 171, 34)
   lamp(tech ? neon : light, 0, 328, 0, 93, 33, 93)
+  if (detailed) {
+    for (const [d, y] of [
+      [273, 52],
+      [333, 77],
+      [111, 164],
+      [108, 252],
+      [210, 298],
+    ])
+      post(tech ? silver : brass, 0, y, 0, d, 9, d)
+    for (let n = 0; n < 16; n++) {
+      const a = (n * Math.PI) / 8
+      const x = 162 * Math.cos(a),
+        z = 162 * Math.sin(a)
+      post(tech ? iron : brass, x, 104, z, 9, 49, 9)
+      post(tech ? silver : brass, x, 130, z, 14, 7, 14)
+    }
+    for (const s of sides) {
+      post(tech ? silver : brass, s * 100, 299, 0, 42, 14, 46)
+      if (real) post(brass, 0, 299, s * 100, 46, 14, 42)
+    }
+  }
   if (real) {
     post(brass, 0, 121, 0, 338, 14, 338)
     post(brass, 0, 278, 0, 214, 17, 214)
@@ -510,13 +606,30 @@ function fountain({ move, tech, real, stone, roof, post, lamp, peak, gem, neon }
   else peak(color, 0, 394, 0, 136, 123, 136)
 }
 
-function grain({ theme, tech, post, box, peak, lamp, gem, roof, wood, frame, neon, fruit }, color) {
+function grain(
+  { detailed, theme, tech, post, box, peak, lamp, gem, roof, wood, frame, neon, fruit },
+  color,
+) {
   for (const s of sides) {
     const x = 128 * s,
       h = s < 0 ? 247 : 154
     post(tech ? wood : s > 0 ? '#bf7138' : '#d5944b', x, h / 2, 0, 219, h, 219)
     for (const y of [h * 0.16, h * 0.86]) post(frame, x, y, 0, 229, 26, 229)
     post(color, x, h * 0.54, 0, 224, 48, 224)
+    if (detailed) {
+      for (const top of [h * 0.16, h * 0.86]) {
+        for (const dy of [-11, 11]) post(tech ? silver : brass, x, top + dy, 0, 231, 3, 231)
+        for (let j = 0; j < 12; j++) {
+          const a = (j * Math.PI) / 6
+          box(tech ? iron : brass, x + 114 * Math.sin(a), top, 114 * Math.cos(a), 7, 9, 5, 0, 0, a)
+        }
+      }
+      for (let j = 0; j < 16; j++) {
+        const a = (j * Math.PI) / 8
+        box(frame, x + 109 * Math.sin(a), h / 2, 109 * Math.cos(a), 3, h - 1, 2, 0, 0, a)
+      }
+      post(tech ? silver : brass, x, h - 4, 0, 222, 9, 222)
+    }
     if (tech) {
       lamp(neon, x, h + 14, 0, 177, 37, 177)
       post(roof, x, h + 49, 0, 214, 42, 214)
@@ -534,7 +647,7 @@ function grain({ theme, tech, post, box, peak, lamp, gem, roof, wood, frame, neo
   }
 }
 
-function saw({ move, tech, real, box, post, strip, wood, frame, stone, neon, roof }, color) {
+function saw({ move, detailed, tech, real, box, post, strip, wood, frame, stone, neon, roof }, color) {
   // Tooth blocks follow a circular plate, clamped below the split guide.
   for (const s of sides) {
     const x = 235 * s
@@ -580,8 +693,26 @@ function saw({ move, tech, real, box, post, strip, wood, frame, stone, neon, roo
       }
       post(frame, cx, cy, 0, 79, 48, 79, 0, halfPi)
       post(tech ? color : brass, cx, cy, 0, 55, 73, 55, 0, halfPi)
+      if (detailed) {
+        for (const d of [114, 122, 290, 299])
+          post(d < 120 ? iron : '#aebdca', cx, cy, 0, d, 25 + (300 - d) * 0.008, d, 0, halfPi)
+        for (let n = 0; n < 6; n++) {
+          const a = (n * Math.PI) / 3
+          post(iron, cx + 32 * Math.cos(a), cy + 32 * Math.sin(a), 24, 8, 7, 8, 0, halfPi)
+        }
+        post(silver, cx, cy, 37, 32, 8, 32, 0, halfPi)
+        box(iron, cx, cy, 41, 23, 4, 4, 0.4)
+      }
     },
   )
+  if (detailed)
+    for (const s of sides) {
+      box(tech ? iron : brass, 0, 221, s * 145, 594, 13, 4)
+      for (let j = -14; j <= 14; j++)
+        box(tech ? neon : iron, j * 20, 221, s * 148, 2, j % 5 === 0 ? 12 : 6, 2)
+      for (const x of [-235, 235])
+        for (const y of [52, 86]) post(iron, x, y, s * 127, 11, 8, 11, 0, halfPi)
+    }
   if (tech) {
     box(frame, 193, 368, -89, 63, 270, 79)
     box(wood, 48, 516, -28, 362, 43, 156, -0.08)
@@ -600,7 +731,7 @@ function saw({ move, tech, real, box, post, strip, wood, frame, stone, neon, roo
   }
 }
 
-function stock({ tech, theme, frame, wood, post, strip, box, neon }, color) {
+function stock({ detailed, tech, theme, frame, wood, post, strip, box, neon }, color) {
   const bark = theme === 'sky' ? '#467645' : theme === 'dune' ? '#b76535' : '#895338'
   const tube = tech || theme === 'snow'
   for (const s of sides) {
@@ -615,11 +746,23 @@ function stock({ tech, theme, frame, wood, post, strip, box, neon }, color) {
     post(tube ? '#7c8891' : bark, 0, y, z, 119, 507, 119, halfPi)
     post(tube ? iron : '#ffcf8b', 0, y, z, 85, 512, 85, halfPi)
     for (const s of sides) post(color, s * 142, y, z, 126, 29, 126, halfPi)
+    if (detailed) {
+      // Alternating end grain and the narrow rolled lip of a pipe.
+      for (const sign of sides) {
+        const rings = tube ? [122, 95, 86] : [93, 83, 72, 65, 54, 47, 31, 26, 16]
+        for (const [i, d] of rings.entries()) {
+          const trim = tube ? (i === 2 ? iron : silver) : i % 2 ? '#ffcf8b' : '#b76535'
+          post(trim, sign * (256 + i * 0.45), y, z, d, 2.8, d, halfPi)
+        }
+        for (const end of sides)
+          post(tech ? silver : brass, sign * 142 + end * 13, y, z, 128, 4, 128, halfPi)
+      }
+    }
   }
   if (tech) strip(neon, 0, 268, 0, 262, 15, 27)
 }
 
-function anvil({ move, tech, roof, stone, frame, box, post, lamp, peak, neon }, color) {
+function anvil({ move, detailed, tech, roof, stone, frame, box, post, lamp, peak, neon }, color) {
   post(stone, 0, 57, 0, 242, 114, 242)
   lamp(tech ? neon : light, 0, 91, 0, 248, 34, 248)
   box(frame, 0, 134, 0, 212, 48, 162)
@@ -627,6 +770,14 @@ function anvil({ move, tech, roof, stone, frame, box, post, lamp, peak, neon }, 
   box(roof, 29, 251, 0, 224, 72, 148)
   box(silver, 27, 294, 0, 250, 22, 156)
   peak(silver, -115, 263, 0, 82, 109, 82, halfPi)
+  if (detailed) {
+    for (const y of [25, 53, 113]) post(tech ? silver : brass, 0, y, 0, 248, 8, 248)
+    for (const side of sides) {
+      box(iron, 13 + side * 18, 368, -94, 9, 280, 37)
+      for (const x of [-56, 109]) post(tech ? silver : brass, x, 250, side * 75, 16, 9, 16, 0, halfPi)
+      for (const x of [-85, 85]) post(silver, x, 134, side * 82, 14, 8, 14, 0, halfPi)
+    }
+  }
   // The guided hammer falls faster than it rises. The shaft stays
   // inside a collar tied to the rear post throughout the stroke.
   box(frame, 13, 289, -94, 40, 490, 33)
@@ -653,13 +804,20 @@ function anvil({ move, tech, roof, stone, frame, box, post, lamp, peak, neon }, 
       for (const s of sides) box(iron, 13 + s * 69, 349, 0, 31, 88, 88)
       post(tech ? silver : brass, 13, 456, 0, 39, 142, 39)
       post(iron, 13, 395, 0, 55, 12, 55)
+      if (detailed)
+        for (const s of sides) {
+          box(tech ? silver : brass, 13 + s * 44, 349, 0, 6, 86, 85)
+          post(iron, 13, 350, s * 41, 41, 6, 41, 0, halfPi)
+          post(tech ? silver : brass, 13, 350, s * 44, 26, 5, 26, 0, halfPi)
+        }
     },
   )
 }
 
 // Striped canvas has a ridge, two pitched leaves and a hanging valance.
 // The same motif folds down into a small roadside stall at a crossing.
-function canopy({ box, post, strip, tech, real, roof, frame, neon, theme }, width, y, color) {
+function canopy(kit, width, y, color) {
+  const { box, post, strip, tech, real, roof, frame, neon, detailed } = kit
   const count = width < 400 ? 3 : 7
   const band = width / count
   const pitch = tech ? 0.12 : 0.37
@@ -668,9 +826,40 @@ function canopy({ box, post, strip, tech, real, roof, frame, neon, theme }, widt
     for (let i = 0; i < count; i++) {
       const x = (i - (count - 1) / 2) * band
       const c = i % 2 ? roof : color
+      if (detailed) kit.finish = real ? 'fabric' : 'paint'
       box(c, x, y - drop, s * 86, band - 0.4, 22, 174 / Math.cos(pitch), 0, s * pitch)
       box(c, x, y - 2 * drop - 24, s * 165, band - 1, 51, 17)
       if (!tech) post(c, x, y - 2 * drop - 48, s * 165, band - 2, 16, 45, 0, halfPi)
+      if (detailed) {
+        if (i > 0)
+          box(
+            real ? milk : frame,
+            x - band / 2,
+            y - drop + 10.5,
+            s * 86,
+            3,
+            3,
+            171 / Math.cos(pitch),
+            0,
+            s * pitch,
+          )
+        if (real)
+          for (let j = -3; j <= 3; j++)
+            box(milk, x + (j * band) / 8, y - 2 * drop - 28, s * 174, band / 14, 2, 1.6)
+        kit.finish = null
+        for (const edge of sides)
+          post(
+            tech ? silver : brass,
+            x + edge * band * 0.39,
+            y - 2 * drop - 10,
+            s * 174,
+            6,
+            4,
+            6,
+            0,
+            halfPi,
+          )
+      }
     }
     if (real) {
       box(brass, 0, y - 2 * drop - 38, s * 174, width - 4, 10, 5)
@@ -725,6 +914,25 @@ function cart(kit, color) {
       },
     )
   }
+  if (kit.detailed)
+    for (const side of sides) {
+      const z = side * 149
+      if (real) {
+        post(brass, -89, 114, side * 178, 42, 11, 42, 0, halfPi)
+        post(iron, -89, 114, side * 181, 16, 6, 16, 0, halfPi)
+        for (let j = -3; j <= 3; j++) box(frame, 33 + j * 68, 169, side * 121, 5, 66, 5)
+        for (let j = -2; j <= 2; j++) {
+          const x = j * 80
+          post(wood, x, 297, side * 47, 6, 24, 6, 0.12)
+          gem(leaf, x + 10, 303, side * 47, 32, 11, 16, 0.4)
+        }
+      } else
+        for (let i = 0; i < 8; i++) {
+          const a = (i * Math.PI) / 4
+          box(silver, -89 + 74 * Math.cos(a), 114 + 74 * Math.sin(a), side * 167, 24, 9, 7, a)
+        }
+      for (const y of [248, 481, 532]) post(tech ? silver : brass, side * 231, y, 0, 52, 12, 52)
+    }
   canopy(kit, 641, 578, color)
 }
 
@@ -779,24 +987,44 @@ function kiosk(kit, color) {
   }
 }
 
-function parcels({ tech, theme, wood, roof, frame, fruit, box, post, neon, strip }, color) {
+function parcels(kit, color) {
+  const { detailed, tech, theme, wood, roof, frame, fruit, box, post, neon, strip } = kit
   for (const s of sides) {
     const x = s * 134
     const h = s < 0 ? 187 : 121
     box(wood, x, h / 2, 0, 234, h, 233)
     box(frame, x, h - 23, 0, 248, 24, 245)
     for (const z of sides) box(color, x + 71 * z, h / 2, 0, 29, h + 8, 251)
+    if (detailed)
+      for (const sign of sides) {
+        box(frame, x, 12, sign * 117, 232, 15, 6)
+        box(tech ? silver : brass, x, h - 38, sign * 123, 38, 44, 8)
+        box(iron, x, h - 32, sign * 128, 11, 17, 4)
+        for (const side of sides) {
+          box(tech ? silver : brass, x + 71 * side, h - 28, sign * 127, 25, 15, 4)
+          post(iron, x + 71 * side, h - 28, sign * 130, 7, 4, 7, 0, halfPi)
+        }
+      }
     if (tech) {
       box(roof, x, h + 28, 0, 144, 55, 159)
       strip(neon, x, h / 2, 119, 68, 27, 11)
     } else {
       // Rolled brocades above the cargo chests.
+      if (detailed) kit.finish = 'fabric'
       for (const f of sides) {
         post(f < 0 ? roof : s < 0 ? fruit : color, x + f * 53, h + 50, 0, 103, 237, 103, 0, halfPi)
         post(milk, x + f * 53, h + 50, 0, 53, 244, 53, 0, halfPi)
+        if (detailed) {
+          for (const side of sides) {
+            for (const z of [74, 84]) post(straw, x + f * 53, h + 50, z * side, 105, 5, 105, 0, halfPi)
+            for (const [i, d] of [80, 75, 67, 63].entries())
+              post(i % 2 ? frame : milk, x + f * 53, h + 50, side * (118 + i * 0.45), d, 3, d, 0, halfPi)
+          }
+        }
       }
       if (theme === 'sky' || theme === 'river')
         post(s > 0 ? frame : color, x, h + 135, 0, 101, 228, 101, 0, halfPi)
+      if (detailed) kit.finish = null
     }
   }
 }

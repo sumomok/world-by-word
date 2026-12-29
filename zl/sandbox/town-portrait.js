@@ -4,7 +4,7 @@ import { modelFor } from './town-kit.js'
 import { selectableModel } from './town-selection.js'
 import { rotorReport } from './town-plan.js'
 import { hasMotion, rigModel, poseMotion } from './town-motion.js'
-import { streetSpecimen } from './town-alleys.js'
+import { streetPortrait } from './town-street-file.js'
 import { illuminateBuilding, localLights, prepareLighting, lightTerrain } from './town-lighting.js'
 
 // The showcase uses one GL context, one depth buffer and a shared camera
@@ -383,7 +383,7 @@ function createSpecimen(renderer, style) {
       selection = editing ? selectableModel(theme, { ...b, style }) : null
       fixture = b.fixture
       model = fixture
-        ? streetSpecimen(theme, style, fixture)
+        ? streetPortrait(theme, style, fixture)
         : (selection?.model ?? modelFor(theme, { ...b, style }))
       if (b.emphasis)
         model.traverse((mesh) => {
