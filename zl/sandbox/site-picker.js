@@ -68,7 +68,9 @@ export function pickSite(modal, world, locked, filters, choose) {
         (bench
           ? [
               recipe.components.beam && '加梁',
-              recipe.components.pier && '加墩',
+              recipe.components.pierAt
+                ? '墩位 ' + recipe.components.pierAt + ' 米'
+                : recipe.components.pier && '加墩',
               recipe.components.raised && '垫高',
             ]
               .filter(Boolean)

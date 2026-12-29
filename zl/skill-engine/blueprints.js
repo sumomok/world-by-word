@@ -1,5 +1,5 @@
 import { sweepPier } from './pier-trial.js'
-import { bridgeRecipe, trial, benchAt, checkCrossing } from './workbench.js'
+import { checkMass, bridgeRecipe, trial, benchAt, checkCrossing } from './workbench.js'
 // Blueprints are data-only recipes. Do not serialize world state, commands, or model text.
 import { design, title } from './engine.js'
 import { crossing, stationTitle } from './river.js'
@@ -134,5 +134,7 @@ export function commissionPier(world, request, limits = {}) {
   const sample = sweepPier(benchAt(world), request)
   const position = sample.positions.find((row) => row.left === request.pierAt)
   if (!position) throw new Error('请选择两岸之间的有效墩位。')
+  if (limits.minimum !== undefined && position.result.load < checkMass(limits.minimum))
+    return { reason: '承重不足，原目标至少需要 ' + limits.minimum + ' kg。' }
   return commission(world, { ...sample.parts, pierAt: position.left }, true, request.kg, limits)
 }

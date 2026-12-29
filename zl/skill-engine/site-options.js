@@ -1,7 +1,7 @@
 import { design, relocate } from './engine.js'
 import { gateState } from './gate.js'
 import { stations } from './river.js'
-import { firstTrial, benchAt } from './workbench.js'
+import { firstTrial, benchAt, fitPier } from './workbench.js'
 
 // Compare fresh sites only. Loose material is used independently for each option.
 // The component bench cannot harvest timber, even when the forestry lock is off.
@@ -15,7 +15,13 @@ export function compareSites(
     const options = { cart, boat, protect: !!(protect || bench || candidate.bridge.plan?.protect) }
     // On these spans only a reinforced, split deck can carry a cart.
     // Additional components never improve clearance or reduce material cost.
-    if (bench) options.components = { beam: cart, pier: cart, raised: boat }
+    if (bench)
+      options.components = fitPier(
+        row.width,
+        { beam: cart, pier: cart, raised: boat },
+        cart ? 1200 : 80,
+        boat,
+      )
     const recipe = design('bridge', candidate.bridge, options)
     const remaining = Math.max(0, recipe.wood - world.salvage)
     const cut = options.protect ? 0 : Math.min(remaining, world.forest)

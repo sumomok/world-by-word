@@ -333,16 +333,18 @@ function beginSurvey(options = preferences('bridge'), fit) {
   measure(fit?.station ?? state.w.station)
   $('useSite').onclick = () => {
     const i = bar.valueAsNumber
-    if (i !== state.w.station && state.pending) delete state.pending.bridge
+    const changed = i !== state.w.station
+    if (changed && state.pending) delete state.pending.bridge
     state.w = relocate(state.w, i)
     state.kind = 'bridge'
     endSurvey()
     if (selected?.parts) {
-      remember('选择桥址', stationTitle(i))
+      if (changed) remember('选择桥址', stationTitle(i))
+      else save()
       openBench(modal, state.w, scene, true, (info) => runLocal('按试搭方案建桥', info), {
         preset: selected.parts,
-        testMass: fit?.load,
-        limits: fit?.limits,
+        testMass: fit?.load ?? (selected.parts.pierAt ? (filters.cart ? 1200 : 80) : undefined),
+        limits: fit?.limits ?? (selected.parts.pierAt ? { boat: filters.boat } : undefined),
       })
     } else if (selected) start('bridge', 'plan-construction', selected.recipe)
     else start('bridge', 'analyze-terrain')
@@ -899,15 +901,16 @@ function offerLoad(goal, result) {
   const w = state.w
   const buttons = []
   if (requestMode(goal) === 'act') {
+    const trial = result.survey?.find(w.station).parts
     if (result.canPlan)
       buttons.push([
-        '组合部件',
+        trial?.pierAt ? '试搭推荐墩位' : '组合部件',
         () => {
           if (state.w !== w || job || requesting || preview) return
           finishPanel()
           openBench(modal, w, scene, true, (info) => runLocal('按试搭方案建桥', info), {
             testMass: result.kg,
-            goalText: goal,
+            ...(trial?.pierAt ? { preset: trial, limits: result.survey.limits } : { goalText: goal }),
           })
         },
       ])

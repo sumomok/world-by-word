@@ -65,6 +65,8 @@ export function pierLab(root, site, scene, enter, active, { world, build, preset
     weight.value = preset.kg
     beam.checked = preset.beam
     raised.checked = preset.raised
+    limits = { ...limits, minimum: preset.kg }
+    get('.pierIntro').textContent = '可移动桥墩、改变试车总重。施工仍需满足选定目标。'
     root.open = true
   }
   const request = () => ({
@@ -168,6 +170,14 @@ export function pierLab(root, site, scene, enter, active, { world, build, preset
     boat.disabled = !t.boat
     info.className = 'pierRead ' + (row.both ? 'drawingBudget' : 'drawingWarning')
     info.textContent =
+      (preset
+        ? '最低承重 ' +
+          preset.kg +
+          ' kg' +
+          (limits.boat ? ' · 通船' : '') +
+          (limits.noBeam ? ' · 不加梁' : '') +
+          '\n'
+        : '') +
       '样桥用料 ' +
       (site.wood - t.wood) +
       ' 木 / ' +

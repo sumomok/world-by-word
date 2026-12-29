@@ -110,6 +110,27 @@ export function bridgeRecipe(width, components, protect = false) {
     components: { beam, pier, raised, ...(pierAt === undefined ? {} : { pierAt }) },
   }
 }
+// Moving a pier costs no extra material. Keep a working placement, otherwise
+// search the nearest feasible joint, breaking symmetric ties toward the left.
+// If none works, keep the original so its measured shortfall can be shown.
+export function fitPier(width, components, kg, boat) {
+  if (!components.pier) return components
+  const at = components.pierAt ?? Math.floor(width / 2)
+  const works = (parts) => {
+    const r = bridgeRecipe(width, parts)
+    return r.load >= kg && (!boat || r.boat)
+  }
+  if (works(components)) return components
+  for (let delta = 1; delta < width; delta++) {
+    for (const pierAt of [at - delta, at + delta]) {
+      if (pierAt <= 0 || pierAt >= width) continue
+      const next = { ...components, pierAt }
+      if (works(next)) return next
+    }
+  }
+  return components
+}
+
 export function verifyRecipe(width, recipe) {
   const expected = bridgeRecipe(width, recipe.components, recipe.protect)
   for (const [k, value] of Object.entries(expected))

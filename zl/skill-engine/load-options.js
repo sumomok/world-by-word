@@ -36,7 +36,7 @@ export function loadOptions(world, goal) {
   const fit = fitDrawing(
     world,
     { version: 1, kind: 'bridge', name: '试载', station: site, cart: false, boat },
-    { load: kg, noPier, noBeam },
+    { load: kg, noPier, noBeam, movePier: true },
   )
   if (fit.locked) return { kg, summary: '已有工程占用桥址，无法重新试搭。请先验收或手动回收。' }
   const viable = fit.rows.filter((row) => row.count)
@@ -59,6 +59,7 @@ export function loadOptions(world, goal) {
       (chosen.parts
         ? '可承载 ' + r.load + ' kg，需 ' + r.wood + ' 木 / ' + r.stone + ' 石。'
         : chosen.reasons.join('，') + '。'),
+    chosen.parts?.pierAt ? '桥墩距左岸 ' + chosen.parts.pierAt + ' 米，航道 ' + r.channel + ' 米。' : '',
     viable.length
       ? '可用桥址 ' + viable.map((row) => String(row.station + 1).padStart(2, '0')).join('、') + ' 号。'
       : '11 处桥址均无可用组合。',

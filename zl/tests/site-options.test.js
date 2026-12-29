@@ -41,15 +41,24 @@ test('两种途径、通行与护林组合的预估逐一复核实际施工和�
         const world = relocate(stock, row.station)
         if (bench) {
           // Check the chosen connections against every possible alternative.
-          const fits = Array.from({ length: 8 }, (_, n) =>
-            bridgeRecipe(row.width, { beam: !!(n & 1), pier: !!(n & 2), raised: !!(n & 4) }),
-          ).some(
-            (r) =>
-              r.wood <= stock.salvage &&
-              r.stone <= stock.stone &&
-              (!cart || r.cart) &&
-              (!boat || r.boat),
-          )
+          const fits = Array.from({ length: 8 }, (_, n) => n)
+            .flatMap((n) =>
+              Array.from({ length: n & 2 ? row.width - 1 : 1 }, (_, i) =>
+                bridgeRecipe(row.width, {
+                  beam: !!(n & 1),
+                  pier: !!(n & 2),
+                  raised: !!(n & 4),
+                  pierAt: n & 2 ? i + 1 : undefined,
+                }),
+              ),
+            )
+            .some(
+              (r) =>
+                r.wood <= stock.salvage &&
+                r.stone <= stock.stone &&
+                (!cart || r.cart) &&
+                (!boat || r.boat),
+            )
           assert.equal(!row.reason, fits)
           if (!fits) {
             assert.equal(row.parts, null)
@@ -93,15 +102,18 @@ test('闸板不计入旧木，通船桥和实际航线分别判断', () => {
   assert.ok(compareSites(w, { bench: true }).rows.every((row) => row.reason))
 })
 
-test('小跨度加墩挤占航道，大跨度加梁仍然超载', () => {
+test('小跨度移墩兼顾车船，大跨度加梁仍然超载', () => {
   const { rows } = compareSites(
     { ...initial(), salvage: 16, forest: 16 },
     { bench: true, boat: true, cart: true },
   )
-  assert.match(rows.find((r) => r.width === 6).reason, /航道仅 2.5/)
+  const narrow = rows.find((r) => r.width === 6)
+  assert.equal(narrow.parts.pierAt, 2)
+  assert.equal(narrow.recipe.load, 1200)
+  assert.equal(narrow.recipe.channel, 3.5)
   assert.match(rows.find((r) => r.width === 9).reason, /承重仅 960/)
   assert.deepEqual(
     rows.filter((r) => !r.reason).map((r) => r.width),
-    [8, 8, 8, 7, 7],
+    [8, 8, 8, 7, 7, 6, 6],
   )
 })

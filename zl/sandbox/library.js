@@ -236,6 +236,7 @@ export function openLibrary({ modal, world, protect, run, adapt }) {
     const boat = check('通船', item.boat)
     const noPier = check('不设墩')
     const noBeam = check('不加梁')
+    const movePier = check('允许移墩')
     function select(label) {
       const field = el(p, 'select', '')
       field.setAttribute('aria-label', label)
@@ -250,6 +251,7 @@ export function openLibrary({ modal, world, protect, run, adapt }) {
     const next = button(bar, '预览桥址与部件', preview, true)
     let fit
     function refresh() {
+      movePier.disabled = noPier.checked
       const station = site.value || String(world.station)
       result.replaceChildren()
       next.disabled = site.disabled = variant.disabled = true
@@ -259,6 +261,7 @@ export function openLibrary({ modal, world, protect, run, adapt }) {
           boat: boat.checked,
           noPier: noPier.checked,
           noBeam: noBeam.checked,
+          movePier: movePier.checked && !noPier.checked,
         })
       } catch (e) {
         el(result, 'div', e.message, 'drawingWarning')
@@ -297,6 +300,7 @@ export function openLibrary({ modal, world, protect, run, adapt }) {
       const labels = {
         beam: components.beam ? '加梁' : '去梁',
         pier: components.pier ? '加墩' : '去墩',
+        pierAt: '移墩到距左岸 ' + components.pierAt + ' 米',
         raised: components.raised ? '垫高' : '降低支座',
       }
       const delta = item.components

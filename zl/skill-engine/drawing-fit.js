@@ -1,5 +1,5 @@
 import { readDrawing, componentsAt } from './blueprints.js'
-import { bridgeRecipe, firstTrial, benchAt } from './workbench.js'
+import { bridgeRecipe, fitPier, firstTrial, benchAt } from './workbench.js'
 import { stations } from './river.js'
 import { gateState } from './gate.js'
 
@@ -7,14 +7,18 @@ const flags = ['beam', 'pier', 'raised']
 
 // Adapt the use of the drawing, not the old measurements. Trial inventory
 // contains loose materials only, even if regular construction permits logging.
-export function fitDrawing(world, input, { load, boat = false, noPier = false, noBeam = false } = {}) {
+export function fitDrawing(
+  world,
+  input,
+  { load, boat = false, noPier = false, noBeam = false, movePier = false } = {},
+) {
   const drawing = readDrawing(input)
   if (drawing.kind !== 'bridge') throw new Error('只能改搭桥梁图纸。')
   const minimum = drawing.cart ? 1200 : 80
   if (load === undefined) load = minimum
   if (!Number.isInteger(load) || load < minimum || load > 1600)
     throw new Error('载荷需为 ' + minimum + ' 至 1600 之间的整数。')
-  if ([boat, noPier, noBeam].some((value) => typeof value !== 'boolean'))
+  if ([boat, noPier, noBeam, movePier].some((value) => typeof value !== 'boolean'))
     throw new Error('请确认通船和梁墩条件。')
   const needBoat = drawing.boat || boat
   const inventory = benchAt(world)
@@ -24,12 +28,15 @@ export function fitDrawing(world, input, { load, boat = false, noPier = false, n
     const variants = []
     const pierAt = componentsAt(drawing, row.width)?.pierAt
     for (let mask = 0; mask < 8; mask++) {
-      const components = { beam: !!(mask & 1), pier: !!(mask & 2), raised: !!(mask & 4) }
+      let components = { beam: !!(mask & 1), pier: !!(mask & 2), raised: !!(mask & 4) }
       if (components.pier && pierAt !== undefined) components.pierAt = pierAt
+      if (movePier && !noPier) components = fitPier(row.width, components, load, needBoat)
       const recipe = bridgeRecipe(row.width, components, true)
       const changes = drawing.components
         ? flags.filter((k) => drawing.components[k] !== components[k])
         : []
+      if (drawing.components?.pier && components.pier && components.pierAt !== pierAt)
+        changes.push('pierAt')
       const reasons = []
       if (noPier && components.pier) reasons.push('需要桥墩')
       if (noBeam && components.beam) reasons.push('需要横梁')
@@ -59,6 +66,7 @@ export function fitDrawing(world, input, { load, boat = false, noPier = false, n
       (a, b) =>
         a.reasons.length - b.reasons.length ||
         a.changes.length - b.changes.length ||
+        Number(b.changes.includes('pierAt')) - Number(a.changes.includes('pierAt')) ||
         a.recipe.wood - b.recipe.wood ||
         a.recipe.stone - b.recipe.stone ||
         a.mask - b.mask,
