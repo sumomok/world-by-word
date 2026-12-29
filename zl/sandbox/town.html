@@ -29,7 +29,12 @@
         <canvas id="board" aria-label="三维聚落，点击空地选址，点击建筑查看详情"></canvas>
         <div class="top">
           <div id="stats"></div>
-          <button id="effects"><i data-lucide="network"></i><span></span></button>
+          <div class="mapActions">
+            <button id="effects"><i data-lucide="network"></i><span></span></button>
+            <button id="expandMap" title="放大沙盘" aria-label="放大沙盘" aria-pressed="false">
+              <i data-lucide="maximize-2"></i><i data-lucide="minimize-2"></i>
+            </button>
+          </div>
         </div>
         <div id="daylight" role="group" aria-label="沙盘光照"></div>
         <div class="tools">
@@ -37,6 +42,9 @@
           <button id="home" title="重置视角"><i data-lucide="scan"></i></button>
           <button id="plus" title="放大"><i data-lucide="plus"></i></button>
           <button id="minus" title="缩小"><i data-lucide="minus"></i></button>
+          <button id="captureScene" title="保存无界面的场景照片 PNG" aria-label="保存场景照片">
+            <i data-lucide="camera"></i><span>PNG</span>
+          </button>
           <button id="locate" title="按坐标选址"><i data-lucide="grid-3x3"></i></button>
         </div>
         <div id="action" aria-live="polite"></div>

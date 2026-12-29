@@ -1169,7 +1169,8 @@ export function buildTechModel(theme, building) {
           }
           drum(steel, 0, 0.194, 0, 0.034, 0.427, 0.041, 8)
           drum(trim, 0, 0.406, 0, 0.102, 0.067, 0.062, 8)
-          gem(led, 0, 0.527, 0, 0.097, 0.167, 0.094)
+          if (form === 'pavilion') anemometer()
+          else gem(led, 0, 0.527, 0, 0.097, 0.167, 0.094)
         })
       } else if (river && ['pavilion', 'house', 'shop', 'yard'].includes(form) && w > 1.252) {
         // Ribbed gutters on the rear eave run to two rain chains.
@@ -1318,6 +1319,7 @@ export function buildTechModel(theme, building) {
     )
   }
   function cabinServices(w, h, door) {
+    if (form === 'hall') return hallServices()
     if (form === 'gate') {
       ribbon(0, h * 0.487, 0, w * 0.697, h * 0.513, dune ? 3 : 5)
       return
@@ -1817,6 +1819,1052 @@ export function buildTechModel(theme, building) {
       0,
       s,
     )
+  }
+
+  // Street level fittings: a folding canopy and the actual merchandise.
+  // The awning roll sits over the rear sill. Brackets lead to both posts
+  // and leave the full front of the worktop below the task lights.
+  function shopCanopy() {
+    const cloth = color('fabric', dune ? 0xb84225 : 0x127b71)
+    const lightCloth = color('fabric', dune ? 0xe6ad50 : 0xf5dfb5)
+    const path = snow
+      ? [
+          [0.087, 1.629],
+          [0.576, 1.603],
+          [0.948, 1.526],
+        ]
+      : dune
+        ? [
+            [0.087, 1.609],
+            [0.321, 1.508],
+            [0.687, 1.487],
+            [1.019, 1.572],
+          ]
+        : sky
+          ? [
+              [0.087, 1.587],
+              [0.402, 1.519],
+              [0.666, 1.476],
+              [0.928, 1.526],
+            ]
+          : [
+              [0.051, 1.62],
+              [0.342, 1.625],
+              [0.571, 1.599],
+              [0.791, 1.561],
+              [0.976, 1.482],
+            ]
+    const strips = snow ? 3 : sky ? 5 : dune ? 7 : 9
+    const pitch = 2.061 / strips
+    const roll = path[0]
+    tube(steel, [-1.051, roll[1], roll[0]], [1.051, roll[1], roll[0]], 0.061, 0.061, 12)
+    const [nose, tip] = path.at(-1)
+    tube(trim, [-1.038, tip - 0.014, nose], [1.038, tip - 0.014, nose], 0.027)
+    ledStrip(0, tip - 0.041, nose - 0.039, 1.73, warm, 0.021)
+    for (let i = 0; i < strips; i++) {
+      const x = pitch * (i - (strips - 1) / 2)
+      const p = snow ? (i === 1 ? shell : body) : sky ? (i === 2 ? enamel : shell) : i % 2 ? lightCloth : cloth
+      const thickness = snow ? 0.075 : 0.038
+      let last
+      for (const [z, y] of path) {
+        const r = (pitch - 0.009) * 0.5
+        const lift = (u) => y + (sky ? 0.125 * u * u * z : 0)
+        const a = lift(x - r),
+          b = lift(x + r)
+        const edge = [
+          [x - r, a, z],
+          [x - r, a - thickness, z],
+          [x + r, b - thickness, z],
+          [x + r, b, z],
+        ]
+        if (!last) quad(p, ...edge.slice().reverse())
+        else stitch(p, last, edge)
+        last = edge
+      }
+      quad(p, ...last)
+      const y = tip + (sky ? 0.125 * x * x * nose : 0)
+      if (dune) {
+        // A cut fringe with a stitched point; the two loops face +Z.
+        const tab = (z) => [
+          [x, y - 0.162, z],
+          [x + 0.47 * pitch, y - 0.071, z],
+          [x + 0.47 * pitch, y - 0.02, z],
+          [x - 0.47 * pitch, y - 0.02, z],
+          [x - 0.47 * pitch, y - 0.071, z],
+        ]
+        stitch(p, tab(nose - 0.013), tab(nose + 0.016), true, true)
+        gem(trim, x, y - 0.093, nose + 0.018, 0.044, 0.043, 0.011)
+      } else if (sky) {
+        const offset = (u) => [u, tip + 0.125 * u * u * nose - 0.027, nose]
+        beam(trim, offset(x - pitch * 0.5), offset(x + pitch * 0.5), 0.075, 0.059)
+        if (i % 2 === 0) {
+          tube(trim, [x, y - 0.017, nose], [x, tip - 0.116, nose], 0.009)
+          gem(signal, x, tip - 0.135, nose, 0.032, 0.077, 0.032)
+        }
+      } else if (snow) {
+        plate(steel, x, y - 0.04, nose, pitch - 0.015, 0.114, 0.066, 0.023, 0.011)
+        ledStrip(x, y - 0.04, nose + 0.034, pitch * 0.61, led, 0.022)
+        for (const t of sides) {
+          beam(alloy, [x + 0.28 * t * pitch, 1.638, 0.093], [x + 0.28 * t * pitch, 1.614, 0.576], 0.025, 0.031)
+          beam(steel, [x + 0.28 * t * pitch, 1.615, 0.565], [x + 0.28 * t * pitch, 1.537, 0.942], 0.027, 0.036)
+        }
+      } else {
+        cover(p, x, y - 0.059, nose, pitch - 0.013, 0.137, 0.056, 0.04)
+        plate(trim, x, y - 0.108, nose + 0.028, pitch - 0.07, 0.013, 0.011)
+      }
+    }
+    for (const t of sides) {
+      const x = t * 0.901
+      const h = snow ? 1.498 : dune ? 1.448 : sky ? 1.496 : 1.511
+      craneLeg(x, 0.252, 0.754, h - 0.242, 0.107)
+      beam(trim, [x, 0.981, 0.75], [x, h, 0.391], 0.063)
+      beam(steel, [x, h, 0.754], [x, tip - 0.034, nose], 0.061)
+      beam(steel, [x, h, 0.754], [x, roll[1] - 0.036, roll[0]], 0.061)
+      plate(enamel, x, h - 0.019, 0.754, 0.13, 0.117, 0.113, 0.02)
+      local(t * 0.956, h - 0.04, 0.739, () => hinge(0, 0, 0, 0.068), (t * PI) / 2)
+      if (sky)
+        for (let j = 1; j < path.length; j++) {
+          const a = path[j - 1],
+            b = path[j]
+          beam(trim, [x, a[1] + 0.101 * a[0], a[0]], [x, b[1] + 0.101 * b[0], b[0]], 0.031, 0.044)
+        }
+    }
+  }
+
+  function teaCounter() {
+    const porcelain = color('ceramic', sky ? 0x9bdfcd : 0xf8e5c2)
+    const copper = color('metal', 0xb9683e)
+    // Insulated boiler with bail, rising spout, pressure gauge and burner.
+    local(sky ? 0.277 : -0.46, 0, 0.667, () => {
+      lathe(
+        sky ? porcelain : copper,
+        0,
+        0,
+        [
+          [0, 0.131, steel],
+          [0.039, 0.152, trim],
+          [0.058, 0.127],
+          [0.115, 0.167],
+          [0.208, 0.154],
+          [0.237, 0.117, trim],
+          [0.249, 0.127],
+          [0.273, 0.061],
+          [0.279, 0.029, steel],
+          [0.309, 0.033],
+        ],
+        14,
+      )
+      const t = sky ? -1 : 1
+      circuit(
+        trim,
+        [
+          [t * 0.101, 0.103, 0],
+          [t * 0.192, 0.136, 0],
+          [t * 0.258, 0.223, 0],
+        ],
+        0.032,
+      )
+      tube(trim, [t * 0.246, 0.209, 0], [t * 0.272, 0.242, 0], 0.033, 0.046)
+      local(0, 0.211, 0, () => band(steel, 0.141, 0, 0.029, 0.03, 16, PI * 0.49, PI * 1.02), 0, PI / 2)
+      ledStrip(0, 0.031, 0.143, 0.076, warm, 0.013)
+      meter(0, 0.151, 0.153, 0.055)
+    })
+    if (river) {
+      const bamboo = color('wood', 0xd9a25d)
+      for (let i = 0; i < 2; i++) {
+        const x = 0.046 + i * 0.351
+        local(x, 0, 0.676, () => {
+          for (let k = 0; k <= i; k++) {
+            const y = 0.082 * k
+            lathe(
+              bamboo,
+              0,
+              0,
+              [
+                [y, 0.145, steel],
+                [y + 0.017, 0.157],
+                [y + 0.078, 0.154, trim],
+                [y + 0.087, 0.147],
+              ],
+              14,
+            )
+            plate(trim, 0, y + 0.039, 0.154, 0.038, 0.055, 0.012)
+          }
+          const y = 0.087 + 0.082 * i
+          if (i) {
+            drum(bamboo, 0, y + 0.016, 0, 0.155, 0.039, 0.131, 16)
+            plate(steel, 0, y + 0.047, 0, 0.088, 0.037, 0.04, 0.012)
+          } else {
+            radial(4, 0.084, y + 0.021, () => gem(porcelain, 0, 0, 0, 0.072, 0.067, 0.072), 0.74)
+          }
+        })
+      }
+      for (const t of sides) {
+        // Glazed lantern shells under the brackets, clear of the till.
+        lathe(
+          signal,
+          t * 0.945,
+          0.992,
+          [
+            [0.181, 0.032, trim],
+            [0.231, 0.062],
+            [0.265, 0.099],
+            [0.39, 0.095],
+            [0.431, 0.056, trim],
+            [0.451, 0.055],
+            [0.537, 0.013],
+          ],
+          12,
+        )
+        drum(warm, t * 0.945, 0.328, 0.992, 0.101, 0.035, 0.101, 12)
+      }
+    } else {
+      for (let j = 0; j < 3; j++) {
+        const x = -0.579 + j * 0.223
+        lathe(
+          porcelain,
+          x,
+          0.777,
+          [
+            [0, 0.073, champagne],
+            [0.015, 0.092],
+            [0.03, 0.056],
+            [0.109, 0.083, trim],
+            [0.121, 0.081],
+          ],
+          12,
+        )
+        drum(glass, x, 0.121, 0.777, 0.064, 0.006, 0.064, 12)
+      }
+      // Spring clips hold drying sprigs behind the sampling cups.
+      plate(enamel, -0.359, 0.058, 0.516, 0.649, 0.132, 0.157, 0.021, 0.019)
+      for (let j = -3; j <= 3; j++) {
+        const x = -0.356 + j * 0.079
+        const y = 0.196 + 0.132 * Math.abs(cos(j * 1.8))
+        tube(leaf, [x, 0.111, 0.517], [x, y, 0.518], 0.009)
+        for (const t of sides)
+          local(
+            x + t * 0.022,
+            y - 0.006,
+            0.518,
+            () => gem(t === 1 ? bud : leaf, 0, 0, 0, 0.043, 0.088, 0.039),
+            0,
+            0,
+            -t * 0.56,
+          )
+      }
+    }
+  }
+
+  function spiceCounter() {
+    const spices = [0xd44422, 0xe9b43f, 0x94b863].map((c) => color('leaf', c))
+    for (let i = 0; i < 3; i++) {
+      const x = -0.599 + i * 0.268
+      lathe(
+        trim,
+        x,
+        0.714,
+        [
+          [0, 0.077],
+          [0.041, 0.098, body],
+          [0.121, 0.122, trim],
+          [0.137, 0.128],
+        ],
+        12,
+      )
+      drum(spices[i], x, 0.183, 0.714, 0.115, 0.102, 0.013, 12)
+      tube(champagne, [x, 0.165, 0.671], [x - 0.047, 0.293, 0.619], 0.016, 0.009)
+    }
+    // Twin pans on a knife-edge balance. A second arm carries the tare.
+    local(0.359, 0, 0.614, () => {
+      drum(steel, 0, 0.021, 0, 0.12, 0.055, 0.086, 12)
+      drum(trim, 0, 0.211, 0, 0.023, 0.377, 0.016, 8)
+      plate(enamel, 0, 0.357, 0, 0.507, 0.037, 0.035, 0.009)
+      hinge(0, 0.354, 0.016, 0.044)
+      for (const t of sides) {
+        const x = 0.187 * t
+        lathe(
+          champagne,
+          x,
+          0,
+          [
+            [0.089, 0.027],
+            [0.112, 0.097],
+            [0.124, 0.099],
+          ],
+          12,
+        )
+        for (const side of sides) tube(trim, [x, 0.357, 0], [x + 0.087 * side, 0.118, 0], 0.007)
+        drum(t === 1 ? steel : spices[0], x, 0.159, 0, 0.061, 0.072, t === 1 ? 0.041 : 0.016, 10)
+      }
+    })
+  }
+
+  function leatherCounter() {
+    const hides = [0x8c4e33, 0xcc8f50, 0x49323b].map((c) => color('fabric', c))
+    // A hand-fed press, spool, flywheel and folded work under the foot.
+    plate(steel, 0.264, 0.025, 0.651, 0.58, 0.058, 0.356, 0.028, 0.012)
+    plate(hides[0], 0.066, 0.064, 0.784, 0.267, 0.034, 0.222, 0.021)
+    cover(enamel, 0.455, 0.167, 0.648, 0.142, 0.285, 0.154, 0.039)
+    cover(body, 0.273, 0.281, 0.648, 0.508, 0.125, 0.164, 0.047)
+    plate(shell, 0.093, 0.219, 0.649, 0.094, 0.193, 0.12, 0.023)
+    tube(alloy, [0.093, 0.166, 0.673], [0.093, 0.079, 0.673], 0.011)
+    tube(trim, [0.364, 0.332, 0.649], [0.364, 0.424, 0.649], 0.015)
+    drum(signal, 0.364, 0.379, 0.649, 0.055, 0.076, 0.055, 10)
+    local(
+      0.463,
+      0.263,
+      0.743,
+      () => {
+        drum(steel, 0, 0, 0, 0.119, 0.051, 0.117, 16)
+        band(trim, 0.099, 0.027, 0.021, 0.017, 16)
+        for (let j = 0; j < 3; j++)
+          local(0.067 * sin((j * tau) / 3), 0.03, 0.067 * cos((j * tau) / 3), () =>
+            drum(gap, 0, 0, 0, 0.021, 0.017, 0.018, 8),
+          )
+        drum(champagne, 0, 0.039, 0, 0.03, 0.041, 0.03, 8)
+      },
+      0,
+      PI / 2,
+    )
+    for (let i = 0; i < 3; i++) {
+      const x = [-0.589, -0.336, -0.469][i],
+        y = i === 2 ? 0.312 : 0.113
+      tube(hides[i], [x, y, 0.426], [x, y, 0.836], 0.117, 0.117, 14)
+      tube(champagne, [x, y, 0.828], [x, y, 0.854], 0.063, 0.062, 12)
+      tube(gap, [x, y, 0.847], [x, y, 0.861], 0.034, 0.035, 10)
+      for (const z of [0.492, 0.761]) tube(steel, [x, y, z], [x, y, z + 0.022], 0.122, 0.122, 12)
+    }
+  }
+
+  // Wind cups ride on the mast above the lyre. The hollow shells all
+  // face tangentially and clear the top bridge for the entire revolution.
+  function anemometer() {
+    drum(steel, 0, 0.571, 0, 0.022, 0.316, 0.02, 10)
+    drum(trim, 0, 0.524, 0, 0.045, 0.068, 0.041, 12)
+    local(0, 0.668, 0, () =>
+      rotor(18, () => {
+        lathe(
+          shell,
+          0,
+          0,
+          [
+            [-0.068, 0.053, trim],
+            [-0.051, 0.071],
+            [0.042, 0.068, trim],
+            [0.066, 0.049],
+            [0.103, 0.027],
+          ],
+          12,
+        )
+        gem(led, 0, 0.119, 0, 0.044, 0.061, 0.045)
+        radial(3, 0, 0, () => {
+          tube(champagne, [0, 0, 0.041], [0, 0, 0.354], 0.021, 0.013)
+          tube(steel, [0, 0, 0.207], [0, 0, 0.298], 0.024, 0.021)
+          local(
+            0,
+            0,
+            0.397,
+            () => {
+              lathe(
+                signal,
+                0,
+                0,
+                [
+                  [-0.099, 0.029],
+                  [-0.076, 0.071],
+                  [-0.041, 0.102],
+                  [0.014, 0.118, trim],
+                  [0.041, 0.12],
+                  [0.041, 0.102, enamel],
+                  [0.001, 0.099],
+                  [-0.053, 0.069],
+                  [-0.076, 0.023],
+                ],
+                12,
+              )
+            },
+            0,
+            0,
+            -PI / 2,
+          )
+        })
+      }),
+    )
+  }
+
+  // Each bay spans the chord between a pair of posts. Keep the front
+  // approach empty, including on the denser eight- and ten-post variants.
+  function shelterBays(n) {
+    const w = 1.83 * sin(PI / n) - 0.095
+    const r = 0.915 * cos(PI / n)
+    radial(
+      n,
+      r,
+      0,
+      (i) => {
+        const rear = Math.abs(i + 1 - n * 0.5)
+        if (i === n - 1) return
+        const protectedBay = rear <= Math.floor(n * 0.25)
+        if (!protectedBay) {
+          beam(body, [-w / 2 - 0.039, 0.559, 0], [w / 2 + 0.039, 0.559, 0], 0.153, 0.141)
+          return
+        }
+        plate(steel, 0, 0.527, 0, w + 0.07, 0.112, 0.184, 0.025)
+        const seat = color(
+          snow || dune ? 'fabric' : 'wood',
+          snow ? 0xb53a22 : dune ? 0xb66039 : river ? 0x894726 : 0x84532d,
+        )
+        for (const t of sides) {
+          const z = -0.091 + 0.061 * t
+          const width = Math.min(w - 0.019, 2 * (r + z - 0.058) * Math.tan(PI / n) - 0.026)
+          plate(seat, 0, 0.604, z, width, 0.058, 0.116, 0.018, 0.009)
+          beam(trim, [t * 0.163, 0.375, -0.024], [t * 0.163, 0.579, -0.165], 0.034)
+          plate(steel, t * 0.163, 0.548, -0.117, 0.044, 0.066, 0.147, 0.013)
+        }
+        if (sky) {
+          // Cut the tubes to different resonant lengths. The wind catchers
+          // hang below the clappers with the longest pipes in the centre.
+          plate(trim, 0, 1.737, 0.027, w + 0.047, 0.067, 0.072, 0.021)
+          const count = rear === 0 ? 5 : 3
+          for (let k = 0; k < count; k++) {
+            const x = ((k - (count - 1) * 0.5) * w) / (count + 0.5)
+            const drop = 0.298 + 0.284 * cos(2.23 * x) + 0.086 * sin(k * 3.8 + rear)
+            const y = 1.617 - drop
+            tube(champagne, [x, 1.736, 0.03], [x, y - 0.111, 0.03], 0.009)
+            drum(k % 2 ? trim : champagne, x, y + 0.5 * drop, 0.03, 0.038, drop, 0.039, 8)
+            drum(enamel, x, y, 0.03, 0.048, 0.035, 0.045, 8)
+            gem(signal, x, y - 0.137, 0.03, 0.049, 0.088, 0.026)
+          }
+          return
+        }
+        for (const t of sides) {
+          plate(steel, t * (w * 0.5 - 0.014), 1.212, 0.032, 0.051, 1.201, 0.071, 0.012)
+          plate(trim, t * (w * 0.5 - 0.018), 1.227, 0.074, 0.028, 1.153, 0.022)
+        }
+        plate(enamel, 0, 1.759, 0.029, w + 0.064, 0.088, 0.114, 0.022)
+        if (snow) {
+          // Thermally broken frame with a vented sill. A separate outside
+          // latch runs along the opening edge of the double panel.
+          cover(body, 0, 0.837, 0.038, w - 0.011, 0.449, 0.086, 0.04)
+          vents(0, 0.817, 0.087, w * 0.69, 0.182, 4)
+          cover(glass, 0, 1.378, 0.027, w - 0.038, 0.679, 0.055, 0.049)
+          plate(steel, 0, 1.067, 0.026, w, 0.062, 0.096, 0.016)
+          plate(trim, 0, 1.388, 0.031, 0.035, 0.647, 0.082)
+          plate(signal, 0, 1.595, 0.059, w - 0.088, 0.034, 0.013)
+          plate(ice, 0, 1.135, 0.104, w - 0.065, 0.046, 0.117, 0.021, 0.016)
+          for (const t of sides) plate(trim, t * w * 0.27, 1.033, 0.072, 0.091, 0.082, 0.049, 0.012)
+        } else if (dune) {
+          // Sloped bronze vanes pass air over a tightly woven sand screen.
+          const cloth = color('fabric', i % 2 ? 0x974624 : 0xb5582b)
+          plate(cloth, 0, 0.92, 0.039, w - 0.035, 0.607, 0.029)
+          for (const t of sides) {
+            beam(champagne, [t * (w * 0.5 - 0.033), 0.691, 0.059], [0, 1.114, 0.059], 0.022)
+            beam(trim, [0, 1.13, 0.064], [t * (w * 0.5 - 0.04), 0.988, 0.064], 0.021)
+          }
+          for (const y of [0.678, 1.181]) plate(trim, 0, y, 0.038, w - 0.033, 0.039, 0.071)
+          for (let k = 0; k < 5; k++)
+            local(
+              0,
+              1.255 + k * 0.101,
+              0.041,
+              () => {
+                plate(k % 2 ? shell : body, 0, 0, 0, w - 0.023, 0.033, 0.122, 0.012)
+              },
+              0,
+              -0.617,
+            )
+        } else {
+          // Split screens protect the seat, while leaving a sight line
+          // through the top half to the cups of the exterior rain chains.
+          plate(trim, 0, 1.03, 0.029, w, 0.046, 0.079)
+          for (let k = -2; k <= 2; k++) {
+            const x = (k * (w - 0.093)) / 5
+            plate(k % 2 ? enamel : shell, x, 0.819, 0.033, (w - 0.106) / 5, 0.402, 0.052, 0.016)
+          }
+          for (const t of sides) beam(trim, [0, 1.033, 0.024], [t * (w * 0.5 - 0.025), 1.413, 0.024], 0.023)
+          plate(steel, 0, 1.572, 0.042, w - 0.036, 0.061, 0.089, 0.018)
+          for (let k = -3; k <= 3; k++) plate(trim, ((w - 0.062) * k) / 7, 1.668, 0.036, 0.019, 0.144, 0.025)
+        }
+      },
+      tau / n,
+    )
+  }
+
+  function rainBowl() {
+    const jade = color('ceramic', 0x286675)
+    lathe(
+      jade,
+      0,
+      0,
+      [
+        [0.248, 0.202, steel],
+        [0.313, 0.222, trim],
+        [0.349, 0.133],
+        [0.522, 0.107],
+        [0.567, 0.162, trim],
+        [0.641, 0.374],
+        [0.688, 0.403],
+        [0.746, 0.411, champagne],
+        [0.758, 0.392],
+        [0.746, 0.367, steel],
+        [0.655, 0.301],
+      ],
+      20,
+    )
+    drum(water, 0, 0.697, 0, 0.341, 0.035, 0.359, 20)
+    for (const radius of [0.082, 0.166, 0.287]) band(led, radius, 0.715, 0.009, 0.008, 20, 1.7 * radius, 4.948)
+    // Cascading resonators drain into a shallow reflecting bowl.
+    drum(trim, 0, 1.346, 0, 0.011, 1.094, 0.011, 8)
+    for (let i = 0; i < 5; i++) {
+      const y = 0.887 + i * 0.186,
+        r = 0.126 - 0.013 * i
+      lathe(
+        jade,
+        0,
+        0,
+        [
+          [y, 0.017, trim],
+          [y + 0.041, 0.034],
+          [y + 0.091, r, champagne],
+          [y + 0.114, r * 1.04],
+          [y + 0.114, r * 0.83, steel],
+          [y + 0.053, 0.021],
+        ],
+        12,
+      )
+    }
+    gem(water, 0, 0.783, 0, 0.033, 0.061, 0.033)
+    drum(steel, 0, 1.798, 0, 0.071, 0.106, 0.122, 12)
+  }
+
+  function fountain() {
+    const glaze = color('ceramic', 0x0a938b)
+    lathe(
+      glaze,
+      0,
+      0,
+      [
+        [0.248, 0.241, trim],
+        [0.314, 0.298],
+        [0.451, 0.247],
+        [0.61, 0.162, champagne],
+        [0.646, 0.311],
+        [0.708, 0.332],
+        [0.753, 0.304, steel],
+        [0.769, 0.269],
+      ],
+      16,
+    )
+    drum(water, 0, 0.771, 0, 0.256, 0.017, 0.256, 16)
+    lathe(
+      shell,
+      0,
+      0,
+      [
+        [0.749, 0.091, trim],
+        [0.852, 0.14],
+        [1.166, 0.111],
+        [1.234, 0.145, trim],
+        [1.292, 0.064],
+      ],
+      12,
+    )
+    drum(led, 0, 1.019, 0, 0.129, 0.038, 0.129, 12)
+    gem(trim, 0, 1.307, 0, 0.054, 0.114, 0.054)
+    radial(3, 0, 0, () => {
+      circuit(
+        champagne,
+        [
+          [0, 1.139, 0.096],
+          [0, 1.11, 0.201],
+          [0, 1.054, 0.222],
+        ],
+        0.024,
+      )
+      drum(water, 0, 0.908, 0.221, 0.008, 0.301, 0.009, 6)
+      plate(trim, 0, 0.712, 0.319, 0.101, 0.061, 0.037, 0.011)
+    })
+  }
+
+  function stove() {
+    lathe(
+      steel,
+      0,
+      0,
+      [
+        [0.245, 0.241],
+        [0.311, 0.267],
+        [0.419, 0.165, shell],
+        [0.464, 0.251],
+        [0.523, 0.235, trim],
+        [0.539, 0.219],
+        [0.968, 0.192, shell],
+        [1.029, 0.235],
+        [1.086, 0.153, steel],
+        [1.132, 0.09],
+      ],
+      16,
+    )
+    radial(12, 0.2, 0.75, () => {
+      beam(warm, [0, -0.211, 0.019], [0, 0.211, -0.004], 0.053, 0.038)
+      plate(steel, 0, 0, 0.041, 0.014, 0.519, 0.021)
+    })
+    for (const y of [0.502, 0.728, 1.004]) band(trim, 0.243, y, 0.033, 0.034, 16)
+    drum(steel, 0, 1.474, 0, 0.077, 0.795, 0.081, 12)
+    for (let i = 0; i < 5; i++) drum(alloy, 0, 1.172 + i * 0.074, 0, 0.124, 0.023, 0.133, 12)
+    drum(enamel, 0, 1.828, 0, 0.111, 0.091, 0.166, 12)
+    // An offset exhaust avoids the panel hatch on the central ridge.
+    local(0.652, 2.34, -0.376, () => {
+      lathe(
+        steel,
+        0,
+        0,
+        [
+          [-0.211, 0.172],
+          [0.07, 0.145, trim],
+          [0.113, 0.13],
+          [0.16, 0.095, steel],
+          [0.489, 0.089],
+        ],
+        12,
+      )
+      for (const y of [0.216, 0.381]) drum(trim, 0, y, 0, 0.109, 0.039, 0.107, 12)
+      drum(gap, 0, 0.557, 0, 0.069, 0.158, 0.069, 12)
+      radial(6, 0.079, 0.562, () => plate(trim, 0, 0, 0, 0.011, 0.141, 0.022))
+      drum(shell, 0, 0.643, 0, 0.143, 0.062, 0.089, 12)
+      drum(ice, 0, 0.675, 0, 0.117, 0.042, 0.078, 12)
+    })
+  }
+
+  function weatherDial() {
+    drum(steel, 0, 0.489, 0, 0.149, 0.478, 0.14, 12)
+    drum(trim, 0, 0.746, 0, 0.434, 0.08, 0.428, 16)
+    drum(glass, 0, 0.793, 0, 0.381, 0.021, 0.382, 16)
+    band(trim, 0.146, 0.806, 0.012, 0.012, 24)
+    radial(12, 0.27, 0.805, (i) => plate(i % 3 ? alloy : led, 0, 0, 0, 0.023, 0.009, i % 3 ? 0.069 : 0.137))
+    local(
+      0,
+      0.823,
+      0,
+      () => {
+        for (const t of sides) {
+          const p = [
+            [-0.056, -0.012, 0],
+            [0.056, -0.012, 0],
+            [0, -0.012, 0.341],
+          ]
+          if (t === 1) p.reverse()
+          else for (const v of p) v[2] *= -1
+          stitch(
+            t === 1 ? signal : body,
+            p,
+            p.map(([x, y, z]) => [x, 0.012, z]),
+            true,
+            true,
+          )
+        }
+        gem(trim, 0, 0.014, 0, 0.051, 0.057, 0.05)
+      },
+      0.634 + variant * 0.331,
+    )
+  }
+
+  // A cutaway below the public canopy gives each hall its own working
+  // frontage. All equipment stays outside the clear width of the entrance.
+  function silkHall() {
+    // Backlit fabric inspection beds with take-up rollers, end cranks
+    // and a sliding densitometer that reads across the sample.
+    for (const t of sides) {
+      const cloth = color('fabric', t === 1 ? 0xb33031 : 0x24899b)
+      local(t * 0.757, 0, 0.922, () => {
+        plate(steel, 0, 0.633, -0.033, 0.491, 0.749, 0.107, 0.043, 0.019)
+        plate(body, 0, 0.667, 0.027, 0.446, 0.501, 0.062, 0.02)
+        ledStrip(0, 0.483, 0.061, 0.321, warm, 0.067)
+        for (const y of [0.383, 1.382]) {
+          tube(trim, [-0.265, y, 0], [0.265, y, 0], 0.034)
+          tube(cloth, [-0.181, y, 0], [0.181, y, 0], 0.085, 0.085, 12)
+          for (const k of sides) {
+            tube(steel, [k * 0.194, y, 0], [k * 0.224, y, 0], 0.099, 0.099, 10)
+            beam(trim, [k * 0.192, y, -0.025], [k * 0.183, y, -0.213], 0.059)
+          }
+        }
+        plate(cloth, 0, 0.889, 0.083, 0.347, 1.004, 0.014)
+        for (const k of sides) plate(champagne, k * 0.139, 0.883, 0.091, 0.012, 0.996, 0.008)
+        for (let i = 0; i < 5; i++) {
+          const y = 0.53 + i * 0.173
+          for (const k of sides) {
+            beam(champagne, [0, y - 0.059, 0.094], [k * 0.083, y, 0.094], 0.011)
+            beam(champagne, [0, y + 0.059, 0.094], [k * 0.083, y, 0.094], 0.011)
+          }
+        }
+        const y = 0.912 + t * 0.095
+        plate(steel, 0, y, 0.135, 0.479, 0.053, 0.039, 0.012)
+        for (const k of sides) plate(trim, k * 0.214, y, 0.074, 0.05, 0.061, 0.147)
+        cover(body, t * 0.061, y, 0.162, 0.146, 0.133, 0.056)
+        hinge(t * 0.061, y, 0.196, 0.051)
+      })
+    }
+    // Calibrated thread card is legible even in the small town view.
+    cover(enamel, 0, 1.682, 1.017, 0.898, 0.269, 0.106, 0.044)
+    for (let j = -3; j <= 3; j++) {
+      const p = [signal, trim, champagne, body, led, shell, trim][j + 3]
+      tube(p, [j * 0.101, 1.61, 1.081], [j * 0.101, 1.749, 1.081], 0.028, 0.03, 8)
+    }
+  }
+
+  function bargainHall() {
+    // Light-catching balance and suspended brass pans replace the dome's
+    // standard finial. Cords on each pan converge at a single suspension.
+    local(0, 2.642, 0, () => {
+      drum(steel, 0, 0.247, 0, 0.047, 0.538, 0.039, 10)
+      drum(champagne, 0, 0.143, 0, 0.062, 0.131, 0.054, 12)
+      plate(trim, 0, 0.47, 0, 1.144, 0.062, 0.061, 0.023)
+      hinge(0, 0.47, 0.028, 0.091)
+      gem(led, 0, 0.597, 0, 0.061, 0.137, 0.06)
+      for (const t of sides) {
+        const x = t * 0.495
+        beam(trim, [0, 0.372, 0], [x, 0.462, 0], 0.039)
+        lathe(
+          champagne,
+          x,
+          0,
+          [
+            [0.137, 0.043],
+            [0.169, 0.147],
+            [0.197, 0.156],
+            [0.197, 0.129, steel],
+            [0.172, 0.064],
+          ],
+          14,
+        )
+        for (const k of sides) tube(trim, [x, 0.468, 0], [x + k * 0.137, 0.181, 0], 0.011)
+        tube(champagne, [x, 0.468, 0.009], [x, 0.181, 0.139], 0.009)
+        drum(signal, x, 0.484, 0, 0.036, 0.083, 0.033, 8)
+      }
+    })
+    for (const t of sides) {
+      // Column-mounted bid boards and a descending set of calibration weights.
+      local(t * 0.74, 0, 0.897, () => {
+        cover(trim, 0, 1.098, 0, 0.474, 0.764, 0.117, 0.049)
+        cover(gap, 0, 1.113, 0.064, 0.418, 0.662, 0.031, 0.028)
+        for (let j = 0; j < 5; j++) {
+          const y = 0.891 + 0.113 * j
+          const size = 0.087 + 0.101 * (0.5 + 0.5 * cos(j * 4 + t))
+          plate(j === 3 ? warm : champagne, -0.166 + size * 0.5, y, 0.081, size, 0.044, 0.016)
+          plate(steel, 0.122, y, 0.082, 0.082, 0.051, 0.019)
+          for (let k = 0; k <= j % 3; k++)
+            plate(j % 2 ? led : body, 0.152 - 0.031 * k, y, 0.094, 0.014, 0.04, 0.009)
+        }
+        for (const k of sides) plate(steel, k * 0.185, 1.076, -0.099, 0.067, 0.392, 0.145)
+        plate(body, 0, 0.444, -0.025, 0.433, 0.363, 0.284, 0.052, 0.017)
+        plate(trim, 0, 0.631, 0, 0.46, 0.061, 0.308, 0.042, 0.009)
+        for (let j = -1; j <= 1; j++) {
+          const r = 0.049 + j * 0.011,
+            x = j * 0.132
+          lathe(
+            steel,
+            x,
+            0,
+            [
+              [0.656, r],
+              [0.728 + j * 0.016, r, champagne],
+              [0.739 + j * 0.016, r * 0.47],
+              [0.772 + j * 0.016, r * 0.51],
+            ],
+            8,
+          )
+        }
+      })
+    }
+    plate(enamel, 0, 1.709, 1.012, 0.942, 0.201, 0.068, 0.034, 0.012)
+    for (const t of sides) bell(t * 0.314, 1.679, 1.037, 0.461)
+    gem(led, 0, 1.706, 1.052, 0.113, 0.098, 0.032)
+  }
+
+  function kitchen() {
+    // Exhaust hood and insulated side duct. The extractor keeps a clear
+    // sweep above the hood and the stack is braced against its plinth.
+    plate(steel, 0, 2.391, -0.159, 1.533, 0.378, 1.091, 0.073, 0.034)
+    plate(body, 0, 2.571, -0.159, 1.454, 0.188, 1.014, 0.089, 0.036)
+    plate(shell, 0, 2.661, -0.159, 1.506, 0.091, 1.052, 0.082, 0.021)
+    vents(-0.174, 2.512, 0.392, 0.927, 0.203, 4)
+    local(0, 2.542, -0.711, () => vents(0, 0, 0, 1.183, 0.147, 3), PI)
+    local(-0.213, 2.713, -0.161, () => turbine(0, 0, 0, 0.379), 0, -PI / 2)
+    for (const t of sides) {
+      const z = -0.167 + t * 0.243
+      local(0.523, 2.68, z, () => {
+        const h = t === 1 ? 0.533 : 0.749
+        lathe(
+          steel,
+          0,
+          0,
+          [
+            [-0.053, 0.18],
+            [0.096, 0.178, trim],
+            [0.137, 0.136],
+            [h - 0.17, 0.12, shell],
+            [h - 0.126, 0.144, gap],
+            [h - 0.027, 0.111],
+          ],
+          14,
+        )
+        radial(7, 0.119, h - 0.077, () => plate(alloy, 0, 0, 0, 0.023, 0.139, 0.047))
+        drum(shell, 0, h, 0, 0.167, 0.071, 0.111, 12)
+        drum(ice, 0, h + 0.039, 0, 0.136, 0.041, 0.09, 12)
+        drum(champagne, 0, 0.224, 0, 0.144, 0.054, 0.143, 12)
+      })
+    }
+    // A soup kettle on the left, stacks of bowls at the return hatch.
+    for (const t of sides) {
+      local(0.746 * t, 0.251, 0.833, () => {
+        plate(enamel, 0, 0.233, 0, 0.483, 0.48, 0.389, 0.047, 0.023)
+        plate(trim, 0, 0.485, 0, 0.512, 0.067, 0.411, 0.039, 0.012)
+        plate(body, 0, 1.102, -0.034, 0.503, 0.076, 0.439, 0.045, 0.011)
+        beam(steel, [0, 1.104, -0.148], [0, 1.417, -0.121], 0.046)
+        ledStrip(0, 1.085, 0.184, 0.384, warm)
+        if (t === -1) {
+          lathe(
+            alloy,
+            0,
+            0,
+            [
+              [0.511, 0.136, steel],
+              [0.579, 0.165],
+              [0.803, 0.171, trim],
+              [0.829, 0.183],
+              [0.83, 0.161, gap],
+              [0.788, 0.149],
+            ],
+            16,
+          )
+          drum(color('ceramic', 0xd8781e), 0, 0.809, 0, 0.154, 0.014, 0.157, 16)
+          tube(trim, [-0.123, 0.966, 0.021], [-0.071, 0.796, 0.028], 0.014)
+          meter(0, 0.694, 0.158, 0.064)
+          vents(0, 0.254, 0.198, 0.34, 0.149, 4)
+        } else {
+          for (const k of sides)
+            for (let j = 0; j < (k === 1 ? 3 : 5); j++) {
+              const x = 0.103 * k
+              drum(j === 0 ? trim : body, x, 0.548 + 0.05 * j, 0, 0.046, 0.072, 0.092, 12)
+            }
+          hatch(0, 0.257, 0.199, 0.331, 0.284, shell)
+        }
+      })
+    }
+    cover(shell, 0, 1.702, 1.04, 0.892, 0.229, 0.127)
+    for (const t of sides) ledStrip(0.27 * t, 1.699, 1.112, 0.137, warm, 0.026)
+    // A bowl in relief with three trails of steam.
+    local(
+      0,
+      1.74,
+      1.121,
+      () => {
+        band(body, 0.129, 0, 0.044, 0.058, 12, -1.254, 2.508)
+      },
+      0,
+      PI / 2,
+    )
+    for (let j = -1; j <= 1; j++)
+      beam(warm, [j * 0.059, 1.706, 1.108], [j * 0.059 + 0.023, 1.789, 1.108], 0.021)
+  }
+
+  function lectureHall() {
+    // A suspended bronze gong and a lecture scroll flank the stair.
+    const silk = color('fabric', 0xe8d3a6)
+    for (const t of sides) {
+      const x = t * 0.742
+      plate(trim, x, 1.526, 0.913, 0.534, 0.067, 0.074, 0.024)
+      for (const k of sides) beam(steel, [x + k * 0.176, 1.524, 0.936], [x + k * 0.176, 1.483, 0.738], 0.051)
+      plate(enamel, x, 0.613, 0.831, 0.424, 0.099, 0.211, 0.042, 0.014)
+      if (t === -1) {
+        local(
+          x,
+          1.135,
+          0.923,
+          () => {
+            lathe(
+              trim,
+              0,
+              0,
+              [
+                [-0.082, 0.201],
+                [-0.041, 0.247],
+                [0.042, 0.241, enamel],
+                [0.046, 0.208, trim],
+                [0.054, 0.084],
+                [0.103, 0.051],
+              ],
+              20,
+            )
+            band(champagne, 0.184, 0.058, 0.012, 0.021, 20)
+          },
+          0,
+          PI / 2,
+        )
+        for (const k of sides) tube(trim, [x + k * 0.14, 1.528, 0.921], [x + k * 0.082, 1.342, 0.927], 0.014)
+        beam(body, [x - 0.14, 0.651, 0.846], [x + 0.127, 0.934, 1.056], 0.031)
+        gem(signal, x + 0.127, 0.934, 1.056, 0.077)
+      } else {
+        for (const y of [0.731, 1.492]) tube(champagne, [x - 0.242, y, 0.923], [x + 0.242, y, 0.923], 0.042)
+        plate(silk, x, 1.107, 0.932, 0.373, 0.783, 0.023)
+        for (const k of sides) plate(shell, x + 0.152 * k, 1.117, 0.947, 0.023, 0.764, 0.014)
+        for (let j = -1; j <= 1; j++)
+          for (let i = 0; i < 6; i++) {
+            plate(
+              i === 0 ? signal : enamel,
+              x + j * 0.072,
+              1.354 - i * 0.089,
+              0.948,
+              0.033 + 0.024 * Math.abs(sin(i + j)),
+              0.041,
+              0.012,
+            )
+          }
+      }
+    }
+    // Radial fins project the lecture forward from the front soffit.
+    cover(shell, 0, 1.696, 1.012, 0.599, 0.228, 0.128)
+    for (let j = -3; j <= 3; j++) {
+      const h = 0.247 - 0.046 * Math.abs(j)
+      plate(trim, j * 0.071, 1.687, 1.112, 0.042, h, 0.079, 0.019, 0.008)
+    }
+    for (const t of sides) bell(t * 0.348, 1.694, 0.992, 0.481)
+  }
+
+  function hallServices() {
+    if (snow) {
+      // A rear pass with a draining shelf for collecting the used trays.
+      shutter(-0.173, 0.599, 0, 0.996, 0.539)
+      plate(steel, -0.173, 0.564, 0.128, 1.127, 0.069, 0.286, 0.032, 0.009)
+      for (const t of sides) {
+        beam(trim, [-0.173 + t * 0.367, 0.529, 0.231], [-0.173 + t * 0.367, 0.314, 0], 0.047)
+        vents(0.564, 0.72 + t * 0.261, 0, 0.274, 0.199, 5)
+      }
+      for (let j = 0; j < 4; j++)
+        plate(j % 2 ? trim : body, -0.327, 0.617 + j * 0.029, 0.137, 0.472, 0.032, 0.189, 0.019, 0.008)
+      plate(steel, 0.562, 0.715, 0, 0.273, 0.133, 0.066, 0.012)
+      ledStrip(0.562, 0.724, 0.034, 0.191, warm)
+    } else if (dune) {
+      // A reinforced safe for assay weights and settlement records.
+      cover(steel, -0.123, 0.685, 0.013, 1.028, 1.127, 0.111, 0.113)
+      cover(trim, -0.123, 0.685, 0.074, 0.941, 1.031, 0.06, 0.07)
+      cover(enamel, -0.123, 0.685, 0.109, 0.87, 0.971, 0.067, 0.056)
+      local(
+        -0.117,
+        0.692,
+        0.139,
+        () => {
+          drum(steel, 0, 0.023, 0, 0.339, 0.089, 0.287, 16)
+          band(champagne, 0.296, 0.066, 0.013, 0.023, 20)
+          drum(trim, 0, 0.093, 0, 0.064, 0.087, 0.079, 12)
+          radial(6, 0.137, 0.121, () => plate(trim, 0, 0, 0, 0.031, 0.032, 0.169))
+          band(signal, 0.223, 0.119, 0.037, 0.047, 24)
+          drum(steel, 0, 0.146, 0, 0.039, 0.031, 0.037, 6)
+        },
+        0,
+        PI / 2,
+      )
+      for (const t of sides) {
+        drum(champagne, -0.588, 0.671 + t * 0.314, 0.134, 0.058, 0.183, 0.057, 10)
+        plate(steel, 0.315, 0.671 + t * 0.314, 0.116, 0.18, 0.053, 0.092, 0.012)
+      }
+      monitor(0.566, 0.818, 0.047, 0.283, 0.306)
+      cover(steel, 0.566, 0.705, 0.007, 0.346, 0.609, 0.067)
+      vents(0.566, 0.529, 0.045, 0.245, 0.122, 3)
+    } else if (sky) {
+      // Paper and gilt lattice in the lecture room's moon window.
+      local(
+        0,
+        0.721,
+        0,
+        () => {
+          drum(steel, 0, 0.016, 0, 0.503, 0.094, 0.488, 24)
+          drum(pane, 0, 0.066, 0, 0.445, 0.027, 0.453, 24)
+          band(trim, 0.456, 0.081, 0.038, 0.057, 24)
+          band(champagne, 0.218, 0.092, 0.019, 0.033, 20)
+          radial(8, 0.331, 0.088, () => plate(trim, 0, 0, 0, 0.022, 0.035, 0.245), PI / 8)
+          for (const t of sides) plate(trim, 0, 0.093, 0.096 * t, 0.307, 0.029, 0.02)
+          gem(led, 0, 0.08, 0, 0.037, 0.023, 0.097)
+        },
+        0,
+        PI / 2,
+      )
+      for (const t of sides) {
+        plate(shell, t * 0.629, 0.708, 0.013, 0.112, 0.989, 0.091, 0.033)
+        for (let k = -2; k <= 2; k++) plate(trim, t * 0.626, 0.717 + k * 0.172, 0.066, 0.13, 0.026, 0.045)
+      }
+    } else {
+      ribbon(-0.181, 0.949, 0, 1.04, 0.349, 5)
+      ladder(0.58, 0.063, -0.007, 1.31)
+      // A respirating locker of wound cloth bolts below the north light.
+      cover(enamel, -0.18, 0.397, 0, 1.009, 0.498, 0.068, 0.043)
+      for (let j = 0; j < 3; j++) {
+        const y = 0.257 + 0.137 * j
+        const cloth = color('fabric', [0x367c92, 0xe6af60, 0xb73934][j])
+        tube(cloth, [-0.559, y, 0.077], [0.183, y, 0.077], 0.061, 0.061, 10)
+        for (const t of sides) {
+          const x = -0.188 + t * 0.388
+          tube(trim, [x - 0.033, y, 0.077], [x + 0.033, y, 0.077], 0.052)
+          plate(steel, x, y, 0.06, 0.038, 0.092, 0.132, 0.013)
+        }
+      }
+    }
+  }
+
+  function shopApron() {
+    if (river) {
+      // The boiler and steamer share a water circuit behind this panel.
+      vents(0.184, 0.531, 0.899, 0.34, 0.233)
+      meter(-0.187, 0.537, 0.91, 0.143)
+      circuit(
+        trim,
+        [
+          [-0.324, 0.657, 0.884],
+          [-0.324, 0.694, 0.966],
+          [0.332, 0.694, 0.966],
+          [0.332, 0.662, 0.884],
+        ],
+        0.018,
+      )
+    } else if (snow) {
+      // Staggered drawers keep leather swatches in matching pairs.
+      for (let i = 0; i < 3; i++) {
+        const y = 0.394 + i * 0.141
+        cover(i % 2 ? enamel : steel, 0, y, 0.901, 0.746, 0.128, 0.048, 0.028)
+        plate(trim, 0.074, y, 0.936, 0.214, 0.038, 0.039, 0.014)
+        plate(color('fabric', [0x955635, 0xc28c51, 0x593735][i]), -0.229, y, 0.929, 0.131, 0.069, 0.023)
+      }
+    } else if (dune) {
+      // Dried seed pods hang in bunches from the stall rail.
+      tube(trim, [-0.421, 0.711, 0.931], [0.421, 0.711, 0.931], 0.022)
+      for (const t of sides) plate(steel, t * 0.389, 0.716, 0.899, 0.041, 0.063, 0.084)
+      for (let i = -3; i <= 3; i++) {
+        const h = 0.189 + 0.117 * cos(i * 1.594) ** 2
+        const x = i * 0.109
+        tube(champagne, [x, 0.715, 0.929], [x, 0.703 - h, 0.929], 0.009)
+        for (let j = 0; j < 4; j++)
+          local(
+            x + (j % 2 ? 0.021 : -0.021),
+            0.638 - h * 0.191 * j,
+            0.942,
+            () => {
+              gem(i % 2 ? bud : color('leaf', 0xcb4821), 0, 0, 0, 0.037, 0.065, 0.038)
+            },
+            0,
+            0,
+            j % 2 ? 0.49 : -0.49,
+          )
+      }
+    } else {
+      cover(enamel, 0, 0.538, 0.892, 0.734, 0.329, 0.059, 0.08)
+      for (const t of sides) {
+        vents(t * 0.242, 0.542, 0.927, 0.161, 0.197, 4)
+        local(t * 0.058, 0.567, 0.936, () => gem(bud, 0, 0, 0, 0.055, 0.121, 0.026), 0, 0, -t * 0.682)
+        beam(champagne, [0, 0.457, 0.942], [t * 0.093, 0.609, 0.943], 0.018)
+      }
+      plate(trim, 0, 0.452, 0.926, 0.113, 0.044, 0.034, 0.012)
+    }
   }
 
   switch (form) {
@@ -4060,17 +5108,17 @@ export function buildTechModel(theme, building) {
       }
       plate(steel, 0, 1.711, 0, 2.241, 0.176, 1.995, 0.146, 0.021)
       roof(0, 1.91, 0, 2.478, 2.193, 0.493)
-      if (dune) {
-        for (const t of sides) bell(0.725 * t, 1.658, 0.81, 0.702)
-      } else {
+      if (dune) bargainHall()
+      else if (snow) kitchen()
+      else {
+        if (river) silkHall()
+        else lectureHall()
         plate(shell, 0, 2.459, 0, 1.238, 0.382, 0.761, 0.099)
         ribbon(0, 2.471, 0.391, 1.095, 0.273)
         local(0, 2.471, -0.389, () => ribbon(0, 0, 0, 1.079, 0.252, 4), PI)
         roof(0, 2.753, 0, 1.714, 1.169, 0.381)
       }
       stair(0.866, 1.154)
-      plate(signal, 0, 1.736, 1.015, 0.887, 0.276, 0.108, 0.031, 0.021)
-      for (const t of [-1, 0, 1]) plate(trim, t * 0.211, 1.745, 1.087, 0.114, 0.158, 0.074)
       break
     }
     case 'archive': {
@@ -4146,43 +5194,22 @@ export function buildTechModel(theme, building) {
       deck()
       cabin(0, 0.25, -0.488, 1.758, 1.223, 0.892, false)
       roof(0, 1.592, -0.489, 2.105, 1.276, 0.45)
-      for (const t of sides) {
-        craneLeg(0.901 * t, 0.252, 0.754, 1.187, 0.107)
-        beam(trim, [0.898 * t, 0.981, 0.75], [0.898 * t, 1.425, 0.391], 0.063)
-      }
-      local(
-        0,
-        1.486,
-        0.435,
-        () => {
-          for (let i = -4; i <= 4; i++) {
-            plate(i % 2 ? body : shell, 0.229 * i, 0, 0, 0.223, 0.093, 1.186, 0.025, 0.015)
-            plate(i % 2 ? body : shell, 0.229 * i, -0.076, 0.561, 0.221, 0.166, 0.072, 0.018)
-          }
-          ledStrip(0, -0.157, 0.537, 1.889, warm)
-        },
-        0,
-        0.277,
-      )
+      shopCanopy()
       plate(shell, 0, 0.537, 0.651, 1.631, 0.567, 0.481, 0.079, 0.036)
       plate(trim, 0, 0.833, 0.651, 1.826, 0.085, 0.581, 0.049, 0.017)
-      vents(0, 0.529, 0.896, 0.768, 0.263)
+      shopApron()
       for (const t of sides) {
         hatch(0.577 * t, 0.543, 0.897, 0.273, 0.322, panel)
         stripes(t * 0.543, 0.338, 0.896, 0.201, 0.04, 5, champagne)
       }
       monitor(0.731, 0.956, 0.905, 0.227, 0.14)
       plate(steel, 0.731, 0.871, 0.895, 0.046, 0.105, 0.047)
-      for (let i = -3; i <= 3; i++) {
-        const p = [signal, body, trim, glass, body, signal, trim][i + 3]
-        const x = 0.229 * i,
-          h = 0.176 + 0.082 * cos(i * 4)
-        drum(p, x, 0.874 + h / 2, 0.642, 0.098, h, 0.084, 10)
-        drum(trim, x, 0.87 + h, 0.642, 0.087, 0.042, 0.084, 10)
-        if (dune) gem(i % 2 ? signal : bud, x, 0.88 + h, 0.642, 0.073, 0.069, 0.073)
-      }
+      local(0, 0.873, 0, () => {
+        if (snow) leatherCounter()
+        else if (dune) spiceCounter()
+        else teaCounter()
+      })
       if (snow) antenna(0.675, 1.74, -0.286, 0.914)
-      else for (const t of sides) bell(0.698 * t, 1.397, 0.851, 0.426)
       break
     }
     case 'pavilion': {
@@ -4192,26 +5219,21 @@ export function buildTechModel(theme, building) {
         n,
         0.915,
         0.25,
-        (i) => {
+        () => {
           craneLeg(0, 0, 0, 1.656, 0.123)
           beam(trim, [0, 1.198, 0.051], [0, 1.676, 0.237], 0.063)
           beam(shell, [0, 1.302, -0.013], [0, 1.676, -0.391], 0.096)
-          if (i !== n - 1) {
-            const a = [0, 0.309, 0],
-              b = [0.915 * sin(tau / n), 0.309, 0.915 * (cos(tau / n) - 1)]
-            beam(body, a, b, 0.153, 0.141)
-          }
         },
         PI / n,
       )
       drum(steel, 0, 1.928, 0, 1.05, 0.167, 1.106, 16)
       band(led, 1.084, 1.973, 0.084, 0.034, 24)
       roof(0, 2.091, 0, 2.286, 2.24, 0.637)
-      drum(steel, 0, 0.489, 0, 0.149, 0.478, 0.14, 12)
-      drum(trim, 0, 0.746, 0, 0.434, 0.08, 0.428, 16)
-      drum(glass, 0, 0.793, 0, 0.381, 0.021, 0.382, 16)
-      band(trim, 0.146, 0.806, 0.012, 0.012, 24)
-      radial(12, 0.27, 0.805, (i) => plate(i % 3 ? alloy : led, 0, 0, 0, 0.023, 0.009, i % 3 ? 0.069 : 0.137))
+      shelterBays(n)
+      if (river) rainBowl()
+      else if (snow) stove()
+      else if (dune) fountain()
+      else weatherDial()
       radial(
         n,
         0.915 * cos(PI / n),

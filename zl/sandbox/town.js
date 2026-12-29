@@ -255,6 +255,39 @@ function leaveLink() {
   }
   scene.home()
 }
+const mapArea = $('board').parentElement
+function expandMap(on) {
+  mapArea.parentElement.classList.toggle('expanded', on)
+  app.querySelector('header').inert = on
+  const button = $('expandMap')
+  button.setAttribute('aria-pressed', String(on))
+  button.title = on ? '退出大图' : '放大沙盘'
+  button.setAttribute('aria-label', button.title)
+  button.focus({ preventScroll: true })
+}
+$('expandMap').onclick = () => expandMap(!mapArea.parentElement.classList.contains('expanded'))
+document.addEventListener('keydown', (e) => {
+  if (
+    e.key !== 'Escape' ||
+    !mapArea.parentElement.classList.contains('expanded') ||
+    document.querySelector('dialog[open]')
+  )
+    return
+  e.preventDefault()
+  expandMap(false)
+})
+$('captureScene').onclick = async () => {
+  const photo = $('captureScene')
+  const name = town.id + '-' + activeLook() + '-' + phase + '-scene.png'
+  photo.disabled = true
+  try {
+    download(await scene.photograph(), 'image/png', name)
+  } catch (e) {
+    showDialog('无法保存场景', el('p', e.message))
+  } finally {
+    photo.disabled = false
+  }
+}
 $('home').onclick = leaveLink
 $('plus').onclick = () => scene.zoom(1.22)
 $('minus').onclick = () => scene.zoom(1 / 1.22)

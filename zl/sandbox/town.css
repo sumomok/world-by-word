@@ -1031,3 +1031,143 @@ body[data-phase='night'] #daylight button[data-phase='night'][aria-pressed='true
   background: var(--ink);
   color: white;
 }
+
+/* Full-window composition is also available in file: pages and on touch screens. */
+.map {
+  container-type: size;
+}
+main.expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+main.expanded aside,
+main:not(.expanded) #captureScene,
+#expandMap[aria-pressed='false'] .lucide-minimize-2,
+#expandMap[aria-pressed='true'] .lucide-maximize-2 {
+  display: none;
+}
+.mapActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#expandMap {
+  pointer-events: auto;
+  background: #fffef7f2;
+  color: var(--green);
+  border: 1px solid #ffffff88;
+  box-shadow: var(--float);
+  border-radius: 22px;
+  padding: 10px;
+}
+body[data-phase='night'] #expandMap {
+  background: #182c40eb;
+  color: #ebf4ff;
+  border-color: #779fc052;
+}
+#captureScene {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--green);
+  color: white;
+  padding-inline: 4px;
+  font-size: 10px;
+}
+body[data-phase='night'] #captureScene {
+  color: #10342c;
+}
+@media (max-width: 850px) {
+  .mapActions {
+    gap: 4px;
+  }
+  #expandMap {
+    padding: 6px;
+  }
+  #expandMap svg {
+    width: 15px;
+    height: 15px;
+  }
+}
+@media (max-width: 850px) and (min-width: 580px) and (max-height: 520px) {
+  main {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) 272px;
+  }
+  #daylight {
+    flex-direction: column;
+  }
+  #daylight span,
+  .designBar svg,
+  #effects svg,
+  #stats svg {
+    display: none;
+  }
+  .designBar,
+  .tabs {
+    padding-inline: 2px;
+  }
+  .designBar {
+    margin-inline: 4px;
+  }
+  #looks button,
+  #showcase {
+    font-size: 11px;
+    padding-inline: 3px;
+  }
+  .tabs {
+    gap: 3px;
+  }
+}
+@container (max-width:370px) {
+  #stats div {
+    padding: 0 3px;
+  }
+  #effects svg {
+    display: none;
+  }
+  #effects {
+    padding: 6px;
+    font-size: 11px;
+  }
+}
+@container (max-height:305px) {
+  .tools {
+    top: 44px;
+    padding: 2px;
+  }
+  .tools button {
+    padding: 5px;
+  }
+  .tools button svg {
+    width: 15px;
+    height: 15px;
+  }
+  #action:not(.idle) div {
+    gap: 0 5px;
+  }
+  #action:not(.idle) small {
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+  #action:not(.idle) b {
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+}
+@container (max-height:260px) {
+  .tools {
+    display: flex;
+    gap: 1px;
+  }
+  #action:not(.idle) small {
+    display: none;
+  }
+  #daylight {
+    flex-direction: row;
+    top: 44px;
+  }
+}

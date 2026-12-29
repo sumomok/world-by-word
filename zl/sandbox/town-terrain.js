@@ -1,3 +1,4 @@
+import { vegetation } from './town-framing.js'
 import * as T from 'three'
 
 // Separate palettes for the land, indirect light and the distant sky. A town
@@ -419,25 +420,12 @@ function workshop(group) {
   const textures = []
   // Keep vegetation instanced, but retain cluster IDs so a whole tree (not
   // arbitrary leaves) can step out of a close-up sight line.
-  const clusters = []
+  const addTree = vegetation(group)
   let cluster
-  const empty = new T.Matrix4().makeScale(0, 0, 0)
   function grove(x, z, height, create) {
-    cluster = { x, z, height, hidden: false, parts: [] }
-    clusters.push(cluster)
+    cluster = addTree(x, z, height * 1.35)
     create(x, z, height)
     cluster = undefined
-  }
-  group.userData.sightline = (blocks) => {
-    for (const tree of clusters) {
-      const hidden = !!blocks?.(tree.x, tree.z, tree.height * 1.35)
-      if (tree.hidden === hidden) continue
-      tree.hidden = hidden
-      for (const [mesh, i, m] of tree.parts) {
-        mesh.setMatrixAt(i, hidden ? empty : m)
-        mesh.instanceMatrix.needsUpdate = true
-      }
-    }
   }
   group.userData.disposeMaps = () => textures.forEach((t) => t.dispose())
   function use(t, repeats = 1) {

@@ -1,3 +1,4 @@
+import { viewBounds, fitView, vegetation } from './town-framing.js'
 import * as T from 'three'
 import { alleyModels } from './town-alleys.js'
 import { routeOverlay } from './town-traces.js'
@@ -96,6 +97,8 @@ function landscape(theme) {
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   const pick = (values) => values[Math.floor(random() * values.length)]
   const batches = new Map()
+  const addTree = vegetation(group)
+  let cluster
   function shape(type) {
     const rows = []
     batches.set(type, rows)
@@ -105,7 +108,7 @@ function landscape(theme) {
         new T.Quaternion().setFromEuler(new T.Euler(rx, ry, rz, 'YXZ')),
         V(w, h, d),
       )
-      rows.push({ matrix, color })
+      rows.push({ matrix, color, cluster })
     }
   }
   const box = shape('box'),
@@ -148,6 +151,7 @@ function landscape(theme) {
       }
     }
   function tree(x, z, size) {
+    cluster = addTree(x, z, size * (snow ? 1.91 : dune ? 1.4 : 1.79))
     const trunk = snow ? '#705444' : dock
     pillar(trunk, x, 0.37 * size, z, 0.17 * size, 1.4 * size, 0.17 * size)
     if (dune) {
@@ -198,6 +202,7 @@ function landscape(theme) {
         )
       }
     }
+    cluster = undefined
   }
   function cloud(x, y, z, s) {
     for (let i = -2; i <= 2; i++) {
@@ -427,7 +432,8 @@ function landscape(theme) {
   batches.forEach((rows, type) => {
     if (!rows.length) return
     const mesh = new T.InstancedMesh(shapes[type](), mat, rows.length)
-    rows.forEach(({ matrix, color }, i) => {
+    rows.forEach(({ matrix, color, cluster }, i) => {
+      cluster?.parts.push([mesh, i, matrix])
       mesh.setMatrixAt(i, matrix)
       mesh.setColorAt(i, new T.Color(color))
     })
@@ -538,10 +544,17 @@ function stampShadows(mesh, plots, style) {
 // viewing corridor. Keep their plots selectable and restore original finishes
 // on orbit, zoom-out or exit.
 function obscure(model, fade) {
-  if (!!model.userData.faded === fade) return
+  if (!!model.userData.faded === fade) return false
   model.userData.faded = fade
   model.traverse((obj) => {
     if (!obj.isMesh) return
+    if (fade) {
+      obj.userData.oldShadow = obj.castShadow
+      obj.castShadow = false
+    } else {
+      obj.castShadow = obj.userData.oldShadow
+      delete obj.userData.oldShadow
+    }
     for (const m of [obj.material].flat()) {
       if (fade) {
         m.userData.restore = { transparent: m.transparent, opacity: m.opacity, depthWrite: m.depthWrite }
@@ -555,6 +568,7 @@ function obscure(model, fade) {
       m.needsUpdate = true
     }
   })
+  return true
 }
 
 export function createTownScene(canvas, makeModel, onCell) {
@@ -652,19 +666,23 @@ export function createTownScene(canvas, makeModel, onCell) {
         const flat = Math.hypot(along.x, along.z)
         const blocks = (x, z, h) => {
           if (groupSites?.some((p) => p.x === x && p.z === z)) return false
-          if (camera.zoom < (groupSites ? 1.9 : 3.25)) return false
-          return (groupSites ?? [controls.target]).some((target) => {
+          if (camera.zoom < (groupSites ? 1.65 : 1.92)) return false
+          return (groupSites ?? [inspecting.position]).some((target) => {
             const dx = x - target.x,
               dz = z - target.z
             const depth = (dx * along.x + dz * along.z) / flat
             const side = (dx * along.z - dz * along.x) / flat
-            return depth > 0.95 && Math.abs(side) < 1.75 && h > (depth * along.y) / flat + 0.04
+            return (
+              depth > 0.88 &&
+              Math.abs(side) < 2.02 &&
+              h > (Math.max(0, depth - 0.91) * along.y) / flat + 0.04
+            )
           })
         }
-        terrain?.userData.sightline?.(blocks)
+        if (terrain?.userData.sightline?.(blocks)) renderer.shadowMap.needsUpdate = true
         for (const { model, bounds } of plots.values()) {
           const hide = model !== inspecting && blocks(model.position.x, model.position.z, bounds.max.y)
-          obscure(model, hide)
+          if (obscure(model, hide)) renderer.shadowMap.needsUpdate = true
         }
       }
       // Keep the connection strokes thin at inspection scale. The anchors
@@ -697,8 +715,9 @@ export function createTownScene(canvas, makeModel, onCell) {
     if (!inspecting && !groupSites) return
     groupSites = groupKey = groupCells = undefined
     inspecting = undefined
-    terrain?.userData.sightline?.()
-    for (const { model } of plots.values()) obscure(model, false)
+    if (terrain?.userData.sightline?.()) renderer.shadowMap.needsUpdate = true
+    for (const { model } of plots.values())
+      if (obscure(model, false)) renderer.shadowMap.needsUpdate = true
   }
   function home() {
     endInspect()
@@ -709,52 +728,48 @@ export function createTownScene(canvas, makeModel, onCell) {
     controls.update()
     draw()
   }
-  function inspect({ x, z }) {
-    endInspect()
-    const entry = plots.get(key(x, z))
-    inspecting = ghost?.userData.plot.x === x && ghost.userData.plot.z === z ? ghost : entry?.model
-    const size = inspecting ? new T.Box3().setFromObject(inspecting).getSize(V()) : V(2, 2, 2)
-    const pitch = 0.53,
-      yaw = 0.46
-    const depth = size.x * Math.sin(yaw) + size.z * Math.cos(yaw)
-    const height = size.y * Math.cos(pitch) + depth * Math.sin(pitch)
-    const width = size.x * Math.cos(yaw) + size.z * Math.sin(yaw)
-    controls.target.set(centre(x), size.y * 0.48, centre(z))
-    camera.position
-      .copy(controls.target)
-      .add(
-        V(
-          Math.sin(yaw) * Math.cos(pitch),
-          Math.sin(pitch),
-          Math.cos(yaw) * Math.cos(pitch),
-        ).multiplyScalar(44),
-      )
-    const fitHeight = ((camera.top - camera.bottom) * 0.65) / Math.max(2.8, height)
-    const fitWidth = ((camera.right - camera.left) * 0.71) / Math.max(2.8, width)
-    camera.zoom = Math.min(fitHeight, fitWidth, controls.maxZoom)
+  function frameModels(objects, yaw, pitch, group = false) {
+    const direction = V(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
+    camera.position.copy(direction).multiplyScalar(44)
+    camera.lookAt(0, 0, 0)
+    const bounds = viewBounds(objects, camera.quaternion)
+    const rect = canvas.getBoundingClientRect()
+    const upper = canvas.parentElement?.querySelector('.top')?.getBoundingClientRect()
+    const lower = canvas.parentElement?.querySelector('#action')?.getBoundingClientRect()
+    const hud = {
+      width: rect.width,
+      height: rect.height,
+      top: upper ? Math.max(0, upper.bottom - rect.top) : 0,
+      bottom: lower ? Math.max(0, rect.bottom - lower.top) : 0,
+    }
+    const fit = fitView(bounds, camera, hud, controls, group)
+    if (!fit) {
+      home()
+      return
+    }
+    camera.zoom = fit.zoom
+    controls.target.copy(fit.target)
+    camera.position.copy(fit.target).addScaledVector(direction, 44)
     camera.updateProjectionMatrix()
     controls.update()
     draw()
   }
+  function objectAt({ x, z }) {
+    return ghost?.userData.plot.x === x && ghost.userData.plot.z === z
+      ? ghost
+      : plots.get(key(x, z))?.model
+  }
+  function inspect(cell) {
+    endInspect()
+    inspecting = objectAt(cell)
+    if (inspecting) frameModels([inspecting], 0.46, 0.53)
+    else home()
+  }
   // Select a bearing that separates the linked facades horizontally.
-  // Fit in camera space, so rows and columns get the same visible margin.
   function frameGroup(cells) {
     endInspect()
     groupCells = cells
     groupSites = cells.map((p) => V(centre(p.x), 0, centre(p.z)))
-    const bounds = new T.Box3()
-    for (const p of cells) {
-      const m =
-        ghost?.userData.plot.x === p.x && ghost.userData.plot.z === p.z
-          ? ghost
-          : plots.get(key(p.x, p.z))?.model
-      if (m) bounds.expandByObject(m, true)
-    }
-    if (bounds.isEmpty()) {
-      endInspect()
-      return
-    }
-    const center = bounds.getCenter(V())
     let yaw = 0.25,
       best = -Infinity
     for (let i = -12; i < 12; i++) {
@@ -768,46 +783,7 @@ export function createTownScene(canvas, makeModel, onCell) {
         best = score
       }
     }
-    const pitch = best < 2.6 ? 0.84 : 0.64
-    controls.target.copy(center)
-    camera.position
-      .copy(center)
-      .addScaledVector(V(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)), 44)
-    controls.update()
-    camera.updateMatrixWorld()
-    const size = V()
-    const projected = new T.Box3()
-    for (const p of cells) {
-      const obj =
-        ghost?.userData.plot.x === p.x && ghost.userData.plot.z === p.z
-          ? ghost
-          : plots.get(key(p.x, p.z))?.model
-      if (obj)
-        projected.union(new T.Box3().setFromObject(obj, true).applyMatrix4(camera.matrixWorldInverse))
-    }
-    projected.getSize(size)
-    const middle = projected.getCenter(V()).applyMatrix4(camera.matrixWorld).sub(center)
-    camera.position.add(middle)
-    controls.target.add(middle)
-    // On a phone the action bar may wrap into three rows. Fit between
-    // the actual HUD edges and offset the aim, not just the magnification.
-    const rect = canvas.getBoundingClientRect()
-    const upper = canvas.parentElement?.querySelector('.top')?.getBoundingClientRect()
-    const lower = canvas.parentElement?.querySelector('#action')?.getBoundingClientRect()
-    const h = Math.max(rect.height, 1)
-    const top = upper ? Math.max(0, upper.bottom - rect.top) : 0
-    const bottom = lower ? Math.max(0, rect.bottom - lower.top) : 0
-    const fill = Math.max(0.25, 1 - (top + bottom) / h)
-    const fitH = ((camera.top - camera.bottom) * Math.min(0.69, fill * 0.91)) / Math.max(3, size.y)
-    const fitW = ((camera.right - camera.left) * (rect.width < 500 ? 0.71 : 0.81)) / Math.max(3, size.x)
-    camera.zoom = T.MathUtils.clamp(Math.min(fitH, fitW), controls.minZoom, controls.maxZoom)
-    const shift = ((camera.top - camera.bottom) * (top - bottom)) / (2 * h * camera.zoom)
-    const offset = V(0, shift, 0).applyQuaternion(camera.quaternion)
-    camera.position.add(offset)
-    controls.target.add(offset)
-    camera.updateProjectionMatrix()
-    controls.update()
-    draw()
+    frameModels(cells.map(objectAt).filter(Boolean), yaw, best < 2.6 ? 0.84 : 0.64, true)
   }
   function zoom(factor) {
     camera.zoom = T.MathUtils.clamp(camera.zoom * factor, controls.minZoom, controls.maxZoom)
@@ -829,7 +805,7 @@ export function createTownScene(canvas, makeModel, onCell) {
       const previous = groupKey
       frameGroup(groupCells)
       groupKey = previous
-    }
+    } else if (inspecting) frameModels([inspecting], 0.46, 0.53)
     draw()
   }
   const observer = new ResizeObserver(resize)
@@ -940,8 +916,10 @@ export function createTownScene(canvas, makeModel, onCell) {
         : ghost?.userData.plot.x === inspectPlot.x && ghost.userData.plot.z === inspectPlot.z
           ? ghost
           : null
-      if (obj) inspecting = obj
-      else endInspect()
+      if (obj) {
+        inspecting = obj
+        if (styleChanged) frameModels([inspecting], 0.46, 0.53)
+      } else endInspect()
     }
     const targetKey = framed?.map((p) => key(p.x, p.z)).join('-')
     if (framed && (groupKey !== targetKey || styleChanged || changed)) {
@@ -1016,6 +994,33 @@ export function createTownScene(canvas, makeModel, onCell) {
     const p = hit(e)
     if (p) onCell(p.x, p.z)
   })
+  // Use the current camera and lighting. Do not capture the DOM or
+  // include plot markers, interaction hints, or highlighted paths.
+  function photograph() {
+    const size = renderer.getSize(new T.Vector2())
+    const pixelRatio = renderer.getPixelRatio()
+    const longest = Math.max(size.x, size.y)
+    if (!longest || disposed) throw Error('请在可见的沙盘中取景。')
+    const hidden = [hoverMark, focusMark, links].filter((o) => o?.visible)
+    for (const { model } of plots.values()) if (model.visible && model.userData.faded) hidden.push(model)
+    try {
+      for (const obj of hidden) obj.visible = false
+      const ratio = Math.min(2560, renderer.capabilities.maxTextureSize) / longest
+      renderer.setDrawingBufferSize(size.x, size.y, ratio)
+      renderer.render(scene, camera)
+      // Snapshot the pixels before restoring the live drawing buffer.
+      return new Promise((resolve, reject) =>
+        canvas.toBlob((blob) => {
+          if (blob) resolve(blob)
+          else reject(Error('浏览器无法编码此画面。'))
+        }, 'image/png'),
+      )
+    } finally {
+      renderer.setDrawingBufferSize(size.x, size.y, pixelRatio)
+      for (const obj of hidden) obj.visible = true
+      draw()
+    }
+  }
   function dispose() {
     disposed = true
     if (frame) cancelAnimationFrame(frame)
@@ -1033,5 +1038,5 @@ export function createTownScene(canvas, makeModel, onCell) {
     plots.clear()
     renderer.dispose()
   }
-  return { update, home, zoom, inspect, dispose }
+  return { update, home, zoom, inspect, photograph, dispose }
 }

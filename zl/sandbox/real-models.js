@@ -1540,7 +1540,9 @@ export function buildRealModel(theme, building) {
           }
         })
       } else if (snow) {
-        cyl(wood, 0, 0, 0, q, h, 0.013, 8)
+        // End the trunk inside the tapered crown instead of leaving an
+        // exposed pole above the last snow-covered whorl.
+        cyl(wood, 0, 0, 0, q, h * 0.849, 0.013, 8)
         for (let i = 0; i < 6; i++) {
           const r = h * (0.227 - 0.029 * i)
           cyl(vary(leaf, 0.3), 0, h * (0.19 + i * 0.118), 0, r, r * 1.326, 0, 10)
@@ -1551,7 +1553,7 @@ export function buildRealModel(theme, building) {
             rock(tone(leaf, 0.82), x, t, z, r * 0.73, r * 0.503, r * 0.731)
             rock(ice, x, t + 0.041, z, r * 0.702, r * 0.393, r * 0.693)
           })
-          cyl(ice, 0, h * (0.219 + i * 0.118), 0, r * 0.94, r * 1.38, 0, 10)
+          cyl(ice, 0, h * (0.219 + i * 0.118), 0, r * 0.94, r * (i === 5 ? 2.31 : 1.38), 0, 10)
         }
       } else {
         const bloom = river && form === 'garden'
@@ -1594,6 +1596,463 @@ export function buildRealModel(theme, building) {
       }
     })
   }
+  // The channel discharges horizontally. As it falls the jet accelerates
+  // and narrows; the impact point sets the centre of the ripples below.
+  function spill(x, y, z, level, run, r, tint = water) {
+    const drop = y - level
+    const point = (t) => [x, y - drop * t * t, z + run * t]
+    for (let i = 0; i < 16; i++) {
+      const speed = hypot(1, (2 * drop * i) / (16 * run))
+      rod(tint, point(i / 16), point((i + 1) / 16), r / Math.sqrt(speed), 10, false)
+    }
+    for (const size of [0.061, 0.121]) hoop(tone(tint, 1.51), point(1), axleX, axleZ, size, 0.007, 24)
+  }
+
+  function fishpond() {
+    base(0, 0, 0, 2.314, 0.118, 2.302, 1)
+    const level = 0.173
+    box(water, 0, 0.142, 0, 2.201, 0.062, 2.191)
+    cardinal(0, 0, 0, 2.229, 2.226, (w) => {
+      line(10, w, (u) => {
+        box(vary(slate), u, 0.177, 0, 0.22, 0.151, 0.113)
+        box(vary(stone), u, 0.248, 0, 0.219, 0.047, 0.153)
+      })
+    })
+    // A split-bamboo lifting net: four bent spars stretch a hanging
+    // two-way mesh from a pivoted lever over the fish run.
+    const boom = [
+      [0.184, 1.089, -0.277],
+      [1.201, 0.608, -0.277],
+    ]
+    rod(oak, ...boom, 0.032, 10)
+    rod(iron, [0.889, 0.758, -0.366], [0.889, 0.758, -0.183], 0.019, 8)
+    for (const s of sides) {
+      beam(woodDark, [0.889, 0.296, -0.279 + s * 0.194], [0.89, 0.798, -0.279 + s * 0.029], 0.047)
+      beam(oak, [0.889, 0.434, -0.279 + s * 0.155], [1.108, 0.431, -0.279 + s * 0.155], 0.033)
+    }
+    rod(hemp, [1.164, 0.626, -0.277], [1.164, 0.474, -0.277], 0.009)
+    rock(slate, 1.164, 0.439, -0.277, 0.137, 0.147, 0.136)
+    place(0.184, 0, -0.277, 0.184, () => {
+      const net = material('fabric', 0x94734c)
+      const p = (x, z) => [x * 0.301, 0.148 + 0.071 * (x * x + z * z), z * 0.301]
+      rod(hemp, [0, 1.088, 0], [0, 0.792, 0], 0.009)
+      for (const s of sides) {
+        const rib = (u) => [0.301 * u, 0.787 - 0.498 * u * u, 0.301 * u * s]
+        for (let j = -7; j < 7; j++) rod(oak, rib(j / 7), rib((j + 1) / 7), 0.011, 6, false)
+        for (let j = -5; j < 5; j++) {
+          rod(hemp, p(s, j / 5), p(s, (j + 1) / 5), 0.008, 5, false)
+          rod(hemp, p(j / 5, s), p((j + 1) / 5, s), 0.008, 5, false)
+        }
+      }
+      for (let i = -5; i <= 5; i++)
+        for (let j = -4; j < 4; j++) {
+          rod(net, p(i / 6, j / 4), p(i / 6, (j + 1) / 4), 0.0037, 4, false)
+          rod(net, p(j / 4, i / 6), p((j + 1) / 4, i / 6), 0.0037, 4, false)
+        }
+    })
+    // A planked service walk is borne by stringers and paired piles.
+    for (const x of [0.707, 1.068]) {
+      box(woodDark, x, 0.269, 0.034, 0.059, 0.071, 2.193)
+      for (const z of [-0.934, -0.277, 0.522, 1.032]) {
+        cyl(wood, x, 0.098, z, 0.048, 0.363, 0.045, 10)
+        for (const t of [0.39, 0.414]) cyl(hemp, x, t, z, 0.051, 0.017, 0.051, 10)
+      }
+    }
+    line(16, 2.257, (u) => box(vary(oak), 0.888, 0.319, u, 0.519, 0.043, 0.135))
+    place(1.068, 0.338, -0.019, PI / 2, () => rail(2.053, 0.231, 0.025))
+    basket(0.882, 0.338, 0.771, 0.241, straw)
+    basket(0.887, 0.338, -0.803, 0.237, leaf)
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.4
+      rock(
+        vary(stone),
+        -0.721 + 0.281 * cos(a),
+        0.19,
+        -0.776 + 0.186 * sin(a),
+        0.425,
+        0.295 + 0.172 * rand(),
+        0.415,
+        a,
+      )
+    }
+    tree(-0.691, 0.278, -0.711, 1.16)
+    // Koi follow curved paths, with a narrow tail wrist, paired fins
+    // and a broken white saddle, clear of the net and walkway.
+    const koi = (x, z, angle, c) => {
+      place(x, level + 0.006, z, angle, () => {
+        round(c, 0, 0, 0, 0.249, 0.078, 0.096)
+        round(cream, -0.031, 0.026, 0, 0.073, 0.035, 0.09)
+        for (const s of sides) {
+          rock(black, 0.086, 0.017, 0.029 * s, 0.017)
+          blade(c, -0.088, 0, 0, -PI / 2 + s * 0.454, 0.035, 0.128, 0.011)
+          blade(c, 0.045, 0.002, 0.021 * s, s > 0 ? -0.562 : -2.579, 0.024, 0.084, 0.007)
+        }
+      })
+    }
+    koi(-0.674, 0.038, 0.963, sienna)
+    koi(-0.422, -0.212, 0.449, cream)
+    koi(-0.358, 0.279, -0.612, straw)
+    koi(0.032, 0.493, -0.207, sienna)
+    koi(0.392, 0.264, 0.534, cream)
+    koi(0.233, 0.809, -2.614, straw)
+    for (let i = 0; i < 6; i++) {
+      const a = i * 2.39,
+        x = -0.668 + 0.212 * cos(a),
+        z = 0.742 + 0.194 * sin(a)
+      cyl(vary(leaf), x, level - 0.003, z, 0.103, 0.01, 0.113, 12)
+      if (i % 2 === 0)
+        circle(7, (u) => blade(material('leaf', 0xeaa29b), x, 0.179, z, u, 0.027, 0.069, 0.042))
+      if (i === 2 || i === 4)
+        for (let j = 0; j < 5; j++)
+          blade(vary(leaf), x, 0.174, z, a + j * 1.22, 0.025, 0.145, 0.241 + 0.167 * rand())
+    }
+  }
+
+  function cistern() {
+    // An open-top aqueduct feeds the cistern. Wedge-shaped voussoirs
+    // span the three clear openings between the four abutments.
+    base(0, 0, -0.076, 2.352, 0.161, 2.307, 2)
+    for (let i = 0; i < 4; i++) {
+      const x = (i - 1.5) * 0.697
+      base(x, 0.157, -0.95, 0.222, 0.722, 0.326, 5, wall)
+      box(cream, x, 0.846, -0.95, 0.264, 0.072, 0.37)
+      box(blue, x, 0.794, -0.95, 0.237, 0.047, 0.352)
+      box(roof, x, 1.157, -0.954, 0.204, 0.591, 0.29)
+    }
+    for (const x of [-0.697, 0, 0.697]) {
+      for (let i = 0; i < 11; i++) {
+        const p = (t, r, d) => [x + r * cos(PI * t), 0.874 + r * sin(PI * t), -0.95 + d]
+        const a = i / 11 + 0.001,
+          b = (i + 1) / 11 - 0.001
+        const keystone = i === 5
+        const profile = (z) => [
+          p(a, 0.231, z),
+          p(a, keystone ? 0.369 : 0.346, z),
+          p(b, keystone ? 0.369 : 0.346, z),
+          p(b, 0.231, z),
+        ]
+        const front = profile(keystone ? 0.195 : 0.165),
+          back = profile(-0.165)
+        // The spandrel fills the wedge up to the lintel on both sides.
+        for (const side of sides) {
+          const c = p(a, 0.29, side * 0.137),
+            d = p(b, 0.29, side * 0.137)
+          const A = [c[0], 1.205, c[2]],
+            B = [d[0], 1.205, d[2]]
+          if (side === 1) quad(wall, c, A, B, d)
+          else quad(wall, d, B, A, c)
+        }
+        const tint = keystone ? blue : i % 2 ? wall : cream
+        quad(tint, ...front)
+        quad(tint, ...[...back].reverse())
+        for (let j = 0; j < 4; j++) {
+          const k = (j + 1) % 4
+          quad(tint, back[j], back[k], front[k], front[j])
+        }
+      }
+    }
+    box(wall, 0, 1.268, -0.95, 2.338, 0.172, 0.319)
+    box(water, 0, 1.378, -0.95, 2.328, 0.073, 0.168)
+    box(roof, 0, 1.418, -1.09, 2.387, 0.163, 0.118)
+    for (const s of sides) {
+      box(roof, 0.687 * s, 1.418, -0.821, 1.005, 0.163, 0.128)
+      box(cream, 0.681 * s, 1.514, -0.82, 1.016, 0.043, 0.148)
+      box(cream, 0.699 * s, 1.489, -1.089, 1.033, 0.052, 0.139)
+      for (let j = 0; j < 9; j++)
+        box(
+          j % 2 ? brass : cream,
+          s * (0.248 + 0.108 * j),
+          1.412,
+          -0.751,
+          0.059,
+          0.059,
+          0.019,
+          0,
+          0,
+          PI / 4,
+        )
+      box(roof, s * 0.159, 1.404, -0.676, 0.067, 0.13, 0.419)
+      box(wall, 1.157 * s, 1.405, -0.953, 0.069, 0.151, 0.273)
+    }
+    // A riser delivers water to the elevated channel at its left end.
+    cyl(bronze, -1.176, 0.161, -0.942, 0.052, 1.468, 0.052)
+    rod(bronze, [-1.176, 1.609, -0.942], [-0.89, 1.609, -0.942], 0.048, 12)
+    cyl(bronze, -0.902, 1.493, -0.942, 0.046, 0.134)
+    cyl(water, -0.902, 1.401, -0.942, 0.028, 0.116)
+    for (const h of [0.333, 0.686, 1.176, 1.529]) cyl(brass, -1.176, h, -0.942, 0.061, 0.029)
+    box(cream, 0, 1.333, -0.643, 0.399, 0.071, 0.391)
+    box(water, 0, 1.392, -0.659, 0.252, 0.048, 0.427)
+    // Stepped glazed lip, alternating stone wall courses and a row of
+    // triangular tile inlays follow the same polygon as the waterline.
+    const level = 0.624
+    place(0, 0, 0.177, 0, () => {
+      lathe(
+        wall,
+        0,
+        0.157,
+        0,
+        [
+          [0, 0.994],
+          [0.072, 1.023],
+          [0.106, 0.951],
+          [0.431, 0.951],
+          [0.485, 1.024],
+          [0.552, 1.024],
+          [0.552, 0.861],
+          [0.416, 0.861],
+        ],
+        32,
+      )
+      for (const y of [0.291, 0.481, 0.559]) cyl(blue, 0, y, 0, 0.954, 0.036, 0.954, 32)
+      cyl(water, 0, 0.589, 0, 0.881, level - 0.589, 0.881, 32)
+      circle(32, (a, i) => {
+        const p = (t, r, h) => [r * sin(t), h, r * cos(t)]
+        const b = a + TAU / 32
+        tri(
+          i % 2 ? blue : sienna,
+          p(a + 0.016, 0.958, 0.359),
+          p(b - 0.016, 0.958, 0.359),
+          p((a + b) / 2, 0.958, 0.467),
+        )
+        box(i % 4 ? cream : roof, 0.941 * sin(a), 0.715, 0.941 * cos(a), 0.178, 0.039, 0.163, 0, a)
+      })
+    })
+    // Thin falling sheet. Both sides share the rolled free edges,
+    // keeping the silhouette intact from behind the arcade.
+    const stream = (t, k) => [
+      0.024 * k * (1 - 0.234 * t),
+      1.406 - (1.406 - level) * t * t,
+      -0.45 + 0.441 * t + 0.012 * sin(1.84 * k) * sin(t * PI),
+    ]
+    for (let i = -5; i < 5; i++) {
+      for (let j = 0; j < 18; j++) {
+        const A = stream(j / 18, i),
+          B = stream(j / 18, i + 1),
+          C = stream((j + 1) / 18, i + 1),
+          D = stream((j + 1) / 18, i)
+        const tint = tone(water, i % 3 === 0 ? 1.23 : 0.95)
+        quad(tint, A, D, C, B)
+        quad(tint, B, C, D, A)
+        if (i === -5 || i === 4) rod(jade, i < 0 ? A : B, i < 0 ? D : C, 0.009, 6, false)
+      }
+    }
+    for (const size of [0.163, 0.224]) hoop(jade, [0, level, -0.018], axleX, axleZ, size, 0.009, 28)
+    for (const s of sides) {
+      base(s * 0.912, 0.141, 0.83, 0.394, 0.277, 0.389, 2)
+      vessel(s * 0.914, 0.414, 0.832, 0.429, s > 0 ? blue : sienna)
+      hoop(bronze, [s * 0.914, 0.661, 0.949], axleY, axleZ, 0.092, 0.018, 17)
+    }
+  }
+
+  function hotSpring() {
+    // Deep timber revetment keeps the water inside the rock edging.
+    const mineral = material('water', 0x76b4b6)
+    const level = 0.328
+    place(0, 0, -0.113, 0, () => {
+      cyl(stone, 0, 0, 0, 1.056, 0.281, 1.031, 32)
+      cyl(mineral, 0, 0.273, 0, 1.024, level - 0.273, 1.024, 32)
+      circle(34, (a, j) => {
+        const x = 1.025 * sin(a),
+          z = 1.025 * cos(a)
+        const h = 0.325 + 0.17 * rand()
+        rock(vary(stone, 0.363), x, 0.206, z, 0.393, h, 0.38, j)
+        if (abs(x) > 0.741 || z < -0.38) rock(ice, x, 0.223 + h * 0.331, z, 0.324, 0.149, 0.324, j)
+      })
+    })
+    // A submerged bench leads into the open side of the spring.
+    for (const z of [0.691, 0.951]) {
+      box(woodDark, 0, 0.389, z, 1.588, 0.071, 0.073)
+      for (const x of [-0.711, 0, 0.711]) cyl(wood, x, 0, z, 0.056, 0.421, 0.05, 10)
+    }
+    line(14, 1.739, (x) => box(vary(oak), x, 0.444, 0.824, 0.118, 0.049, 0.427))
+    for (let i = 0; i < 3; i++) {
+      const h = 0.421 - 0.141 * i
+      box(woodDark, 0, h * 0.5, 1.083 + 0.084 * i, 0.772, h, 0.094)
+      box(vary(oak), 0, h, 1.083 + 0.084 * i, 0.812, 0.039, 0.111)
+    }
+    box(woodDark, 0, 0.369, 0.586, 0.837, 0.094, 0.141)
+    for (const sign of sides) {
+      box(iron, sign * 0.358, 0.446, 0.656, 0.034, 0.184, 0.038)
+      box(iron, sign * 0.358, 0.413, 0.505, 0.034, 0.238, 0.038)
+      rod(iron, [sign * 0.358, 0.533, 0.507], [sign * 0.358, 0.533, 0.656], 0.02)
+    }
+    // The enclosed changing booth and slatted windbreak share a post line.
+    place(-0.254, 0, -0.769, 0, () => {
+      base(0, 0, 0, 1.356, 0.471, 0.667)
+      for (const s of sides) {
+        for (const t of sides) box(woodDark, s * 0.581, 0.954, 0.231 * t, 0.083, 1.031, 0.081)
+        box(wood, s * 0.581, 1.427, 0, 0.109, 0.085, 0.727)
+        place(0.603 * s, 0, 0, (s * PI) / 2, () => louvre(0, 1.011, 0, 0.379, 0.671))
+      }
+      for (const z of [-0.241, 0.241]) box(wood, 0, 1.412, z, 1.386, 0.118, 0.106)
+      line(14, 1.208, (x) => box(vary(wood), x, 0.933, -0.245, 0.081, 0.944, 0.051))
+      box(oak, 0, 0.737, 0.223, 1.133, 0.542, 0.049)
+      screen(0, 1.137, 0.225, 0.924, 0.393)
+      box(wood, 0, 0.966, 0.283, 1.213, 0.071, 0.113)
+      cover(0, 1.449, 0, 1.646, 0.884, 0.497)
+      lamp(0.491, 1.389, 0.311, 0.703)
+    })
+    place(-0.254, 0, -1.044, PI, () => {
+      louvre(0, 1.096, 0, 0.463, 0.301)
+      box(wood, 0, 0.931, 0.038, 0.549, 0.041, 0.134)
+      box(ice, 0, 0.959, 0.073, 0.53, 0.025, 0.062)
+    })
+    for (const side of sides) {
+      place(0.982 * side, 0, -0.244, (side * PI) / 2, () => {
+        for (const s of sides) box(woodDark, s * 0.513, 0.593, 0, 0.069, 1.186, 0.071)
+        line(12, 1.011, (x) => box(vary(wood), x, 0.782, 0, 0.071, 0.711, 0.036))
+        for (const h of [0.478, 0.984, 1.155]) box(oak, 0, h, 0, 1.137, 0.049, 0.078)
+        box(ice, 0, 1.204, 0, 1.176, 0.067, 0.123)
+      })
+    }
+    rock(stone, 0.728, 0.352, -0.755, 0.649, 0.707, 0.661)
+    tree(0.722, 0.516, -0.71, 1.373)
+    // Gravity chute delivers warm water from the mineral spring.
+    box(woodDark, -0.482, 0.73, -0.319, 0.151, 0.093, 0.457)
+    for (const s of sides) box(oak, -0.482 + 0.084 * s, 0.774, -0.312, 0.033, 0.126, 0.473)
+    box(mineral, -0.482, 0.787, -0.297, 0.136, 0.033, 0.431)
+    spill(-0.482, 0.787, -0.082, level, 0.174, 0.038, mineral)
+    for (let j = 0; j < 3; j++)
+      rod(
+        j === 1 ? cloth : linen,
+        [-0.83, 0.52, 0.708 + 0.118 * j],
+        [-0.492, 0.52, 0.708 + 0.118 * j],
+        0.054,
+        12,
+      )
+    place(0.625, 0.466, 0.837, 0, () => {
+      lathe(
+        oak,
+        0,
+        0,
+        0,
+        [
+          [0, 0],
+          [0, 0.128],
+          [0.197, 0.158],
+          [0.202, 0.137],
+          [0.144, 0.134],
+          [0.142, 0],
+        ],
+        18,
+      )
+      for (const h of [0.044, 0.141]) cyl(iron, 0, h, 0, 0.132 + 0.156 * h, 0.018, 0.138 + 0.156 * h, 18)
+      cyl(mineral, 0, 0.165, 0, 0.139, 0.01, 0.139, 18)
+      rod(oak, [0.094, 0.168, 0.043], [-0.151, 0.312, -0.08], 0.013)
+      cyl(wood, -0.139, 0.298, -0.074, 0.061, 0.044, 0.069, 12)
+    })
+  }
+
+  function swordPool() {
+    // A ceremonial blade is polished at the confluence of two channels.
+    // The spring rises behind the guard and spills from facing dragon heads.
+    terrace(0.19, 1.199)
+    lathe(
+      cream,
+      0,
+      0.176,
+      0,
+      [
+        [0, 0.945],
+        [0.083, 0.972],
+        [0.198, 0.981],
+        [0.237, 1.039],
+        [0.294, 1.039],
+        [0.296, 0.91],
+        [0.183, 0.91],
+      ],
+      40,
+    )
+    cyl(water, 0, 0.333, 0, 0.935, 0.086, 0.935, 40)
+    hoop(brass, [0, 0.389, 0], axleX, axleZ, 1.021, 0.017, 48)
+    circle(24, (a, i) => {
+      place(1.01 * sin(a), 0.171, 1.01 * cos(a), a, () => {
+        // Folded lotus petals brace the lip, with a gilt centre vein.
+        const A = [-0.106, 0.136, 0.001],
+          B = [0.106, 0.136, 0.001],
+          C = [0, 0.319, 0.076],
+          D = [0, 0.021, -0.067],
+          E = [0, 0.13, 0.079]
+        const col = i % 2 ? roof : jade
+        for (const [p, q] of [
+          [A, D],
+          [D, B],
+          [B, C],
+          [C, A],
+        ]) {
+          tri(col, p, q, E)
+          tri(trim, q, p, [0, 0.149, -0.037])
+        }
+        rod(brass, E, C, 0.009, 5, false)
+      })
+    })
+    for (const side of sides) {
+      place(side * 0.671, 0, -0.484, -side * 0.899, () => {
+        cyl(stone, 0, 0.166, 0, 0.219, 0.387, 0.198, 8)
+        cyl(brass, 0, 0.531, 0, 0.222, 0.056, 0.221, 12)
+        cyl(roof, 0, 0.581, 0, 0.161, 0.436, 0.144, 8)
+        round(cream, 0, 1.092, -0.031, 0.427, 0.419, 0.415)
+        for (let i = 0; i < 4; i++)
+          rock(i % 2 ? brass : roof, 0, 1.268 - i * 0.05, -0.077 - i * 0.057, 0.098, 0.137, 0.154)
+        for (const s of sides) {
+          for (let i = 0; i < 4; i++)
+            rock(
+              i % 2 ? stone : cream,
+              0.162 * s,
+              1.083 - i * 0.041,
+              0.012 - 0.059 * i,
+              0.129,
+              0.163,
+              0.151,
+            )
+          rod(brass, [s * 0.069, 1.218, 0.067], [s * 0.167, 1.263, 0.004], 0.027)
+          rock(bronze, s * 0.124, 1.202, 0.132, 0.147, 0.076, 0.103)
+        }
+        round(cream, 0, 1.086, 0.16, 0.268, 0.169, 0.329)
+        round(roof, 0, 1.083, 0.286, 0.267, 0.129, 0.114)
+        for (const s of sides) {
+          rock(black, s * 0.061, 1.112, 0.327, 0.046, 0.031, 0.033)
+          const curve = (t) => [
+            s * (0.071 + 0.131 * t),
+            1.071 - 0.086 * t + 0.036 * sin(PI * t * 1.7),
+            0.309 + 0.076 * t,
+          ]
+          for (let j = 0; j < 9; j++) rod(brass, curve(j / 9), curve((j + 1) / 9), 0.009, 6, false)
+        }
+        round(stone, 0, 0.924, 0.149, 0.248, 0.104, 0.296)
+        box(black, 0, 1.01, 0.126, 0.193, 0.099, 0.122)
+        for (const s of sides) {
+          rock(brass, 0.131 * s, 1.171, 0.074, 0.113, 0.084, 0.127)
+          rock(iron, 0.142 * s, 1.162, 0.126, 0.05)
+          rod(bronze, [0.071 * s, 1.211, -0.048], [0.121 * s, 1.421, -0.193], 0.035)
+          rod(brass, [0.121 * s, 1.418, -0.193], [0.127 * s, 1.566, -0.219], 0.02)
+          rock(jade, 0.089 * s, 1.113, 0.263, 0.082, 0.07, 0.079)
+          cyl(cream, s * 0.083, 0.951, 0.236, 0.004, 0.089, 0.024, 6)
+        }
+        spill(0, 0.992, 0.171, 0.419, 0.357, 0.029)
+      })
+    }
+    place(0, 0, 0.154, 0.183, () => {
+      rock(stone, 0, 0.41, 0, 0.476, 0.424, 0.541, 0.31)
+      cyl(brass, 0, 0.591, 0, 0.117, 0.047, 0.097)
+      place(0, 1.859, 0, 0, () => swordBlade(-1.311, 0.105))
+      box(brass, 0, 1.861, 0, 0.583, 0.069, 0.108)
+      box(roof, 0, 1.857, 0, 0.157, 0.157, 0.137, 0, 0, PI / 4)
+      for (const s of sides) rock(jade, 0, 1.857, s * 0.076, 0.099)
+
+      for (const s of sides) {
+        beam(brass, [s * 0.238, 1.851, 0], [s * 0.392, 1.994, 0], 0.073)
+        rock(jade, s * 0.382, 1.991, 0, 0.082, 0.122, 0.119)
+      }
+      cyl(woodDark, 0, 1.873, 0, 0.056, 0.393, 0.053, 12)
+      for (let i = 0; i < 7; i++) cyl(brass, 0, 1.918 + i * 0.049, 0, 0.058, 0.017, 0.058, 12)
+      hoop(brass, [0, 2.359, 0], axleX, axleY, 0.116, 0.027, 24)
+      rod(hemp, [0.024, 2.453, 0], [0.251, 2.181, 0], 0.012)
+      rock(brass, 0.251, 2.185, 0, 0.059)
+      cyl(cloth, 0.251, 2.043, 0, 0.053, 0.139, 0.017, 12)
+    })
+  }
+
   function pool() {
     base(0, 0, 0, 2.268, 0.183, 2.227, 2)
     box(snow ? material('water', 0x87bbc4) : water, 0, 0.183, 0, 2.11, 0.042, 2.114)
@@ -1602,6 +2061,535 @@ export function buildRealModel(theme, building) {
       box(trim, 0, 0.019, 0.042, w, 0.021, 0.017)
       line(22, w, (u, j) => box(j % 2 ? cream : roof, u, 0.123, 0.052, w * 0.038, 0.043, 0.017))
     })
+  }
+
+  function gongStand(x, y, z) {
+    place(x, y, z, 0, () => {
+      for (const s of sides) {
+        box(woodDark, 0.224 * s, 0.324, 0, 0.038, 0.648, 0.042)
+        box(oak, 0.224 * s, 0.026, 0, 0.083, 0.052, 0.289)
+        rod(hemp, [0.112 * s, 0.617, 0], [0.091 * s, 0.497, 0], 0.01)
+      }
+      box(wood, 0, 0.633, 0, 0.596, 0.061, 0.061)
+      rod(bronze, [0, 0.34, -0.019], [0, 0.34, 0.019], 0.193, 32)
+      hoop(brass, [0, 0.34, 0.016], axleX, axleY, 0.18, 0.015, 32)
+      round(brass, 0, 0.34, 0.022, 0.136, 0.136, 0.092)
+    })
+  }
+
+  // A fairground stage, with a raised timber apron for the performers.
+  // The lantern lines run down the aisles so the centre stays unobstructed.
+  function fairground() {
+    base(0, 0, 0, 2.377, 0.142, 2.395, 1)
+    for (let j = 0; j < 8; j++)
+      line(j % 2 ? 9 : 8, 2.331, (x) =>
+        box(
+          vary(stone, 0.24),
+          x,
+          0.15,
+          -0.128 + j * 0.173,
+          2.331 / (j % 2 ? 9 : 8) - 0.006,
+          0.024,
+          0.167,
+        ),
+      )
+    base(0, 0.138, -0.671, 2.074, 0.341, 0.974, 2)
+    line(18, 2.152, (x) => box(vary(oak), x, 0.492, -0.66, 0.116, 0.048, 1.053))
+    box(paint, 0, 0.457, -0.154, 2.162, 0.059, 0.063)
+    stairs(0, -0.135, 0.513, 0.532, 4)
+    for (const s of sides) {
+      place(s * 0.995, 0.509, -0.663, (s * PI) / 2, () => rail(0.937, 0.214, 0.065))
+      for (const z of [-1.045, -0.264]) {
+        const x = 0.939 * s
+        cyl(cream, x, 0.506, z, 0.082, 0.089, 0.061)
+        cyl(paint, x, 0.583, z, 0.051, 0.854, 0.045, 16)
+        cyl(brass, x, 0.627, z, 0.052, 0.032, 0.052, 16)
+        bracket(x, 1.309, z, z < -0.5 ? PI : 0)
+      }
+      box(wood, s * 0.94, 1.421, -0.655, 0.096, 0.067, 0.955)
+    }
+    box(paint, 0, 1.4, -0.266, 2.121, 0.112, 0.115)
+    box(brass, 0, 1.408, -0.205, 2.098, 0.031, 0.019)
+    box(woodDark, 0, 1.397, -1.05, 2.014, 0.131, 0.118)
+    cover(0, 1.435, -0.606, 2.362, 1.217, 0.452, true)
+    // Drapes leave a centre entrance. Folded pleats share their edges.
+    for (const s of sides) {
+      const point = (i, t) => [
+        s * (0.128 + 0.041 * i + 0.073 * sin(PI * t)),
+        1.371 - 0.835 * t,
+        -1.067 + 0.046 * cos(PI * i),
+      ]
+      for (let j = 0; j < 6; j++)
+        for (let i = 0; i < 16; i++) {
+          const a = point(i, j / 6),
+            b = point(i + 1, j / 6),
+            c = point(i + 1, (j + 1) / 6),
+            d = point(i, (j + 1) / 6)
+          const color = j === 5 || i === 0 ? linen : cloth
+          quad(color, a, b, c, d)
+          quad(color, d, c, b, a)
+        }
+      rod(wood, [s * 0.094, 1.363, -1.06], [s * 0.939, 1.363, -1.06], 0.017)
+      cyl(stone, s * 1.077, 0.161, 0.993, 0.089, 0.155, 0.062)
+      cyl(wood, s * 1.077, 0.305, 0.993, 0.026, 0.815, 0.021)
+      rock(brass, s * 1.077, 1.124, 0.993, 0.067, 0.104, 0.067)
+      const cord = (t) => [
+        s * (0.939 + 0.138 * t),
+        1.382 - 0.294 * t - 0.119 * sin(t * PI),
+        -0.238 + 1.231 * t,
+      ]
+      for (let i = 0; i < 12; i++) rod(hemp, cord(i / 12), cord((i + 1) / 12), 0.009, 5, false)
+      for (const j of [2, 6, 10]) lamp(...cord(j / 12), 0.805)
+      for (let i = 0; i < 2; i++)
+        place(s * 0.724, 0.159, 0.393 + 0.373 * i, 0, () => bench(0.636, 0.155, 0.184))
+    }
+    // A suspended bronze gong, and a double-skinned barrel drum.
+    gongStand(-0.592, 0.514, -0.492)
+    cyl(cloth, 0, 0.514, -0.584, 0.289, 0.012, 0.289, 28)
+    hoop(linen, [0, 0.526, -0.584], axleX, axleZ, 0.246, 0.008, 32)
+    circle(8, (a) =>
+      box(brass, 0.166 * sin(a), 0.526, -0.584 + 0.166 * cos(a), 0.056, 0.006, 0.056, 0, a + 0.785),
+    )
+    place(0.592, 0.515, -0.491, 0, () => {
+      corners((s, t) => beam(woodDark, [s * 0.138, 0, t * 0.139], [s * 0.096, 0.255, t * 0.093], 0.042))
+      lathe(
+        paint,
+        0,
+        0.197,
+        0,
+        [
+          [0, 0],
+          [0, 0.156],
+          [0.122, 0.193],
+          [0.244, 0.155],
+          [0.244, 0],
+        ],
+        20,
+      )
+      for (const y of [0.203, 0.43]) cyl(brass, 0, y, 0, 0.165, 0.023, 0.165, 20)
+      cyl(cream, 0, 0.449, 0, 0.152, 0.012, 0.152, 20)
+      circle(14, (a) =>
+        rod(
+          oak,
+          [sin(a) * 0.158, 0.213, cos(a) * 0.158],
+          [sin(a) * 0.19, 0.319, cos(a) * 0.19],
+          0.008,
+          5,
+        ),
+      )
+      for (const s of sides) rod(wood, [-0.129, 0.469, s * 0.057], [0.125, 0.469, s * 0.013], 0.009)
+    })
+    const wire = (t) => [t * 0.947, 1.373 - 0.105 * cos((t * PI) / 2), -0.257]
+    for (let i = -6; i < 6; i++) rod(hemp, wire(i / 6), wire((i + 1) / 6), 0.009, 5, false)
+    for (let i = -2; i <= 2; i++) lamp(...wire(i * 0.327), 0.751)
+  }
+
+  function auction() {
+    // A stepped horseshoe in cut stone. The two radial openings serve
+    // as the public aisle and the loading lane behind the scales.
+    terrace(0.158, 1.213, 2)
+    const sector = (a, b, r, R, y, h, shade) => {
+      const p = (t, u, H) => [u * sin(t), H, u * cos(t)]
+      const A = p(a, r, y),
+        B = p(a, R, y),
+        C = p(b, R, y),
+        D = p(b, r, y)
+      const E = plus(A, h),
+        F = plus(B, h),
+        G = plus(C, h),
+        H = plus(D, h)
+      quad(shade, E, F, G, H)
+      quad(shade, A, B, F, E)
+      quad(shade, B, C, G, F)
+      quad(shade, C, D, H, G)
+      quad(shade, D, A, E, H)
+      quad(shade, D, C, B, A)
+    }
+    for (let side = 0; side < 2; side++) {
+      for (let j = 0; j < 3; j++) {
+        const r = 0.57 + j * 0.196,
+          H = 0.141 + (j + 1) * 0.171,
+          n = 9 + j
+        for (let i = 0; i < n; i++) {
+          const p = (t) => side * PI + 0.685 + ((PI - 1.37) * t) / n
+          sector(p(i) + 0.002, p(i + 1) - 0.002, r, r + 0.192, 0.061, H - 0.061, vary(wall))
+          sector(p(i), p(i + 1), r - 0.016, r + 0.199, H, 0.029, cream)
+          if (j === 2)
+            sector(
+              p(i) + 0.048,
+              p(i + 1) - 0.022,
+              r - 0.003,
+              r + 0.176,
+              H + 0.029,
+              0.039,
+              i % 2 ? cloth : linen,
+            )
+        }
+      }
+    }
+    rug(0, 0.155, 0.831, 0.638, 0.373)
+    // A low stone step bridges the gap between the stage and the market.
+    stairs(0, 1.035, 0.158, 0.631, 2)
+    for (const s of sides) {
+      vessel(0.568 * s, 0.152, 0.753, 0.296, s > 0 ? blue : sienna)
+    }
+    circle(24, (a, j) =>
+      sector(a + 0.006, a + TAU / 24 - 0.006, 0.431, 0.54, 0.155, 0.019, j % 2 ? blue : cream),
+    )
+    cyl(mortar, 0, 0.157, 0, 0.418, 0.092, 0.417, 32)
+    cyl(blue, 0, 0.247, 0, 0.431, 0.031, 0.431, 32)
+    cyl(cream, 0, 0.276, 0, 0.408, 0.021, 0.408, 32)
+    // A brass balance has a pivot, two equal arms and three-point slings.
+    cyl(woodDark, 0, 0.291, -0.096, 0.141, 0.276, 0.106)
+    box(oak, 0, 0.58, -0.096, 0.586, 0.059, 0.341)
+    cyl(bronze, 0, 0.601, -0.096, 0.06, 0.062, 0.032)
+    cyl(brass, 0, 0.655, -0.096, 0.019, 0.404, 0.014)
+    rod(iron, [0, 1.016, -0.124], [0, 1.016, -0.036], 0.032, 12)
+    beam(brass, [-0.327, 1.014, -0.052], [0.327, 1.014, -0.052], 0.022)
+    for (const s of sides) {
+      const x = s * 0.251
+      circle(3, (a) =>
+        rod(hemp, [x, 1.014, -0.052], [x + 0.099 * sin(a), 0.769, -0.052 + 0.099 * cos(a)], 0.005, 5),
+      )
+      lathe(
+        brass,
+        x,
+        0.718,
+        -0.052,
+        [
+          [0, 0],
+          [0.018, 0.07],
+          [0.052, 0.112],
+          [0.058, 0.106],
+          [0.025, 0.065],
+          [0.011, 0],
+        ],
+        16,
+      )
+      if (s === 1) cyl(iron, x, 0.733, -0.052, 0.051, 0.063, 0.037)
+      else rock(jade, x, 0.76, -0.052, 0.128, 0.092, 0.097)
+      crate(0.282 * s, 0.151, -0.748, 0.319)
+    }
+    vessel(-0.284, 0.48, -0.75, 0.364, blue)
+    basket(0.285, 0.48, -0.753, 0.285, straw)
+    // The saddle canopy dips between four corner rings under tension.
+    // Its striped gores meet the edge ropes, not a rigid roof block.
+    const selvage = material('fabric', 0x216f72)
+    const sail = (i, j) => {
+      const u = i / 12,
+        v = j / 8
+      return [
+        (2 * u - 1) * (1.176 - 0.061 * sin(PI * v)),
+        1.38 +
+          0.312 * (1 - v) +
+          0.233 * (2 * u - 1) * (2 * v - 1) -
+          0.117 * sin(PI * u) -
+          0.072 * sin(PI * v),
+        -0.951 + 1.222 * v,
+      ]
+    }
+    for (let i = 0; i < 12; i++)
+      for (let j = 0; j < 8; j++) {
+        const A = sail(i, j),
+          B = sail(i + 1, j),
+          C = sail(i + 1, j + 1),
+          D = sail(i, j + 1)
+        const shade = j === 0 || j === 7 ? selvage : i % 4 < 2 ? cloth : linen
+        quad(shade, A, D, C, B)
+        quad(shade, B, C, D, A)
+        if (!j) rod(hemp, A, B, 0.013, 5, false)
+        if (j === 7) rod(brass, D, C, 0.014, 5, false)
+        if (!i || i === 11) rod(hemp, i ? B : A, i ? C : D, 0.013, 5, false)
+      }
+    for (const i of [0, 12])
+      for (const j of [0, 8]) {
+        const [x, y, z] = sail(i, j)
+        box(stone, x, 0.091, z, 0.148, 0.182, 0.151)
+        cyl(woodDark, x, 0.168, z, 0.038, y - 0.091, 0.022, 10)
+        cyl(bronze, x, y - 0.043, z, 0.048, 0.076, 0.048, 10)
+        rock(brass, x, y + 0.081, z, 0.083, 0.131, 0.083)
+      }
+    for (const i of [0, 12]) {
+      const [x, y, z] = sail(i, 0)
+      beam(wood, [x, 0.146, z], [x * 0.695, 0.124, -0.771], 0.089)
+      beam(oak, [x, 0.846, z], [x * 0.696, 0.115, -0.773], 0.045)
+      box(stone, x * 0.684, 0.063, -0.793, 0.187, 0.126, 0.179)
+    }
+    for (const i of [2, 10]) lamp(...sail(i, 8), 0.765)
+  }
+
+  // Rounded rink boards follow one continuous outline. The only break
+  // coincides with the steps. Painted lines lie directly over the ice.
+  function iceRink() {
+    const glaze = material('glass', 0x95c4d1),
+      red = material('paint', 0xa43128)
+    const deck = 0.203,
+      center = 0.127
+    place(0, 0, center, 0, () => {
+      const rink = (a, b, open = false) => {
+        const p = [a[0], deck, a[1]],
+          q = [b[0], deck, b[1]]
+        tri(glaze, [0, deck, 0], p, q)
+        quad(slate, plus(p, -deck), plus(q, -deck), q, p)
+        if (open) return
+        const len = hypot(a[0] - b[0], a[1] - b[1])
+        place((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2, Math.atan2(a[1] - b[1], b[0] - a[0]), () => {
+          box(vary(cream), 0, 0.289, 0, len + 0.002, 0.243, 0.044)
+          box(wood, 0, 0.231, 0.023, len, 0.367, 0.042)
+          box(iron, 0, 0.292, 0.048, 0.023, 0.31, 0.031)
+          box(paint, 0, 0.417, 0.012, len + 0.006, 0.032, 0.091)
+          box(brass, 0, 0.219, -0.023, len, 0.046, 0.012)
+        })
+      }
+      // Counter-clockwise in x/z as seen from above.
+      for (const s of sides) {
+        for (let i = -4; i < 4; i++)
+          rink(
+            [s * i * 0.203, s * 0.757],
+            [s * (i + 1) * 0.203, s * 0.757],
+            s === 1 && (i === 0 || i === -1),
+          )
+        for (let i = -2; i < 2; i++) rink([s * 1.183, -s * 0.193 * i], [s * 1.183, -s * 0.193 * (i + 1)])
+        for (const k of sides) {
+          const p = (a) => [s * (0.812 + 0.371 * sin(a)), s * k * (0.386 + 0.371 * cos(a))]
+          for (let j = 0; j < 6; j++)
+            rink(p(((k === 1 ? j : j + 1) * PI) / 12), p(((k === 1 ? j + 1 : j) * PI) / 12))
+        }
+      }
+      box(red, 0, 0.204, 0, 0.022, 0.004, 1.447)
+      cyl(blue, 0, 0.206, 0, 0.048, 0.004, 0.048, 20)
+      hoop(blue, [0, 0.208, 0], axleX, axleZ, 0.249, 0.009, 40)
+      for (const s of sides) {
+        box(blue, 0.359 * s, 0.204, 0, 0.019, 0.004, 1.46)
+        box(red, 0.829 * s, 0.204, 0, 0.012, 0.004, 1.446)
+        for (const t of sides) {
+          const x = s * 0.612,
+            z = t * 0.382
+          cyl(red, x, 0.203, z, 0.024, 0.005, 0.024, 16)
+          hoop(red, [x, 0.206, z], axleX, axleZ, 0.139, 0.007, 24)
+        }
+        place(s * 0.829, deck, 0, (s * PI) / 2, () => {
+          const net = material('fabric', 0xe7f1ec)
+          for (const t of sides) {
+            rod(red, [t * 0.193, 0, 0], [t * 0.193, 0.231, 0], 0.017)
+            rod(iron, [t * 0.193, 0, 0.14], [t * 0.193, 0.231, 0], 0.012)
+            rod(iron, [t * 0.193, 0.009, 0], [t * 0.193, 0.009, 0.14], 0.013)
+          }
+          rod(red, [-0.193, 0.231, 0], [0.193, 0.231, 0], 0.016)
+          rod(iron, [-0.193, 0.009, 0.14], [0.193, 0.009, 0.14], 0.012)
+          line(12, 0.386, (u) => rod(net, [u, 0.009, 0.14], [u, 0.231, 0], 0.004, 5, false))
+          line(7, 1, (u) =>
+            rod(
+              net,
+              [-0.193, 0.12 + 0.222 * u, 0.07 - 0.14 * u],
+              [0.193, 0.12 + 0.222 * u, 0.07 - 0.14 * u],
+              0.004,
+              5,
+              false,
+            ),
+          )
+        })
+      }
+      cyl(black, 0.149, deck, 0.038, 0.047, 0.03, 0.047, 16)
+    })
+    stairs(0, 0.886, deck, 0.392)
+    // Braced timber bleachers and a manual score rack behind the boards.
+    for (const s of sides) {
+      for (let j = 0; j < 3; j++) {
+        const z = -0.762 - 0.184 * j,
+          y = 0.221 + 0.172 * j
+        box(woodDark, 0.587 * s, y / 2, z, 1.036, y, 0.172)
+        for (const k of sides) box(vary(oak), 0.587 * s, y + 0.015, z + 0.042 * k, 1.071, 0.037, 0.077)
+      }
+      box(wood, s * 0.575, 0.827, -1.127, 0.069, 1.643, 0.078)
+      beam(iron, [s * 0.578, 0.743, -1.122], [s * 1.025, 0.438, -0.785], 0.047)
+      lamp(0.473 * s, 1.609, -0.942, 0.694)
+      for (const t of sides) {
+        const x = s * (0.532 + t * 0.081)
+        beam(wood, [x, 0.271, 0.967], [x + 0.17 * s, 1.03, 0.871], 0.029)
+        beam(iron, [x, 0.271, 0.967], [x - 0.118 * s, 0.258, 0.967], 0.031)
+        box(oak, x, 0.214, 0.966, 0.051, 0.119, 0.055)
+        beam(iron, [x, 0.189, 0.966], [x, 0.158, 0.906], 0.031)
+      }
+    }
+    for (const s of sides) {
+      box(woodDark, s * 0.615, 0.676, -1.171, 1.113, 0.066, 0.083)
+      box(ice, s * 0.615, 0.719, -1.171, 1.127, 0.044, 0.086)
+      for (const t of sides) box(oak, s * 0.615 + t * 0.476, 0.44, -1.176, 0.057, 0.403, 0.077)
+    }
+    box(woodDark, 0, 1.272, -1.123, 1.231, 0.604, 0.073)
+    box(iron, 0, 1.598, -1.071, 1.452, 0.068, 0.318)
+    box(ice, 0, 1.657, -1.064, 1.471, 0.059, 0.336)
+    for (const s of sides) {
+      box(wood, 0, 1.269 + s * 0.248, -1.049, 1.076, 0.041, 0.061)
+      rod(brass, [-0.528, 1.271 + s * 0.104, -1.019], [0.528, 1.271 + s * 0.104, -1.019], 0.009)
+      for (let i = 0; i < 7; i++)
+        round(
+          s > 0 ? red : ice,
+          -0.406 + 0.097 * i + (i > (s > 0 ? 2 : 3) ? 0.231 : 0),
+          1.271 + s * 0.104,
+          -1.019,
+          0.079,
+          0.114,
+          0.084,
+        )
+    }
+    for (const i of [-1, 0, 1]) box(iron, 0.511 * i, 1.275, -1.026, 0.037, 0.516, 0.046)
+    for (const s of sides) beam(iron, [0, 1.522, -1.178], [s * 0.577, 1.021, -1.178], 0.048)
+    box(wood, 0, 1.527, -1.164, 1.117, 0.045, 0.067)
+  }
+
+  // A lozenge section has a distinct cutting edge and a raised spine.
+  // The same forged profile is used for the weapons at the polishing pool.
+  function swordBlade(length, width) {
+    const steel = material('metal', 0xacc8ca)
+    const ring = (h, r) => {
+      const w = width * r,
+        d = w * 0.38 * Math.sign(length)
+      return [
+        [w, h, 0],
+        [0.14 * w, h, -d],
+        [-0.14 * w, h, -d],
+        [-w, h, 0],
+        [-0.14 * w, h, d],
+        [0.14 * w, h, d],
+      ]
+    }
+    const edge = ring(0, 0.86),
+      belly = ring(length * 0.157, 1),
+      end = ring(length * 0.811, 0.734)
+    for (let j = 0; j < 6; j++) {
+      const k = (j + 1) % 6,
+        c = j % 3 === 1 ? jade : j % 3 === 2 ? steel : cream
+      quad(c, edge[j], edge[k], belly[k], belly[j])
+      quad(c, belly[j], belly[k], end[k], end[j])
+      tri(c, end[j], end[k], [0, length, 0])
+    }
+  }
+  function dojo() {
+    const edging = material('fabric', spec.roof[v])
+    gongStand(0, 0.425, -0.923)
+    // Concentric stone courses carry the eight-sided sparring floor.
+    // The inlay is flush: the two halves meet along two true semicircles.
+    place(0, 0, 0, PI / 8, () => {
+      for (const [y, h, r, c] of [
+        [0, 0.129, 1.255, stone],
+        [0.126, 0.046, 1.265, brass],
+        [0.17, 0.175, 1.219, wall],
+        [0.34, 0.067, 1.266, stone],
+        [0.405, 0.024, 1.245, cream],
+      ])
+        cyl(c, 0, y, 0, r, h, r, 8)
+    })
+    const r = 0.397,
+      y = 0.4315
+    lathe(
+      bronze,
+      0,
+      0.423,
+      0,
+      [
+        [0, 0],
+        [0, r + 0.023],
+        [0.0085, r + 0.023],
+        [0.0085, r],
+      ],
+      48,
+    )
+    for (const sign of sides) {
+      const c = sign > 0 ? jade : slate
+      const arc = (u) => [sign * r * sin(u), y, sign * r * cos(u)]
+      for (let j = 0; j < 24; j++) {
+        // The outer semicircle and the smaller half-radius lobe
+        // share a tangent at the pole and meet at the same height.
+        const p = (i, outer) => {
+          const a = (i * PI) / 24
+          return outer ? arc(a) : [sign * r * 0.5 * sin(a), y, sign * r * 0.5 * (1 + cos(a))]
+        }
+        const A = p(j, true),
+          B = p(j + 1, true),
+          C = p(j + 1, false),
+          D = p(j, false)
+        // The first inner point is the exact midpoint of the first
+        // outer edge. Both arcs share it, so the first strip has no area.
+        if (j) {
+          tri(c, A, B, C)
+          tri(c, A, C, D)
+        }
+        tri(sign > 0 ? slate : jade, [0, y, sign * 0.5 * r], D, C)
+      }
+      cyl(sign > 0 ? jade : slate, 0, y - 0.003, sign * r * 0.5, 0.059, 0.01, 0.059, 20)
+    }
+    hoop(brass, [0, 0.433, 0], axleX, axleZ, 0.424, 0.011, 48)
+    for (const r of [0.504, 0.771]) hoop(roof, [0, 0.429, 0], axleX, axleZ, r, 0.009, 48)
+    circle(8, (a, i) =>
+      place(0, 0, 0, a, () => {
+        const trigrams = [7, 3, 5, 1, 0, 4, 2, 6]
+        for (let k = 0; k < 3; k++) {
+          const z = 0.567 + 0.071 * k
+          if (trigrams[i] & (1 << k)) box(paint, 0, 0.435, z, 0.241, 0.016, 0.034)
+          else for (const side of sides) box(bronze, 0.073 * side, 0.435, z, 0.095, 0.016, 0.034)
+        }
+        box(brass, 0, 0.437, 0.816, 0.058, 0.018, 0.058, 0, PI / 4)
+      }),
+    )
+    for (const s of sides) {
+      place(s * 0.924, 0.427, -0.264, -s * 0.292, () => {
+        for (const t of sides) {
+          box(woodDark, 0, 0.039, t * 0.329, 0.277, 0.078, 0.127)
+          box(paint, 0, 0.311, t * 0.329, 0.061, 0.609, 0.071)
+          rock(brass, 0, 0.634, t * 0.329, 0.081, 0.107, 0.081)
+        }
+        for (const h of [0.112, 0.498]) box(wood, 0, h, 0, 0.077, 0.057, 0.739)
+        line(5, 0.528, (z, j) => {
+          const H = 0.831 + 0.145 * (j % 3)
+          rod(oak, [0, 0.074, z], [0, H, z], 0.017)
+          cyl(brass, 0, H - 0.088, z, 0.029, 0.108, 0.025, 9)
+          if (j % 2 === 0) {
+            place(0, H, z, 0.49, () => swordBlade(0.248, 0.044))
+            cyl(cloth, 0, H - 0.136, z, 0.04, 0.079, 0.024, 9)
+            for (const t of sides)
+              rod(cloth, [0, H - 0.072, z], [t * 0.067, H - 0.192, z + 0.013], 0.009)
+          } else {
+            box(brass, 0, H, z, 0.059, 0.032, 0.167)
+            place(0, H, z, PI / 2, () => swordBlade(0.358, 0.039))
+            for (let i = 0; i < 3; i++) cyl(brass, 0, H - 0.175 - 0.039 * i, z, 0.021, 0.012, 0.021)
+          }
+        })
+      })
+      const x = 0.487 * s
+      cyl(stone, x, 0.419, -0.944, 0.143, 0.151, 0.089, 8)
+      cyl(woodDark, x, 0.551, -0.944, 0.034, 1.498, 0.026)
+      cyl(brass, x, 2.027, -0.944, 0.052, 0.171, 0.001)
+      beam(wood, [x, 1.976, -0.952], [x, 1.976, -0.803], 0.039)
+      rod(bronze, [x - 0.225, 1.976, -0.812], [x + 0.225, 1.976, -0.812], 0.021)
+      const p = (k, j) => [
+        x + 0.184 * k,
+        1.977 - 0.091 * j - 0.092 * abs(k) * (j / 10),
+        -0.812 + 0.061 * sin(0.73 * j + 1.724 * k) * min(1, j / 3),
+      ]
+      for (let k = -3; k < 3; k++)
+        for (let j = 0; j < 10; j++) {
+          const A = p(k / 3, j),
+            B = p((k + 1) / 3, j),
+            C = p((k + 1) / 3, j + 1),
+            D = p(k / 3, j + 1)
+          const color = j === 9 ? brass : k === -3 || k === 2 ? edging : cloth
+          quad(color, A, D, C, B)
+          quad(color, A, B, C, D)
+        }
+      place(s * 0.713, 0, 0.762, 0, () => {
+        cyl(cream, 0, 0.427, 0, 0.115, 0.152, 0.082, 8)
+        cyl(woodDark, 0, 0.566, 0, 0.052, 0.331, 0.049, 8)
+        cyl(bronze, 0, 0.872, 0, 0.129, 0.059, 0.121, 8)
+        cyl(lit, 0, 0.921, 0, 0.098, 0.192, 0.098, 8)
+        for (const t of sides)
+          for (const k of sides) box(wood, t * 0.073, 1.016, 0.073 * k, 0.018, 0.206, 0.017)
+        cyl(roof, 0, 1.11, 0, 0.179, 0.111, 0.021, 8)
+        rock(brass, 0, 1.227, 0, 0.062)
+      })
+    }
+    stairs(0, 1.031, 0.425, 0.568, 2)
   }
 
   // Two cheek plates carry the spokes. The axle extends beyond them to
@@ -3502,104 +4490,10 @@ export function buildRealModel(theme, building) {
       }
       break
     case 'bath':
-      pool()
-      if (dune) {
-        terrace(0.379, 0.635, 4)
-        lathe(
-          blue,
-          0,
-          0.367,
-          0,
-          [
-            [0, 0.304],
-            [0.105, 0.289],
-            [0.187, 0.136],
-            [0.497, 0.082],
-            [0.536, 0.194],
-            [0.602, 0.211],
-            [0.636, 0.119],
-            [0.915, 0.122],
-            [0.977, 0.295],
-            [1.038, 0.573],
-            [1.108, 0.657],
-            [1.16, 0.663],
-            [1.16, 0.515],
-            [0.98, 0.165],
-          ],
-          24,
-        )
-        cyl(water, 0, 1.484, 0, 0.563, 0.024, 0.56, 24)
-        cyl(brass, 0, 1.497, 0, 0.077, 0.265, 0.039, 12)
-        circle(12, (a) => {
-          const p = (t) => [
-            sin(a) * (0.531 + t * 0.337),
-            1.5 + 0.547 * t - 1.82 * t * t,
-            cos(a) * (0.531 + t * 0.337),
-          ]
-          for (let i = 0; i < 7; i++) rod(water, p(i / 7), p((i + 1) / 7), 0.014, 5, false)
-        })
-        rock(jade, 0, 1.793, 0, 0.139)
-      } else {
-        tree(-0.534, 0.14, -0.466, 1.511)
-        for (let j = 0; j < 11; j++) {
-          const x = -0.91 + j * 0.18,
-            z = -0.742 + 0.106 * cos(j * 2)
-          rock(vary(stone), x, 0.27, z, 0.39, rand() * 0.361 + 0.224, 0.403, j)
-          if (snow) rock(ice, x, 0.477, z, 0.347, 0.226, 0.398)
-        }
-        place(0, 0.143, -0.895, 0, () => rail(1.997, 0.462))
-        for (const s of sides) {
-          place(0.958 * s, 0.205, 0.188, (s * PI) / 2, () => rail(1.5, 0.254, 0))
-          if (river)
-            for (let j = 0; j < 5; j++) {
-              const x = s * (0.266 + 0.367 * rand()),
-                z = -0.236 + 0.239 * j
-              const c = j % 2 ? sienna : straw
-              round(c, x, 0.207, z, 0.256, 0.072, 0.097)
-              for (const sign of sides) {
-                rock(black, x + 0.093, 0.223, z + 0.025 * sign, 0.019)
-                blade(c, x - 0.084, 0.209, z, -PI / 2 + sign * 0.442, 0.029, 0.126, 0.007)
-                blade(c, x + 0.035, 0.217, z, sign < 0 ? -2.782 : -0.368, 0.016, 0.076, 0.003)
-              }
-              round(cream, x - 0.023, 0.23, z, 0.071, 0.032, 0.071)
-            }
-          if (sky)
-            place(s * 0.511, 0, 0.051, 0, () => {
-              box(cream, 0, 0.893, 0, 0.081, 1.353, 0.026, 0, 0, -s * 0.143)
-              box(brass, s * 0.094, 1.468, 0, 0.349, 0.041, 0.064)
-              box(paint, s * 0.115, 1.623, 0, 0.056, 0.279, 0.068, 0, 0, -s * 0.143)
-              rock(brass, s * 0.131, 1.754, 0, 0.087)
-              hoop(jade, [0, 0.229, 0], [1, 0, 0], [0, 0, 1], 0.227, 0.013)
-            })
-          if (snow) {
-            cyl(oak, 0.701 * s, 0.113, 0.877, 0.138, 0.213, 0.15)
-            cyl(iron, 0.701 * s, 0.275, 0.877, 0.156, 0.026)
-            cyl(ice, 0.701 * s, 0.327, 0.877, 0.14, 0.017)
-          }
-        }
-        if (snow) {
-          cover(0.156, 1.291, -0.542, 1.46, 0.927, 0.401)
-          for (const s of sides) box(wood, 0.147 + s * 0.528, 0.729, -0.679, 0.079, 1.147, 0.082)
-          box(oak, 0.146, 1.262, -0.201, 1.248, 0.082, 0.086)
-          for (const sign of sides)
-            beam(
-              wood,
-              [0.147 + 0.528 * sign, 1.014, -0.679],
-              [0.147 + 0.528 * sign, 1.274, -0.211],
-              0.046,
-            )
-          lamp(0.468, 1.266, -0.155, 0.793)
-          for (let j = 0; j < 6; j++) box(oak, -0.418 + j * 0.179, 0.235, 0.931, 0.163, 0.072, 0.351)
-          for (let j = 0; j < 3; j++)
-            rod(
-              j % 2 ? linen : cloth,
-              [-0.316, 0.318, 0.841 + j * 0.078],
-              [0.034, 0.318, 0.841 + j * 0.078],
-              0.046,
-              11,
-            )
-        }
-      }
+      if (river) fishpond()
+      else if (dune) cistern()
+      else if (snow) hotSpring()
+      else swordPool()
       break
     case 'observatory':
       terrace(0.283, 1.145)
@@ -4118,126 +5012,10 @@ export function buildRealModel(theme, building) {
       break
     }
     case 'arena':
-      terrace(0.266, 1.212, 2)
-      cyl(snow ? material('glass', 0x93c6d5) : stone, 0, 0.261, 0, 1.034, 0.041, 1.033, 48)
-      hoop(paint, [0, 0.309, 0], [1, 0, 0], [0, 0, 1], 0.562, 0.019, 36)
-      hoop(cream, [0, 0.314, 0], [1, 0, 0], [0, 0, 1], 0.335, 0.017, 32)
-      circle(12, (a) => box(trim, 0.43 * sin(a), 0.31, 0.43 * cos(a), 0.094, 0.019, 0.094, 0, a + 0.785))
-      for (const s of sides) {
-        for (let j = 0; j < 3; j++) {
-          const x = s * (0.826 + 0.151 * j)
-          box(woodDark, x, 0.117 + j * 0.079, 0, 0.147, 0.234 + j * 0.157, 1.263)
-          for (let k = 0; k < 2; k++)
-            box(snow ? ice : vary(oak), x + (k - 0.5) * 0.08, 0.246 + j * 0.155, 0, 0.074, 0.056, 1.331)
-        }
-        pennant(s * 0.876 - 0.069, 0.302, 0.656, 1.264, true)
-        place(1.176 * s, 0.51, 0, (s * PI) / 2, () => rail(1.32, 0.298, 0))
-        if (!snow)
-          place(1.207 * s, 0, 0, (s * PI) / 2, () => {
-            line(8, 1.248, (x, j) => box(j % 2 ? wood : oak, x, 0.258, 0.004, 0.149, 0.511, 0.029))
-            for (const sign of sides) {
-              beam(woodDark, [0, 0.101, 0.029], [sign * 0.574, 0.482, 0.029], 0.046)
-              box(iron, sign * 0.576, 0.279, 0.039, 0.034, 0.52, 0.046)
-            }
-          })
-      }
-      if (!snow) {
-        base(0, 0, -0.91, 1.362, 0.452, 0.692, 3)
-        place(0, 0.544, -1.042, PI, () => {
-          rod(wood, [-0.584, 0.641, 0], [0.584, 0.641, 0], 0.022)
-          for (const sign of sides) {
-            for (let j = 0; j < 8; j++) {
-              const u = sign * (0.167 + 0.047 * j)
-              box(
-                j % 4 === 0 ? linen : cloth,
-                u,
-                0.329,
-                0.027 + 0.014 * sin(j * 2.01),
-                0.047,
-                0.626,
-                0.034,
-              )
-              box(brass, u, 0.092, 0.049 + 0.014 * sin(j * 2.01), 0.047, 0.026, 0.016)
-            }
-          }
-        })
-        room(0, 0.424, -0.833, 1.16, 0.429, 0.896, 0.314, 'open')
-        box(wood, 0, 1.286, -0.467, 1.248, 0.098, 0.124)
-        for (const s of sides) lamp(0.431 * s, 1.252, -0.449, 0.785)
-        if (sky) {
-          for (const s of sides)
-            for (let j = 0; j < 5; j++) {
-              const x = s * (0.697 + 0.045 * j),
-                z = -0.404 + 0.191 * j
-              box(iron, x, 0.787, z, 0.019, 1.13, 0.019)
-              box(brass, x, 1.312, z, 0.121, 0.024, 0.029)
-              box(cream, x, 1.437, z, 0.042, 0.241, 0.026)
-            }
-        } else if (dune) {
-          crate(-0.471, 0.294, -0.287, 0.251)
-          vessel(0.414, 0.284, -0.361, 0.376, blue)
-          box(woodDark, 0, 0.497, -0.401, 0.29, 0.383, 0.23)
-          box(wood, 0, 0.704, -0.392, 0.407, 0.057, 0.261)
-        } else for (let i = -2; i <= 2; i++) lamp(0.211 * i, 1.317, -0.582, 0.613)
-      } else {
-        place(0, 0.216, -0.938, 0, () => rail(1.213, 0.391))
-        box(paint, 0, 0.305, 0, 1.712, 0.009, 0.025)
-        // Leaning hockey sticks against each bench and two tensioned goals.
-        for (const i of sides)
-          place(0, 0.299, 0.537 * i, i === 1 ? 0 : PI, () => {
-            const net = material('fabric', 0xc5dce2)
-            for (const j of sides) {
-              rod(paint, [0.206 * j, 0, 0], [0.206 * j, 0.181, 0], 0.013)
-              rod(iron, [0.206 * j, 0, 0.099], [0.206 * j, 0.181, 0], 0.009)
-              rod(iron, [0.206 * j, 0, 0], [0.206 * j, 0, 0.099], 0.009)
-            }
-            rod(paint, [-0.206, 0.181, 0], [0.206, 0.181, 0], 0.013)
-            rod(iron, [-0.206, 0, 0.099], [0.206, 0, 0.099], 0.013)
-            line(13, 0.412, (t) => beam(net, [t, 0, 0.099], [t, 0.181, 0], 0.006))
-            line(6, 1, (t) =>
-              beam(
-                net,
-                [-0.206, 0.181 * (0.5 + t), 0.099 * (0.5 - t)],
-                [0.206, 0.181 * (0.5 + t), 0.099 * (0.5 - t)],
-                0.006,
-              ),
-            )
-            for (const sign of sides) {
-              const x = 0.662 * sign
-              beam(wood, [x, 0, -0.314], [x + 0.274 * sign, 0.688, -0.473], 0.03)
-              beam(iron, [x, 0, -0.314], [x, 0.021, -0.166], 0.03)
-              for (let j = 0; j < 4; j++)
-                box(
-                  paint,
-                  x + (0.219 + 0.011 * j) * sign,
-                  0.539 + 0.025 * j,
-                  -0.44 - 0.005 * j,
-                  0.045,
-                  0.013,
-                  0.044,
-                )
-            }
-          })
-        cyl(black, 0.241, 0.303, 0.099, 0.046, 0.029, 0.046, 16)
-        stairs(0, 1.062, 0.301, 0.496)
-        for (const s of sides)
-          for (let j = 0; j < 7; j++) {
-            box(wood, s * 1.206, 0.345, -0.542 + 0.179 * j, 0.042, 0.411, 0.167)
-            box(iron, s * 1.23, 0.483, -0.542 + 0.179 * j, 0.016, 0.037, 0.121)
-          }
-        for (const s of sides) {
-          box(woodDark, 0.374 * s, 0.468, -0.731, 0.042, 0.362, 0.041)
-          place(s * 0.681, 0.236, 0.655, 0, () => rail(0.548, 0.246))
-          box(wood, 0.777 * s, 0.814, 0.698, 0.048, 1.232, 0.054)
-          box(wood, 0.696 * s, 1.396, 0.696, 0.341, 0.04, 0.052)
-          beam(iron, [0.777 * s, 1.173, 0.696], [0.627 * s, 1.389, 0.696], 0.021)
-          lamp(s * 0.611, 1.393, 0.691, 0.683)
-          for (let j = 0; j < 4; j++)
-            rock(ice, s * (0.928 + 0.047 * j), 0.585, -0.329 + j * 0.224, 0.138, 0.122, 0.137)
-
-          if (s > 0) box(cloth, 0, 0.654, -0.731, 0.768, 0.046, 0.049)
-        }
-      }
+      if (river) fairground()
+      else if (dune) auction()
+      else if (snow) iceRink()
+      else dojo()
       break
     default:
       throw new Error('无法识别写实建筑形制。')
