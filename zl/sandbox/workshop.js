@@ -1,3 +1,4 @@
+import { pierLab } from './pier-lab.js'
 import { loadPanel } from './load-test.js'
 import { freeLayout } from './free-layout.js'
 import { draftsPanel } from './drafts-panel.js'
@@ -80,6 +81,7 @@ export function openBench(
  <div class="benchStatus" aria-live="polite"></div>
  <div class="benchCompare" hidden></div>
  <div class="drawingButtons"><button>记下对照</button><button>还原对照</button><button>重来</button></div>
+ <details class="pierLab"></details>
  <details class="drafts"></details>
  <details class="flume"></details>
  <details class="commission"><summary>把试搭方案建到河谷</summary><div></div><button class="primary">确认建桥</button></details>
@@ -192,13 +194,24 @@ export function openBench(
     document.getElementById('world').prepend(canvas)
     dialog.classList.remove('modelView')
     stage.hidden = controls.hidden = true
+    if (root.classList.contains('pierView')) {
+      root.classList.remove('pierView')
+      refreshPier()
+    }
     toggle.textContent = '三维试搭'
     document.getElementById('dialogTitle').textContent = '部件实验台'
     scene.leaveStage()
     dialog.scrollTop = 0
   }
-  toggle.onclick = () => {
-    if (!stage.hidden) return leave()
+  const refreshPier = pierLab(
+    get('.pierLab'),
+    site,
+    scene,
+    () => enter(true),
+    () => root.classList.contains('pierView'),
+  )
+  toggle.onclick = () => (stage.hidden ? enter(false) : leave())
+  function enter(pier) {
     water.stop()
     dialog.classList.add('modelView')
     stage.hidden = controls.hidden = false
@@ -206,7 +219,12 @@ export function openBench(
     toggle.textContent = '返回剖面'
     document.getElementById('dialogTitle').textContent = '三维试搭 · 不改变河谷'
     dialog.scrollTop = 0
-    displayModel(trial(site, parts))
+    if (pier) {
+      root.classList.add('pierView')
+      document.getElementById('dialogTitle').textContent = '三维移墩 · 独立样桥'
+      get('.stageHint').textContent = '拖动旋转 · 虚线标出 3 米航道'
+      refreshPier()
+    } else displayModel(trial(site, parts))
   }
   const onCancel = (e) => {
     if (!stage.hidden) {
@@ -250,7 +268,7 @@ export function openBench(
       showLessons(pinned, parts)
     },
   )
-  get('.drafts').before(get('.loadLab'))
+  get('.pierLab').before(get('.loadLab'))
   const width = trial(site, parts).width
   get('b').textContent = stationTitle(site.station) + ' · ' + width + ' 米'
   const fields = []

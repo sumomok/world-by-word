@@ -22,7 +22,7 @@ function count(n, max) {
   if (!Number.isInteger(n) || n < 0 || n > max) throw new Error('实验参数超出范围')
   return n
 }
-export function measure(site, parts) {
+export function measure(site, parts, pierAt) {
   const { width } = crossing(site.station)
   const { boards, deck, inner, outer, pier, beam, raised } = parts
   count(boards, 6)
@@ -43,7 +43,10 @@ export function measure(site, parts) {
       : inner > outer
         ? '向外排水'
         : '外水倒灌'
-  const span = pier ? Math.ceil(width / 2) : width
+  if (pierAt !== undefined && (!pier || !Number.isInteger(pierAt) || pierAt < 1 || pierAt >= width))
+    throw new Error('桥墩必须在两岸之间的整米接缝上。')
+  const left = pierAt ?? Math.floor(width / 2)
+  const span = pier ? Math.max(left, width - left) : width
   const clearance = raised ? 2 : 1
   const complete = deck === width
   const load = complete ? Math.floor((beam ? 4800 : 2400) / span) : 0
@@ -54,6 +57,7 @@ export function measure(site, parts) {
     width,
     flow,
     span,
+    ...(pierAt === undefined ? {} : { pierAt }),
     load,
     clearance,
     channel,
@@ -64,8 +68,8 @@ export function measure(site, parts) {
 }
 
 // Only trials within budget can be applied. The planner may measure a shortage.
-export function trial(site, parts) {
-  const result = measure(site, parts)
+export function trial(site, parts, pierAt) {
+  const result = measure(site, parts, pierAt)
   if (result.wood < 0 || result.stone < 0)
     throw new Error(result.wood < 0 ? '没有多余木板，先抽板或拆梁' : '石料不足，先回收支座')
   return result

@@ -63,6 +63,8 @@ const files = {
   '/workbench.js': 'skill-engine/workbench.js',
   '/load-order.js': 'skill-engine/load-order.js',
   '/load-options.js': 'skill-engine/load-options.js',
+  '/pier-lab.js': 'sandbox/pier-lab.js',
+  '/pier-trial.js': 'skill-engine/pier-trial.js',
   '/load-test.js': 'sandbox/load-test.js',
   '/library.js': 'sandbox/library.js',
   '/sluice.js': 'sandbox/sluice.js',

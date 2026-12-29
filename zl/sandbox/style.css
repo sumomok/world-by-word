@@ -2723,3 +2723,82 @@ dialog:has(.layoutBoard) {
   width: 16px;
   height: 16px;
 }
+
+.bench .pierLab {
+  border-radius: 12px;
+  border: 1px solid #bdd8ce;
+  background: #edf5ef;
+  padding: 10px;
+  min-width: 0;
+}
+.pierLab summary {
+  font-weight: 650;
+  color: #17654f;
+}
+.pierBody {
+  display: grid;
+  gap: 9px;
+  margin-top: 10px;
+}
+.pierProfile svg {
+  display: block;
+  width: 100%;
+  border-radius: 10px;
+  background: #fffcf3;
+}
+.pierControls {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.pierControls input[type='number'] {
+  width: 76px;
+  padding: 6px;
+}
+.pierControls input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+}
+.pierRead {
+  white-space: pre-line;
+  background: white;
+}
+.pierJoints {
+  margin-top: 5px;
+  display: grid;
+  gap: 5px;
+  grid-template-columns: repeat(auto-fit, minmax(30px, 1fr));
+}
+.pierJoints button {
+  padding: 4px;
+  background: #d6e4db;
+}
+.pierJoints button[aria-pressed='true'] {
+  outline: 2px solid #af5219;
+  outline-offset: 1px;
+}
+.pierLab button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.modelView .bench.pierView > :not(.benchHead, .benchStage, .pierLab),
+.modelView .pierView .pierLab :is(.pierIntro, .pierProfile),
+.modelView .pierView .benchHead :is(b, span) {
+  display: none;
+}
+.modelView .bench.pierView details.pierLab {
+  display: block;
+}
+.pierView .pierLab summary {
+  display: none;
+}
+.pierView .benchHead {
+  justify-content: flex-end;
+}
+.pierView .pierActions {
+  flex-wrap: wrap;
+}
+.pierView .pierActions button {
+  white-space: nowrap;
+}
