@@ -10,6 +10,7 @@ const files = {
   '/style.css': 'sandbox/style.css',
   '/app.js': 'sandbox/app.js',
   '/assistant.js': 'sandbox/assistant.js',
+  '/mockup.js': 'sandbox/mockup.js',
   '/scene.js': 'sandbox/scene.js',
   '/river.js': 'skill-engine/river.js',
   '/blueprints.js': 'skill-engine/blueprints.js',

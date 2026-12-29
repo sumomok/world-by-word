@@ -1,3 +1,4 @@
+import { mockup } from './mockup.js'
 import { bend, radius, crossing as riverSection, stations } from './river.js'
 import * as T from 'three'
 import { OrbitControls } from '/orbit.js'
@@ -65,12 +66,16 @@ export function createScene(canvas, markers, select) {
   }
   home()
   function resize() {
+    if (!canvas.clientWidth || !canvas.clientHeight) return
     camera.aspect = canvas.clientWidth / canvas.clientHeight
     camera.updateProjectionMatrix()
     renderer.setSize(canvas.clientWidth, canvas.clientHeight, false)
   }
   resize()
-  window.addEventListener('resize', resize)
+  window.addEventListener('resize', () => {
+    resize()
+    if (preview) angle(preview.view)
+  })
   const sun = new T.DirectionalLight(0xffebc6, 2.12)
   sun.position.set(-19, 31, 13)
   sun.castShadow = true
@@ -372,7 +377,9 @@ export function createScene(canvas, markers, select) {
   )
   // Keep only the upstream part (-72 .. -6).
   reservoir.geometry.setDrawRange(0, 132 * 6)
-  let build = null,
+  let preview,
+    bridgeBuild,
+    build = null,
     gateLeaf = null,
     current,
     previous,
@@ -392,6 +399,7 @@ export function createScene(canvas, markers, select) {
     previous = current
     current = w
     sites.bridge = riverSection(w.station ?? 5).z
+    clear(bridgeBuild)
     clear(build)
     clear(gateLeaf)
     clear(cargo)
@@ -434,7 +442,9 @@ export function createScene(canvas, markers, select) {
         p = s.plan
       const bridge = kind === 'bridge',
         width = p?.cart ? 3.2 : 2.05
+      const otherBatches = batches
       if (bridge) {
+        batches = new Map()
         for (const sign of [-1, 1]) {
           const a = x + sign * (r + 1.28),
             b = z + sign * (width / 2 + 0.47)
@@ -478,8 +488,7 @@ export function createScene(canvas, markers, select) {
       const moving = old?.stock && old.delivered + old.stock === s.delivered && !s.stock
       logs(dock(z), z + 2.65, 0, moving ? old.delivered : s.delivered)
       if (moving) shipment = { z, first: old.delivered, last: s.delivered }
-      if (!s.joined) continue
-      if (bridge) {
+      if (s.joined && bridge) {
         const span = 2 * r + 1.62
         for (let i = 0; i < 30; i++) {
           const t = (i + 0.5) / 15 - 1,
@@ -532,12 +541,16 @@ export function createScene(canvas, markers, select) {
               angle,
             )
         }
-      } else {
+      } else if (s.joined) {
         box('#70321c', x, 4.05, z, 2 * r + 1, 0.48, 0.76)
         if (s.built) {
           for (let i = -2; i <= 2; i++) post('#69341d', x + i * 1.25, 3.13, z, 0.124, 2.03, 0.124)
           box('#c54d27', x, 4.51, z, 2 * r + 1.5, 0.33, 1.1)
         }
+      }
+      if (bridge) {
+        bridgeBuild = flush()
+        batches = otherBatches
       }
     }
     seed = 8432
@@ -745,7 +758,81 @@ export function createScene(canvas, markers, select) {
     }
     if (id === 'observe-world' || id === 'verify-construction') overlay.group.position.y = 0.58 * u
   }
+  function angle(view = 'orbit') {
+    const { x, z, half } = preview
+    preview.view = view
+    // Fit the abutments on narrow displays, including the nearer corner in orbit view.
+    const distance = max(12, (half + 2.3) / (Math.tan((camera.fov * PI) / 360) * camera.aspect) + 1.4)
+    const offset = view === 'side' ? V(0, 0.23, 1) : view === 'top' ? V(0, 1, 0.39) : V(0.45, 0.77, 1)
+    controls.target.set(x, 1.1, z)
+    camera.position.copy(controls.target).add(offset.setLength(distance))
+    controls.update()
+  }
+  function stage(parts, result) {
+    if (!preview) {
+      cue(null)
+      controls.enableDamping = false
+      controls.update()
+      const z = sites.bridge
+      preview = { x: bend(z), z, eye: camera.position.clone(), target: controls.target.clone() }
+      bridgeBuild.visible = false
+      resize()
+    }
+    clear(preview.model)
+    const { x, z } = preview
+    const geometry = mockup(parts, result, (color, a, y, b, ...size) =>
+      box(color, x + a, y, z + b, ...size),
+    )
+    Object.assign(preview, geometry, { result, model: flush(), probe: null })
+    if (!preview.view) angle()
+  }
+  function leaveStage() {
+    if (!preview) return
+    clear(preview.model)
+    bridgeBuild.visible = true
+    camera.position.copy(preview.eye)
+    controls.target.copy(preview.target)
+    controls.enableDamping = true
+    preview = null
+    resize()
+    controls.update()
+  }
+  function probe(mode) {
+    if (preview?.result[mode]) {
+      preview.probe = mode
+      preview.start = performance.now()
+    }
+  }
+  function animateProbe(t) {
+    const { x, z, half, top, lane, probe, start } = preview
+    const u = (t - start) / 4300
+    if (!probe || u > 1) return
+    const v = 2 * u - 1
+    if (probe === 'boat') {
+      const b = z - 3.3 * v
+      boat.visible = true
+      boat.position.set(
+        x + lane + (bend(b) - x) * Math.max(0, (Math.abs(v) - 0.6) / 0.4),
+        0.024 + 0.014 * sin(t * 0.004),
+        b,
+      )
+      boat.rotation.y = 0
+    } else {
+      const vehicle = probe === 'cart' ? cart : traveler
+      vehicle.visible = true
+      vehicle.rotation.z = 0
+      vehicle.position.set(x + v * half, top + (probe === 'walk' ? 0.09 * abs(sin(t * 0.009)) : 0), z)
+    }
+  }
   function render(t) {
+    if (
+      preview &&
+      (canvas.width !== Math.floor(canvas.clientWidth * renderer.getPixelRatio()) ||
+        canvas.height !== Math.floor(canvas.clientHeight * renderer.getPixelRatio()))
+    ) {
+      resize()
+      angle(preview.view)
+    }
     controls.update()
     animateCue(t)
     const hold = current?.gate.built && !current.opened
@@ -760,7 +847,7 @@ export function createScene(canvas, markers, select) {
       ripples.setMatrixAt(i, dummy.matrix)
     }
     ripples.instanceMatrix.needsUpdate = true
-    const crossing = !!trial && t - trial < 7600
+    const crossing = !preview && !!trial && t - trial < 7600
     traveler.visible = crossing && trialMode === 'walk'
     cart.visible = crossing && trialMode === 'cart'
     boat.visible = crossing && trialMode === 'boat'
@@ -777,6 +864,7 @@ export function createScene(canvas, markers, select) {
       boat.position.set(bend(z), 0.06 + sin(t * 0.004) * 0.033, z)
       boat.rotation.y = Math.atan(-0.11 - 0.3168 * sin(z * 0.36))
     }
+    if (preview) animateProbe(t)
     for (const [key, m] of Object.entries(markers)) {
       const z = sites[key],
         pt = V(
@@ -793,6 +881,10 @@ export function createScene(canvas, markers, select) {
   renderer.setAnimationLoop(render)
   return {
     update,
+    stage,
+    leaveStage,
+    angle,
+    probe,
     cue,
     survey: (callback) => {
       onSurvey = callback

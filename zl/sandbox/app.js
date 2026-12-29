@@ -121,7 +121,7 @@ function modal(label, body, accept, action) {
 $('close').onclick = () => dialog.close()
 $('workshop').onclick = () => {
   if (job || preview || requesting || !$('survey').hidden) return
-  openBench(modal, state.w)
+  openBench(modal, state.w, scene)
 }
 $('drawings').onclick = () => {
   if (job || preview || requesting || !$('survey').hidden) return

@@ -50,7 +50,7 @@ function section(p, t) {
     '</svg>'
   )
 }
-export function openBench(modal, world) {
+export function openBench(modal, world, scene) {
   const site = benchAt(world)
   let parts = firstTrial(site),
     pinned
@@ -88,6 +88,82 @@ export function openBench(modal, world) {
     },
   )
   const showLessons = notebook(get('.notebook'), site, (parts) => update(parts))
+  const dialog = root.closest('dialog')
+  const canvas = document.getElementById('valley')
+  const stage = document.createElement('div')
+  stage.className = 'benchStage'
+  stage.hidden = true
+  stage.innerHTML =
+    '<div class="stageViews"><button>斜视</button><button>俯视</button><button>侧视</button></div><div class="stageHint">仅预览桥梁 · 拖动旋转，滚轮缩放</div>'
+  get('.cut').before(stage)
+  const toggle = document.createElement('button')
+  toggle.className = 'stageToggle'
+  toggle.textContent = '三维试搭'
+  toggle.disabled = !scene
+  get('.benchHead').append(toggle)
+  const controls = document.createElement('div')
+  controls.className = 'drawingButtons stageProbes'
+  controls.hidden = true
+  const probes = {}
+  for (const [mode, label] of [
+    ['walk', '试走'],
+    ['cart', '试车'],
+    ['boat', '试航'],
+  ]) {
+    const btn = document.createElement('button')
+    btn.textContent = label
+    btn.onclick = () => scene.probe(mode)
+    controls.append(btn)
+    probes[mode] = btn
+  }
+  stage
+    .querySelectorAll('button')
+    .forEach((b, i) => (b.onclick = () => scene.angle(['orbit', 'top', 'side'][i])))
+  get('.benchStatus').after(controls)
+  function displayModel(t) {
+    scene.stage(parts, t)
+    for (const [mode, btn] of Object.entries(probes)) btn.disabled = !t[mode]
+    get('.stageHint').textContent = !t.walk
+      ? '虚线表示缺板 · 拖动旋转'
+      : (t.boat ? '浅绿' : '橙色') +
+        '虚线为 3 米航道 · ' +
+        (t.boat ? '可通船' : t.channel < 3 ? '航道不足' : '净空不足')
+  }
+  function leave() {
+    if (stage.hidden) return
+    document.getElementById('world').prepend(canvas)
+    dialog.classList.remove('modelView')
+    stage.hidden = controls.hidden = true
+    toggle.textContent = '三维试搭'
+    document.getElementById('dialogTitle').textContent = '部件实验台'
+    scene.leaveStage()
+    dialog.scrollTop = 0
+  }
+  toggle.onclick = () => {
+    if (!stage.hidden) return leave()
+    dialog.classList.add('modelView')
+    stage.hidden = controls.hidden = false
+    stage.prepend(canvas)
+    toggle.textContent = '返回剖面'
+    document.getElementById('dialogTitle').textContent = '三维试搭 · 不改变河谷'
+    dialog.scrollTop = 0
+    displayModel(trial(site, parts))
+  }
+  const onCancel = (e) => {
+    if (!stage.hidden) {
+      e.preventDefault()
+      leave()
+    }
+  }
+  dialog.addEventListener('cancel', onCancel)
+  dialog.addEventListener(
+    'close',
+    () => {
+      dialog.removeEventListener('cancel', onCancel)
+      leave()
+    },
+    { once: true },
+  )
   const width = trial(site, parts).width
   get('b').textContent = stationTitle(site.station) + ' · ' + width + ' 米'
   const fields = []
@@ -137,6 +213,7 @@ export function openBench(modal, world) {
       note = e.message
       t = trial(site, parts)
     }
+    if (!stage.hidden) displayModel(t)
     fields.forEach((fn) => fn())
     get('.benchHead span').textContent = '余 ' + t.wood + ' 木 / ' + t.stone + ' 石'
     get('.cut').innerHTML = section(parts, t)

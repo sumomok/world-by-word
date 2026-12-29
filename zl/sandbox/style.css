@@ -1214,3 +1214,107 @@ dialog:has(.bench) {
 .guideAI button[hidden] {
   display: none;
 }
+.bench .stageToggle {
+  flex: none;
+  min-height: 32px;
+  color: #fff;
+  background: #1d6954;
+  padding: 5px 12px;
+}
+.bench .stageToggle:hover {
+  background: #287e66;
+}
+dialog.modelView:has(.bench) {
+  width: min(1140px, 96vw);
+  max-height: 96dvh;
+  padding: 16px;
+}
+.modelView .bench {
+  grid-template-columns: minmax(0, 1fr) 340px;
+  align-content: start;
+  grid-template-rows: repeat(7, auto) 1fr;
+}
+.modelView .bench > * {
+  grid-column: 2;
+}
+.modelView .bench .benchStage {
+  grid-column: 1;
+  grid-row: 1/9;
+  min-height: clamp(385px, 65dvh, 710px);
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+}
+.modelView .bench :is(.cut, details) {
+  display: none;
+}
+.modelView .benchSliders {
+  grid-template-columns: 1fr;
+}
+.bench .stageProbes[hidden] {
+  display: none;
+}
+.stageViews,
+.stageHint {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px;
+  border-radius: 11px;
+  display: flex;
+  background: #fffff2ee;
+  box-shadow: var(--shadow);
+  white-space: nowrap;
+}
+.stageViews {
+  top: 10px;
+  gap: 3px;
+}
+.bench .stageViews button {
+  min-height: 30px;
+  padding: 4px 12px;
+  font-size: 13px;
+  background: transparent;
+}
+.bench .stageViews button:hover {
+  background: #d7eade;
+}
+.stageHint {
+  bottom: 10px;
+  font-size: 12px;
+  padding: 5px 10px;
+  pointer-events: none;
+}
+.modelView .benchCompare {
+  align-self: start;
+}
+.modelView .benchStatus {
+  font-size: 12px;
+}
+@media (max-width: 850px) {
+  dialog.modelView:has(.bench) {
+    padding: 11px;
+  }
+  .modelView .bench {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .modelView .bench .benchStage {
+    min-height: clamp(225px, 39dvh, 410px);
+  }
+  .modelView .benchSliders {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3px 10px;
+  }
+  .modelView .benchSliders label {
+    font-size: 12px;
+    gap: 3px;
+  }
+  .modelView .benchSliders label span {
+    min-width: 28px;
+  }
+  .bench .stageToggle {
+    padding: 4px 7px;
+  }
+}
