@@ -4,7 +4,9 @@ import { initial, relocate } from '../skill-engine/engine.js'
 import { loadOptions } from '../skill-engine/load-options.js'
 import { fitDrawing } from '../skill-engine/drawing-fit.js'
 import { commissionPier } from '../skill-engine/blueprints.js'
-import { bridgeRecipe, fitPier } from '../skill-engine/workbench.js'
+import { bridgeRecipe, fitPier, firstTrial } from '../skill-engine/workbench.js'
+import { suggest } from '../skill-engine/experiment-planner.js'
+import { experimentTurn } from '../ai/experiment.js'
 
 const bridge = {
   version: 1,
@@ -71,4 +73,43 @@ test('图纸可选择保留或移动支点，试车减重不能绕过原承重�
   assert.match(build({ beam: true }).reason, /不加梁/)
   assert.deepEqual(build({}).world.bridge.plan, chosen.recipe)
   assert.equal(bridge.components.pierAt, undefined)
+})
+
+test('移墩独立于普通方案，拒绝替代试验渠条件，重算木石缺口与禁用约束', () => {
+  const site = { station: 0, wood: 8, stone: 16 }
+  const start = firstTrial(site)
+  const before = structuredClone(start)
+  const preview = (...targets) => suggest(site, start, targets)
+  const both = preview('boat', 'load:600')
+  assert.equal(both.pier.recipe.wood, 6)
+  assert.equal(both.plans[0].after.wood, 0)
+  assert.equal(both.plans[0].parts.pier, false)
+  assert.equal(preview('boat', 'load:400').pier, undefined)
+  assert.equal(preview('boat', 'load:600', 'noPier').pier, undefined)
+  assert.equal(preview('boat', 'load:600', 'block').pier, undefined)
+  assert.equal(preview('boat', 'load:601', 'noBeam').pier, undefined)
+  assert.match(preview('boat', 'load:601', 'noBeam').reason, /600 kg.*差 1 kg/)
+  assert.match(suggest({ ...site, stone: 9 }, start, ['boat', 'cart']).reason, /缺 1 石/)
+  assert.equal(preview('cart', 'boat', 'load:600').pier.limits.minimum, 1200)
+  assert.equal(preview('cart', 'boat', 'load:600').pier.kg, 600)
+  assert.deepEqual(start, before)
+})
+test('DSH 只选实验目标，本地复核独立样桥，伪造位置和缺失条件不可用', async () => {
+  const site = { station: 0, wood: 8, stone: 16 }
+  const current = firstTrial(site)
+  const payload = { goal: '通船还要能过货车', site, current, records: [], required: ['boat', 'cart'] }
+  const turn = (response) => experimentTurn(payload, { ask: async () => JSON.stringify(response) })
+  const reply = { targets: ['boat', 'cart'], route: [] }
+  await assert.rejects(turn({ ...reply, pierAt: 1 }), { status: 422 })
+  await assert.rejects(turn({ ...reply, targets: ['cart'] }), { status: 422 })
+  const { targets } = await turn(reply)
+  const { plans, pier } = suggest(site, current, targets)
+  assert.equal(plans.length, 0)
+  assert.equal(pier.recipe.components.pierAt, 2)
+  const built = commissionPier(
+    relocate(initial(), 0),
+    { ...pier.recipe.components, kg: pier.kg },
+    pier.limits,
+  )
+  assert.deepEqual(built.world.bridge.plan, pier.recipe)
 })

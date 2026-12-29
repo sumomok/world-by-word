@@ -3,7 +3,7 @@ import { outcomes, readLesson, loadTarget, targetLabel, targetMass, restrictions
 import { suggest, replayRoute } from './experiment-planner.js'
 import { savedLessons } from './notebook.js'
 
-export function experimentGuide(root, site, current, apply, mass = () => undefined) {
+export function experimentGuide(root, site, current, apply, mass = () => undefined, openPier) {
   const el = (tag, text, cls = '') => {
     const node = document.createElement(tag)
     node.textContent = text
@@ -130,6 +130,37 @@ export function experimentGuide(root, site, current, apply, mass = () => undefin
     card.append(button)
     output.append(card)
   }
+  function showPier(sample, targets, original) {
+    const card = el('div', '', 'guideCard')
+    const { recipe: r } = sample
+    const at = r.components.pierAt
+    card.append(
+      el('b', '独立样桥 · 移动桥墩'),
+      el('div', '桥墩距左岸 ' + at + ' 米 · ' + (r.components.beam ? '加梁' : '无梁') + ' · 垫高'),
+      el(
+        'div',
+        '承重 ' +
+          r.load +
+          ' kg · 航道宽 ' +
+          r.channel +
+          ' 米 · 使用 ' +
+          r.wood +
+          ' 木 / ' +
+          r.stone +
+          ' 石',
+      ),
+      el('div', '独立使用库存副本，替换上一次移墩样桥。普通试搭、对照和试验渠保持原样。'),
+    )
+    const button = el('button', '试搭移墩方案')
+    button.onclick = () => {
+      if (current() !== original) return clear()
+      const fresh = suggest(site, original, targets, savedLessons()).pier
+      if (!fresh || JSON.stringify(fresh) !== JSON.stringify(sample)) return clear()
+      openPier(fresh)
+    }
+    card.append(button)
+    output.append(card)
+  }
   function selected() {
     const targets = Array.from(picker.querySelectorAll(':checked'), (node) => node.value)
     try {
@@ -152,20 +183,24 @@ export function experimentGuide(root, site, current, apply, mass = () => undefin
   }
   function show(targets, original, route = []) {
     try {
-      const { plans, reason } = suggest(site, original, targets, savedLessons())
+      const { plans, reason, pier } = suggest(site, original, targets, savedLessons())
       if (reason) output.append(el('p', reason))
       else {
         output.append(
           el(
             'p',
-            '已验证 ' + targets.map(targetLabel).join('、') + '。试用仅改变实验台，将替换之前的对照。',
+            '已验证 ' +
+              targets.map(targetLabel).join('、') +
+              (plans.length ? '。普通试搭会替换之前的对照。' : '。'),
           ),
         )
+        if (pier) showPier(pier, targets, original)
         const suggested = replayRoute(site, original, targets, validRecords(), route)
         if (suggested) showPlan(suggested, targets, original, route)
         for (const plan of plans)
           if (!suggested || JSON.stringify(plan.steps) !== JSON.stringify(suggested.steps))
             showPlan(plan, targets, original)
+        if (pier) output.querySelector('.guideCard').scrollIntoView({ block: 'nearest' })
       }
     } catch (e) {
       output.append(el('p', e.message, 'lessonWarning'))

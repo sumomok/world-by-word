@@ -133,6 +133,10 @@ export function openBench(
       if (kg !== undefined) load.setGoal(kg)
     },
     () => targetKg,
+    (sample) => {
+      water.stop()
+      pier.loadSample(sample)
+    },
   )
   const showLessons = notebook(
     get('.notebook'),
@@ -205,14 +209,14 @@ export function openBench(
     stage.hidden = controls.hidden = true
     if (root.classList.contains('pierView')) {
       root.classList.remove('pierView')
-      refreshPier()
+      pier.refresh()
     }
     toggle.textContent = '三维试搭'
     document.getElementById('dialogTitle').textContent = '部件实验台'
     scene.leaveStage()
     dialog.scrollTop = 0
   }
-  const refreshPier = pierLab(
+  const pier = pierLab(
     get('.pierLab'),
     site,
     scene,
@@ -221,7 +225,7 @@ export function openBench(
     { world, preset: pierPreset, limits: pierLimits, build: finishBuild },
   )
   toggle.onclick = () => (stage.hidden ? enter(false) : leave())
-  function enter(pier) {
+  function enter(moving) {
     water.stop()
     dialog.classList.add('modelView')
     stage.hidden = controls.hidden = false
@@ -229,11 +233,11 @@ export function openBench(
     toggle.textContent = '返回剖面'
     document.getElementById('dialogTitle').textContent = '三维试搭 · 不改变河谷'
     dialog.scrollTop = 0
-    if (pier) {
+    if (moving) {
       root.classList.add('pierView')
       document.getElementById('dialogTitle').textContent = '三维移墩 · 独立样桥'
       get('.stageHint').textContent = '拖动旋转 · 虚线标出 3 米航道'
-      refreshPier()
+      pier.refresh()
     } else displayModel(trial(site, parts))
   }
   const onCancel = (e) => {

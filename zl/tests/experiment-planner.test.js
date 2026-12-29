@@ -38,7 +38,7 @@ test('说明水位、缺料和河道限制，不能凭空增发库存', () => {
   assert.match(suggest(site, a, ['boat', 'block']).reason, /4 木/)
   assert.match(suggest(site, a, ['drain']).reason, /内水/)
   assert.match(suggest(site, { ...a, inner: 6 }, ['block']).reason, /水位/)
-  assert.match(suggest({ ...site, station: 0 }, a, ['cart', 'boat']).reason, /航道/)
+  assert.equal(suggest({ ...site, station: 0 }, a, ['cart', 'boat']).pier.recipe.channel, 3.5)
   assert.match(suggest({ ...site, station: 10 }, a, ['cart']).reason, /1200/)
   assert.match(suggest({ ...site, stone: 6 }, a, ['boat', 'cart']).reason, /4 石/)
   assert.match(suggest(site, a, ['block']).reason, /无需/)

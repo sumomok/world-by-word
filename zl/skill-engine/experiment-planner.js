@@ -1,4 +1,4 @@
-import { measure, trial } from './workbench.js'
+import { measure, trial, bridgeRecipe, fitPier } from './workbench.js'
 import {
   compileLesson,
   outcomes,
@@ -130,13 +130,46 @@ export function suggest(site, current, request, records = []) {
           inner: current.inner,
           outer: current.outer,
         })
+  // The movable sample cannot operate the flume. Keep it separate from
+  // lesson routes and from the editable central-pier bench.
+  let pier
+  if (targets.includes('boat') && !targets.some((k) => ['noPier', 'block', 'drain'].includes(k))) {
+    const minimum = Math.max(kg ?? 80, targets.includes('cart') ? 1200 : 80)
+    const width = before.width
+    for (const beam of targets.includes('noBeam') ? [false] : [false, true]) {
+      const base = { beam, pier: true, raised: true }
+      // Closest navigable joint to the centre also maximizes the load.
+      const parts = fitPier(width, base, 80, true)
+      if (parts.pierAt === undefined) continue
+      const recipe = bridgeRecipe(width, parts, true)
+      maximum = Math.max(maximum, recipe.load)
+      if (recipe.load < minimum) continue
+      const wood = Math.max(0, recipe.wood - site.wood)
+      const stone = Math.max(0, recipe.stone - site.stone)
+      if (wood || stone) {
+        if (!shortage || wood + stone < shortage.wood + shortage.stone) shortage = { wood, stone }
+        continue
+      }
+      // Compare bridge timber alone. A plank left in the flume is not bridge cost.
+      if (local && local.after.wood + local.parts.boards >= site.wood - recipe.wood) continue
+      pier = {
+        recipe,
+        kg: kg ?? minimum,
+        limits: { minimum, boat: true, noBeam: targets.includes('noBeam') },
+      }
+      break
+    }
+  }
+  if (!local && pier) return { plans: [], pier }
   if (!local) {
     const constraints = targets.filter((k) => Object.hasOwn(restrictions, k)).map(targetLabel)
     if (!shortage && (kg || constraints.length)) {
       const need = Math.max(kg ?? 0, targets.includes('cart') ? 1200 : 0)
       return {
         reason:
-          '该河段' +
+          (targets.includes('block') || targets.includes('drain')
+            ? '联动试验渠时，固定墩位的方案'
+            : '该河段') +
           (constraints.length ? constraints.join('、') + '，' : '') +
           (targets.includes('boat') ? '保留通船条件时' : '') +
           '即使材料充足也最多承载 ' +
@@ -156,14 +189,18 @@ export function suggest(site, current, request, records = []) {
           .join('、') +
         '。'
       : before.width === 6
-        ? '货车需要桥墩，但剩下的航道不足 3 米，无法兼顾通船。'
+        ? '固定墩位的方案无法兼顾货车与通船。请把水流目标分开，单独试验移墩。'
         : '这处河段即使加梁、加墩也达不到货车所需的 1200 kg。'
     return { reason, plans: [] }
   }
   learnedRoutes(records, site, current, targets, consider)
-  if (!method) return { plans: [local] }
-  if (signature(method.parts) === signature(local.parts)) return { plans: [method] }
-  return { plans: method.losses.length <= local.losses.length ? [method, local] : [local, method] }
+  const extra = pier ? { pier } : {}
+  if (!method) return { plans: [local], ...extra }
+  if (signature(method.parts) === signature(local.parts)) return { plans: [method], ...extra }
+  return {
+    ...extra,
+    plans: method.losses.length <= local.losses.length ? [method, local] : [local, method],
+  }
 }
 
 // The model may only address the anonymized lesson list by position. Every

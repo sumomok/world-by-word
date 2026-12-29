@@ -60,15 +60,18 @@ export function pierLab(root, site, scene, enter, active, { world, build, preset
     budget = get('.pierBudget'),
     message = get('.pierBudget div'),
     confirm = get('.pierBudget button')
-  if (preset) {
+  function setPreset(next, constraints) {
+    preset = next
+    limits = constraints
     position.value = preset.pierAt
     weight.value = preset.kg
     beam.checked = preset.beam
     raised.checked = preset.raised
-    limits = { ...limits, minimum: preset.kg }
+    limits = { ...limits, minimum: Math.max(preset.kg, limits?.minimum ?? 0) }
     get('.pierIntro').textContent = '可移动桥墩、改变试车总重。施工仍需满足选定目标。'
     root.open = true
   }
+  if (preset) setPreset(preset, limits)
   const request = () => ({
     pierAt: position.valueAsNumber,
     kg: weight.valueAsNumber,
@@ -172,7 +175,7 @@ export function pierLab(root, site, scene, enter, active, { world, build, preset
     info.textContent =
       (preset
         ? '最低承重 ' +
-          preset.kg +
+          limits.minimum +
           ' kg' +
           (limits.boat ? ' · 通船' : '') +
           (limits.noBeam ? ' · 不加梁' : '') +
@@ -237,5 +240,12 @@ export function pierLab(root, site, scene, enter, active, { world, build, preset
     if (row?.result.boat) scene.probe('boat')
   }
   refresh()
-  return refresh
+  return {
+    refresh,
+    loadSample({ recipe, kg, limits }) {
+      setPreset({ ...recipe.components, kg }, limits)
+      refresh()
+      root.scrollIntoView({ block: 'start' })
+    },
+  }
 }
