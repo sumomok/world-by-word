@@ -148,6 +148,20 @@ function nightSky(c, w, h, theme) {
   c.globalAlpha = 1
 }
 
+// Crop instead of stretching the sky on phone, ultrawide and exported
+// compositions. Keep the sun/moon clear of the toolbars as the frame changes.
+export function fitHorizon(map, phase, width, height) {
+  if (!map || !width || !height) return
+  const ratio = (width * map.image.height) / (height * map.image.width)
+  const u = min(1, ratio),
+    v = min(1, 1 / ratio)
+  const x = phase === 'day' ? 0.19 : 0.78
+  const y = phase === 'day' ? 0.21 : phase === 'night' ? 0.165 : 0.18
+  map.repeat.set(u, v)
+  map.offset.set((1 - u) * x, (1 - v) * (1 - y))
+  map.updateMatrix()
+}
+
 // A soft, distant matte behind the miniature. The upper decks, the rim and
 // all foreground vegetation are actual shadow-casting geometry.
 export function horizon(theme, style, phase = 'day') {
@@ -178,7 +192,7 @@ export function horizon(theme, style, phase = 'day') {
       c.fillStyle = night ? '#edf5ffe3' : '#fff2bcd9'
       c.beginPath()
       const radius = night ? 24 : 39
-      c.ellipse(x, y, radius * 1.14, radius, 0, 0, tau)
+      c.arc(x, y, radius, 0, tau)
       c.fill()
     }
     c.save()

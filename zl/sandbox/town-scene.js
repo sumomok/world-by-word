@@ -1,9 +1,11 @@
+import { boardClock } from './town-motion.js'
+import { plotLibrary } from './town-instances.js'
 import { viewBounds, fitView, vegetation } from './town-framing.js'
 import * as T from 'three'
 import { alleyModels } from './town-alleys.js'
 import { routeOverlay } from './town-traces.js'
 import { OrbitControls } from './orbit.js'
-import { horizon, terrainFor } from './town-terrain.js'
+import { fitHorizon, horizon, terrainFor } from './town-terrain.js'
 import { setEnvironment } from './town-surfaces.js'
 import { groundLight, illuminateBuilding, lightTerrain, localLights } from './town-lighting.js'
 
@@ -445,7 +447,7 @@ function landscape(theme) {
 }
 
 // Only dispose resources owned by this tree. The landscape shares a material
-// across its instanced batches, while each plot owns its generated model.
+// across its instanced batches. Building resources belong to the plot library.
 function release(tree) {
   if (!tree) return
   tree.removeFromParent()
@@ -546,6 +548,7 @@ function stampShadows(mesh, plots, style) {
 function obscure(model, fade) {
   if (!!model.userData.faded === fade) return false
   model.userData.faded = fade
+  const seen = new Set()
   model.traverse((obj) => {
     if (!obj.isMesh) return
     if (fade) {
@@ -556,6 +559,8 @@ function obscure(model, fade) {
       delete obj.userData.oldShadow
     }
     for (const m of [obj.material].flat()) {
+      if (seen.has(m)) continue
+      seen.add(m)
       if (fade) {
         m.userData.restore = { transparent: m.transparent, opacity: m.opacity, depthWrite: m.depthWrite }
         m.transparent = true
@@ -597,6 +602,7 @@ export function createTownScene(canvas, makeModel, onCell) {
   scene.add(reflected.mesh, ...local.lights)
   scene.add(sun, ambient, rimLight, contact, focusMark, hoverMark)
   const plots = new Map()
+  const models = plotLibrary(scene, makeModel)
   let linkKey, groupSites, groupKey, groupCells, alleyKey, alleys
   let theme, terrain, links, ghost, look, clearEnvironment, inspecting, phase, ghostSources
   function lightBoard(style, changed) {
@@ -653,63 +659,91 @@ export function createTownScene(canvas, makeModel, onCell) {
   controls.zoomToCursor = true
   controls.zoomSpeed = 1.17
 
+  const clock = boardClock()
   let frame = 0,
-    disposed = false
-  // With static lighting and no idle loop the board costs no frames while a
-  // player reads the skill text or edits a blueprint.
+    disposed = false,
+    dirty = false
+  function playback(on) {
+    if (on === null) {
+      if (clock.time === null) return
+      clock.reset()
+      models.pose(null)
+      renderer.shadowMap.needsUpdate = true
+    } else clock.play(on && models.movable())
+    draw()
+  }
+  function resume() {
+    if (!clock.playing) return
+    clock.play(true)
+    if (!document.hidden) draw()
+  }
+  // The default view, paused mechanisms and background tabs cost no
+  // continuous frames. User interactions are independent of the 30 Hz cap.
   function draw() {
-    if (disposed || frame) return
-    frame = requestAnimationFrame(() => {
-      frame = 0
-      if (inspecting || groupSites) {
-        const along = camera.position.clone().sub(controls.target).normalize()
-        const flat = Math.hypot(along.x, along.z)
-        const blocks = (x, z, h) => {
-          if (groupSites?.some((p) => p.x === x && p.z === z)) return false
-          if (camera.zoom < (groupSites ? 1.65 : 1.92)) return false
-          return (groupSites ?? [inspecting.position]).some((target) => {
-            const dx = x - target.x,
-              dz = z - target.z
-            const depth = (dx * along.x + dz * along.z) / flat
-            const side = (dx * along.z - dz * along.x) / flat
-            return (
-              depth > 0.88 &&
-              Math.abs(side) < 2.02 &&
-              h > (Math.max(0, depth - 0.91) * along.y) / flat + 0.04
-            )
-          })
-        }
-        if (terrain?.userData.sightline?.(blocks)) renderer.shadowMap.needsUpdate = true
-        for (const { model, bounds } of plots.values()) {
-          const hide = model !== inspecting && blocks(model.position.x, model.position.z, bounds.max.y)
-          if (obscure(model, hide)) renderer.shadowMap.needsUpdate = true
-        }
+    dirty = true
+    if (!disposed && !frame) frame = requestAnimationFrame(paint)
+  }
+  function paint(now) {
+    frame = 0
+    if (disposed) return
+    if (clock.playing && !document.hidden) {
+      frame = requestAnimationFrame(paint)
+      if (clock.tick(now)) {
+        models.pose(clock.time)
+        renderer.shadowMap.needsUpdate = true
+        dirty = true
       }
-      // Keep the connection strokes thin at inspection scale. The anchors
-      // stay in metres, only the stroke and terminal diameter compensate.
-      const thickness = Math.min(1, 1.55 / camera.zoom)
-      links?.userData.fit?.(camera.zoom)
-      for (const overlay of [focusMark, hoverMark]) {
-        if (!overlay?.visible) continue
-        for (const obj of overlay.children) {
-          if (!obj.renderOrder) continue
-          obj.material.depthTest = camera.zoom > 2.7
-          const original = (obj.userData.stroke ??= obj.scale.clone())
-          obj.scale.copy(original).multiplyScalar(thickness)
-          if (obj.geometry.type !== 'SphereGeometry') obj.scale.x = original.x
-        }
+    }
+    if (!dirty) return
+    dirty = false
+    if (inspecting || groupSites) {
+      const along = camera.position.clone().sub(controls.target).normalize()
+      const flat = Math.hypot(along.x, along.z)
+      const blocks = (x, z, h) => {
+        if (groupSites?.some((p) => p.x === x && p.z === z)) return false
+        if (camera.zoom < (groupSites ? 1.65 : 1.92)) return false
+        return (groupSites ?? [inspecting.position]).some((target) => {
+          const dx = x - target.x,
+            dz = z - target.z
+          const depth = (dx * along.x + dz * along.z) / flat
+          const side = (dx * along.z - dz * along.x) / flat
+          return (
+            depth > 0.88 &&
+            Math.abs(side) < 2.02 &&
+            h > (Math.max(0, depth - 0.91) * along.y) / flat + 0.04
+          )
+        })
       }
-      const spot = inspecting?.userData.plot
-      const lights = spot
-        ? inspecting === ghost
-          ? ghostSources
-          : plots.get(key(spot.x, spot.z))?.sources
-        : null
-      reflected.faceCamera(camera)
-      local.aim(lights, look === 'tech')
-      for (const l of local.lights) l.visible = !!lights?.length
-      renderer.render(scene, camera)
-    })
+      if (terrain?.userData.sightline?.(blocks)) renderer.shadowMap.needsUpdate = true
+      for (const { model, bounds } of plots.values()) {
+        const hide = model !== inspecting && blocks(model.position.x, model.position.z, bounds.max.y)
+        if (obscure(model, hide)) renderer.shadowMap.needsUpdate = true
+      }
+    }
+    // Keep the connection strokes thin at inspection scale. The anchors
+    // stay in metres, only the stroke and terminal diameter compensate.
+    const thickness = Math.min(1, 1.55 / camera.zoom)
+    links?.userData.fit?.(camera.zoom)
+    for (const overlay of [focusMark, hoverMark]) {
+      if (!overlay?.visible) continue
+      for (const obj of overlay.children) {
+        if (!obj.renderOrder) continue
+        obj.material.depthTest = camera.zoom > 2.7
+        const original = (obj.userData.stroke ??= obj.scale.clone())
+        obj.scale.copy(original).multiplyScalar(thickness)
+        if (obj.geometry.type !== 'SphereGeometry') obj.scale.x = original.x
+      }
+    }
+    const spot = inspecting?.userData.plot
+    const lights = spot
+      ? inspecting === ghost
+        ? ghostSources
+        : plots.get(key(spot.x, spot.z))?.sources
+      : null
+    reflected.faceCamera(camera)
+    local.aim(lights, look === 'tech')
+    for (const l of local.lights) l.visible = !!lights?.length
+    models.render(renderer, camera, phase, !!(inspecting || groupSites))
   }
   function endInspect() {
     if (!inspecting && !groupSites) return
@@ -801,6 +835,7 @@ export function createTownScene(canvas, makeModel, onCell) {
     camera.updateProjectionMatrix()
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2, Math.sqrt(3200000 / (w * h))))
     renderer.setSize(w, h, false)
+    if (look !== 'storybook') fitHorizon(scene.background, phase, w, h)
     if (groupCells) {
       const previous = groupKey
       frameGroup(groupCells)
@@ -815,20 +850,9 @@ export function createTownScene(canvas, makeModel, onCell) {
   home()
 
   function place(x, z, building, preview = false) {
-    const model = makeModel(theme, building)
+    const model = models.acquire(theme, building, preview)
     model.position.set(centre(x), 0, centre(z))
     model.userData.plot = { x, z }
-    model.traverse((o) => {
-      if (!o.isMesh) return
-      o.castShadow = !preview
-      o.receiveShadow = true
-      if (preview)
-        for (const m of [o.material].flat()) {
-          m.transparent = true
-          m.opacity = 0.55
-          m.depthWrite = false
-        }
-    })
     scene.add(model)
     return model
   }
@@ -859,6 +883,8 @@ export function createTownScene(canvas, makeModel, onCell) {
       scene.background?.dispose()
       scene.background =
         style === 'storybook' ? backdrop(palettes[theme], time) : horizon(theme, style, time)
+      if (look !== 'storybook')
+        fitHorizon(scene.background, phase, canvas.clientWidth, canvas.clientHeight)
       lightBoard(style, styleChanged)
     }
     const inspectPlot = inspecting?.userData.plot
@@ -869,8 +895,8 @@ export function createTownScene(canvas, makeModel, onCell) {
       const signature = JSON.stringify(building)
       let entry = plots.get(id)
       if (changed || styleChanged || entry?.signature !== signature) {
-        release(entry?.model)
         const model = place(x, z, building)
+        models.release(entry?.model)
         entry = { signature, model, bounds: new T.Box3().setFromObject(model) }
         plots.set(id, entry)
       }
@@ -880,7 +906,7 @@ export function createTownScene(canvas, makeModel, onCell) {
     }
     for (const [id, entry] of plots)
       if (!live.has(id)) {
-        release(entry.model)
+        models.release(entry.model)
         plots.delete(id)
       }
     const sceneryKey = JSON.stringify(sites)
@@ -898,7 +924,7 @@ export function createTownScene(canvas, makeModel, onCell) {
       scene.add(links)
       linkKey = nextKey
     }
-    release(ghost)
+    const previousGhost = ghost
     ghost = null
     hoverMark.visible = false
     focusMark.visible = !!focus
@@ -908,6 +934,11 @@ export function createTownScene(canvas, makeModel, onCell) {
         ghost = place(focus.x, focus.z, focus.preview, true)
         ghostSources = illuminateBuilding(ghost, theme, style, time, key(focus.x, focus.z))
       }
+    }
+    models.release(previousGhost)
+    if (clock.time !== null) {
+      if (!models.movable()) playback(null)
+      else models.pose(clock.time)
     }
     if (inspectPlot) {
       const entry = plots.get(key(inspectPlot.x, inspectPlot.z))
@@ -944,7 +975,12 @@ export function createTownScene(canvas, makeModel, onCell) {
     )
     const candidates = []
     for (const { model, bounds } of plots.values())
-      if (model.visible && !model.userData.faded && ray.ray.intersectsBox(bounds)) candidates.push(model)
+      if (
+        model.visible &&
+        !model.userData.faded &&
+        (ray.ray.intersectsBox(bounds) || models.articulated(model))
+      )
+        candidates.push(model)
     if (ghost) candidates.push(ghost)
     let obj = ray.intersectObjects(candidates, true)[0]?.object
     while (obj) {
@@ -957,6 +993,7 @@ export function createTownScene(canvas, makeModel, onCell) {
   }
   let start = null
   const abort = new AbortController()
+  document.addEventListener('visibilitychange', resume, { signal: abort.signal })
   const listen = (type, func) => canvas.addEventListener(type, func, { signal: abort.signal })
   function clearHover() {
     hoverMark.visible = false
@@ -1007,7 +1044,7 @@ export function createTownScene(canvas, makeModel, onCell) {
       for (const obj of hidden) obj.visible = false
       const ratio = Math.min(2560, renderer.capabilities.maxTextureSize) / longest
       renderer.setDrawingBufferSize(size.x, size.y, ratio)
-      renderer.render(scene, camera)
+      models.render(renderer, camera, phase, !!(inspecting || groupSites))
       // Snapshot the pixels before restoring the live drawing buffer.
       return new Promise((resolve, reject) =>
         canvas.toBlob((blob) => {
@@ -1034,9 +1071,10 @@ export function createTownScene(canvas, makeModel, onCell) {
     release(contact)
     release(reflected.mesh)
     sun.shadow.dispose()
+    models.dispose()
     release(scene)
     plots.clear()
     renderer.dispose()
   }
-  return { update, home, zoom, inspect, photograph, dispose }
+  return { update, home, zoom, inspect, photograph, playback, movable: models.movable, dispose }
 }

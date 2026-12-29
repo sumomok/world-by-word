@@ -103,7 +103,7 @@ function reflectStyle() {
   for (const b of $('looks').children) b.setAttribute('aria-pressed', String(b.dataset.look === current))
   document.body.dataset.look = current
   document.body.dataset.phase = phase
-  for (const btn of $('daylight').children)
+  for (const btn of $('daylight').querySelectorAll('[data-phase]'))
     btn.setAttribute('aria-pressed', String(btn.dataset.phase === phase))
   updateAddress()
 }
@@ -129,6 +129,7 @@ function tryPlacement(next, part, destination, lighting) {
   openTab('catalog')
 }
 function showcase(id, compare = false, play = false, crossing) {
+  if ($('playScene')?.getAttribute('aria-pressed') === 'true') setMotion(false)
   const source = preview?.plan ?? plan
   const item = pick ?? preview?.spot ?? source.buildings.find((b) => same(b, focus))
   const first = building(id ?? item?.id) ?? town.buildings.find((b) => b.category === category)
@@ -260,7 +261,19 @@ function leaveLink() {
   scene.home()
 }
 const mapArea = $('board').parentElement
+const motor = button('', () => setMotion(motor.getAttribute('aria-pressed') !== 'true'))
+motor.id = 'playScene'
+motor.append(icon('play'), icon('pause'), el('span', '运转'))
+$('daylight').append(motor)
+function setMotion(on) {
+  scene.playback(on)
+  motor.setAttribute('aria-pressed', String(!!on))
+  motor.querySelector('span').textContent = on ? '暂停' : '运转'
+  motor.title = motor.disabled ? '当前沙盘没有可动机构' : on ? '暂停沙盘机械' : '运转沙盘机械'
+  motor.setAttribute('aria-label', motor.title)
+}
 function expandMap(on) {
+  if (!on) setMotion(null)
   mapArea.parentElement.classList.toggle('expanded', on)
   app.querySelector('header').inert = on
   const button = $('expandMap')
@@ -567,6 +580,11 @@ function render() {
     streets.sites,
     featured?.cells,
   )
+  const staticBoard = !scene.movable()
+  if (motor.disabled !== staticBoard || !motor.hasAttribute('aria-pressed')) {
+    motor.disabled = staticBoard
+    setMotion(null)
+  }
   stats(result)
   $('probe').hidden = !preview?.audit
   $('single').disabled = !here || !!preview
@@ -1164,5 +1182,11 @@ if (source.offline) {
       else if (preview?.spot) scene.inspect(preview.spot)
     })
   } else if (deepLink) showcase(deepLink.id, query.has('compare'))
-  else if (query.get('all') === '1') exhibit()
+  else if (query.get('all') === '1') {
+    exhibit()
+    if (query.get('animate') === '1') {
+      expandMap(true)
+      if (!motor.disabled && !matchMedia('(prefers-reduced-motion: reduce)').matches) setMotion(true)
+    }
+  }
 }

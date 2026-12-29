@@ -10,6 +10,7 @@ const V = (...xyz) => new T.Vector3(...xyz)
 const clamp = T.MathUtils.clamp
 const lampPower = { day: 0, dusk: 0.48, night: 1 }
 const tint = { river: 0xffb46f, dune: 0xffc88a, snow: 0xffa753, sky: 0xffd695 }
+const paperMasks = new WeakSet()
 let storyMap
 function storyMask(geometry, material, ranges) {
   if (!storyMap) {
@@ -22,14 +23,17 @@ function storyMask(geometry, material, ranges) {
     storyMap.colorSpace = T.SRGBColorSpace
     storyMap.needsUpdate = true
   }
-  const uv = new Float32Array(geometry.attributes.position.count * 2)
-  for (const [start, end, lamp] of ranges) {
-    for (let i = start; i < end; i++) {
-      uv[2 * i] = (lamp ? 2.5 : 1.5) / 3
-      uv[2 * i + 1] = 0.5
+  if (!paperMasks.has(geometry)) {
+    paperMasks.add(geometry)
+    const uv = new Float32Array(geometry.attributes.position.count * 2)
+    for (const [start, end, lamp] of ranges) {
+      for (let i = start; i < end; i++) {
+        uv[2 * i] = (lamp ? 2.5 : 1.5) / 3
+        uv[2 * i + 1] = 0.5
+      }
     }
+    geometry.setAttribute('uv', new T.BufferAttribute(uv, 2))
   }
-  geometry.setAttribute('uv', new T.BufferAttribute(uv, 2))
   material.emissiveMap = storyMap
   material.emissive.set(0xffffff)
   material.emissiveIntensity = 0

@@ -571,6 +571,107 @@ export function buildModel(theme, building) {
     for (let i = 0; i < steps; i++)
       ring(i % 2 ? trim : base, x, i * 0.13, z, r - i * 0.104, 0.13, r - i * 0.104, 8)
   }
+  // Six faces per folded leaf: the raised midrib makes each plant legible
+  // from the side as well as from the overhead map.
+  function blade(shade, tint, foot, rib, left, right, end) {
+    tri(tint, foot, left, rib)
+    tri(tint, left, end, rib)
+    tri(tint, end, right, rib)
+    tri(tint, right, foot, rib)
+    quad(shade, foot, right, end, left)
+  }
+  function tuft(x, y, z, r, h, n, shade = leaf, tip = 0xa6cb57) {
+    for (let i = 0; i < n; i++) {
+      const a = (turn * i) / n + x + z
+      const u = r * cos(a),
+        v = r * sin(a)
+      const foot = [x, y, z]
+      const end = [x + u, y + h * (i % 2 ? 0.74 : 1), z + v]
+      const rib = [x + u * 0.41, y + h * 0.76, z + v * 0.41]
+      const left = [x + u * 0.5 - v * 0.24, y + h * 0.4, z + v * 0.5 + u * 0.24]
+      const right = [x + u * 0.5 + v * 0.24, y + h * 0.4, z + v * 0.5 - u * 0.24]
+      blade(shade, i % 2 ? shade : tip, foot, rib, left, right, end)
+    }
+  }
+  function blossom(x, y, z, r, color) {
+    for (let i = 0; i < 5; i++) {
+      const a = (i * turn) / 5
+      orb(color, x + r * cos(a), y, z + r * sin(a), r * 1.94, r * 1.6, r * 1.94)
+    }
+    orb(gold, x, y + r * 0.46, z, r * 1.57)
+  }
+  function pathLight(x, y, z, h) {
+    ring(base, x, y, z, 0.122, 0.094, 0.103, 6)
+    ring(post, x, y + 0.086, z, 0.059, h - 0.086, 0.047, 6)
+    ring(dark, x, y + h, z, 0.128, 0.048, 0.123, 6)
+    opening(box, light, x, y + h + 0.131, z, 0.151, 0.178, 0.151)
+    ring(snow ? frost : roofColor, x, y + h + 0.215, z, 0.164, 0.104, 0.036, 6)
+    orb(gold, x, y + h + 0.324, z, 0.085)
+  }
+  function palm(x, z, h) {
+    // Leaf fans, packed dates and climbing notches on the harvest trees.
+    ring(post, x, 0.14, z, 0.101, h - 0.14, 0.063, 7)
+    for (let i = 0; i < 5; i++) ring(trim, x, h * (0.48 + 0.096 * i), z, 0.087, 0.044, 0.101, 7)
+    for (let i = 0; i < 9; i++) {
+      const a = (i * turn) / 9 + h
+      const u = 0.55 * cos(a),
+        v = 0.55 * sin(a)
+      const root = [x, h - 0.05, z]
+      const rib = [x + u * 0.56, h + 0.185 - 0.096 * (i % 3), z + v * 0.56]
+      const end = [x + u, rib[1] - 0.26, z + v]
+      const tint = i % 2 ? 0x398957 : 0x8fb744
+      const left = [rib[0] - v * 0.224, rib[1] - 0.095, rib[2] + u * 0.224]
+      const right = [rib[0] + v * 0.224, rib[1] - 0.095, rib[2] - u * 0.224]
+      blade(leaf, tint, root, rib, left, right, end)
+    }
+    tuft(x, h - 0.07, z, 0.32, 0.45, 5)
+    for (let i = 0; i < 4; i++) {
+      const u = 0.164 * cos((i * PI) / 2),
+        v = 0.164 * sin((i * PI) / 2)
+      beam(leaf, [x, h - 0.024, z], [x + u, h - 0.183, z + v], 0.046)
+      orb(i % 2 ? 0xda5822 : gold, x + u, h - 0.242, z + v, 0.165, 0.284, 0.165)
+    }
+  }
+  function ripple(x, z, r) {
+    for (const s of sides) {
+      const arc = (i) => [x + r * sin(i * 0.38), 0.252, z + s * r * cos(i * 0.38)]
+      for (let i = -2; i < 2; i++) beam(frost, arc(i), arc(i + 1), 0.015)
+    }
+  }
+  function crane(x, z, s, drinking) {
+    for (const t of sides) {
+      const foot = [x + t * 0.052, 0.328, z + 0.065 * t]
+      const knee = [foot[0] - s * 0.052, 0.587, foot[2]]
+      beam(dark, foot, knee, 0.033)
+      beam(dark, knee, [x, 0.773, foot[2]], 0.038)
+      beam(dark, foot, [foot[0] + s * 0.103, 0.328, foot[2]], 0.035)
+      orb(dark, x - 0.096 * s, 0.749, z + t * 0.116, 0.416, 0.196, 0.106)
+      orb(frost, x + 0.011 * s, 0.79, z + t * 0.138, 0.327, 0.207, 0.085)
+    }
+    orb(dark, x - 0.231 * s, 0.751, z, 0.231, 0.167, 0.222)
+    orb(ivory, x, 0.784, z, 0.594, 0.302, 0.346)
+    const shoulder = [x + 0.174 * s, 0.815, z]
+    const bend = [x + (drinking ? 0.339 : 0.112) * s, drinking ? 0.829 : 1.154, z]
+    const head = [x + (drinking ? 0.51 : 0.25) * s, drinking ? 0.516 : 1.416, z]
+    beam(ivory, shoulder, bend, 0.103)
+    orb(ivory, ...bend, 0.158)
+    beam(ivory, bend, head, 0.083)
+    orb(ivory, ...head, 0.237, 0.198, 0.201)
+    orb(0xe34128, head[0], head[1] + 0.072, z, 0.143, 0.11, 0.146)
+    for (const t of sides) orb(dark, head[0] + s * 0.034, head[1], z + t * 0.078, 0.047)
+    const beak = [head[0] + s * (drinking ? 0.171 : 0.338), head[1] - (drinking ? 0.261 : 0.055), z]
+    beam(gold, head, beak, 0.052)
+    if (drinking) ripple(beak[0], z, 0.151)
+  }
+  function koi(x, z, s, color) {
+    orb(color, x, 0.266, z, 0.428, 0.145, 0.192)
+    orb(ivory, x + s * 0.026, 0.277, z, 0.156, 0.161, 0.197)
+    for (const t of sides) {
+      beam(color, [x - s * 0.133, 0.265, z], [x - s * 0.258, 0.289, z + t * 0.082], 0.053)
+      orb(dark, x + s * 0.122, 0.305, z + 0.044 * t, 0.032)
+      orb(color, x, 0.264, z + 0.093 * t, 0.087, 0.043, 0.119)
+    }
+  }
   function pool() {
     box(base, 0, 0.1, 0, 2.31, 0.2, 2.25)
     box(water, 0, 0.214, 0, 2.1, 0.07, 2.07)
@@ -586,46 +687,83 @@ export function buildModel(theme, building) {
     for (let i = 0; i < 5; i++)
       box(ivory, -0.68 + ((i * 0.67) % 1.35), 0.253, -0.19 + i * 0.23, 0.18 + i * 0.026, 0.012, 0.034)
   }
-  function animal(x, z) {
-    const body = snow ? 0x56616c : sky ? ivory : dune ? 0xc78b54 : 0x615456
+  // A mirrored pair at the fence. Hooves start at the yard surface and
+  // the ears, horns, saddlebags and harnesses are legible in silhouette.
+  function herd(x, z, dir) {
+    const p = (u, y, v = 0) => [x + dir * u, y, z + v]
+    const body = snow ? 0x555d71 : dune ? 0xc58548 : river ? 0x544c53 : ivory
+    const shoulder = snow ? 0.426 : river ? 0.501 : 0.547
+    const head = snow ? 0.607 : dune ? 0.921 : river ? 0.536 : 0.854
+    for (const s of sides) {
+      for (const t of sides) {
+        const foot = p(s * 0.163, 0.11, t * 0.089)
+        beam(body, foot, p(s * 0.136, shoulder, t * 0.075), river ? 0.092 : 0.065)
+        box(snow ? frost : dark, ...foot, 0.089, 0.068, 0.084)
+      }
+    }
+    orb(body, ...p(0, shoulder), 0.654, river ? 0.431 : 0.354, 0.382)
+    beam(body, p(0.132, shoulder), p(0.224, head), 0.148)
+    orb(body, ...p(0.237, head), 0.336, river ? 0.342 : 0.279, 0.296)
+    orb(snow ? frost : river ? 0xc99681 : 0xffdab1, ...p(0.356, head - 0.055), 0.194, 0.156, 0.224)
+    orb(dark, ...p(0.423, head - 0.034), 0.073, 0.074, 0.105)
+    for (const s of sides) {
+      orb(0x281928, ...p(0.289, head + 0.032, s * 0.099), 0.073)
+      if (sky) {
+        const fork = p(0.112, head + 0.229, s * 0.134)
+        beam(gold, p(0.193, head + 0.049, s * 0.069), fork, 0.048)
+        beam(gold, fork, p(0.026, head + 0.342, s * 0.156), 0.038)
+        beam(gold, fork, p(0.204, head + 0.361, s * 0.143), 0.039)
+        orb(body, ...p(0.136, head + 0.064, 0.156 * s), 0.143, 0.074, 0.194)
+        for (let i = -1; i <= 1; i++) orb(gold, ...p(-0.082 + i * 0.083, 0.583, 0.138 * s), 0.068)
+      } else if (river) {
+        const bend = p(0.154, head + 0.157, 0.243 * s)
+        beam(ivory, p(0.179, head + 0.074, s * 0.055), bend, 0.075)
+        beam(ivory, bend, p(0.054, head + 0.297, 0.279 * s), 0.048)
+        orb(body, ...p(0.145, head + 0.053, 0.134 * s), 0.105, 0.069, 0.152)
+      } else if (snow) {
+        ring(body, ...p(0.205, head + 0.062, s * 0.081), 0.079, 0.192, 0, 5)
+        orb(frost, ...p(0.224, head - 0.042, 0.096 * s), 0.183, 0.111, 0.112)
+        beam(flag, p(-0.113, shoulder + 0.13), p(0.038, shoulder - 0.065, 0.175 * s), 0.061)
+      } else {
+        orb(body, ...p(0.161, head + 0.101, s * 0.077), 0.086, 0.151, 0.076)
+        box(flag, ...p(-0.054, 0.561, s * 0.195), 0.291, 0.221, 0.121)
+        box(trim, ...p(-0.054, 0.551, s * 0.259), 0.286, 0.055, 0.031)
+        box(post, ...p(-0.054, 0.667, s * 0.195), 0.295, 0.051, 0.132)
+      }
+    }
+    if (dune) orb(body, ...p(-0.063, 0.68), 0.327, 0.359, 0.323)
+    if (snow) orb(frost, ...p(0.154, 0.432), 0.198, 0.271, 0.298)
+    const tail = p(-0.348, snow ? 0.66 : sky ? 0.652 : 0.302, 0.031)
+    beam(body, p(-0.204, shoulder), tail, snow ? 0.094 : 0.049)
+    orb(snow || sky ? ivory : dark, ...tail, 0.119)
+    box(flag, ...p(0.109, shoulder), 0.067, 0.328, 0.351)
+    if (!snow) ring(gold, ...p(0.163, shoulder - 0.232), 0.064, 0.114, 0.041, 6)
+  }
+  // The mill camel stands on the plot floor rather than the raised yard.
+  function millCamel(x, z) {
+    const body = 0xc78b54
     for (const s of sides)
       for (const t of sides) box(dark, x + s * 0.22, 0.243, z + t * 0.1, 0.068, 0.33, 0.073)
     orb(body, x, 0.448, z, 0.77, 0.37, 0.39)
-    if (dune) orb(body, x - 0.08, 0.565, z, 0.32, 0.345, 0.35)
-    const top = dune ? 0.89 : snow ? 0.585 : 0.727
+    orb(body, x - 0.08, 0.565, z, 0.32, 0.345, 0.35)
+    const top = 0.89
     beam(body, [x + 0.23, 0.46, z], [x + 0.309, top, z], 0.175)
     orb(body, x + 0.365, top, z, 0.316, 0.24, 0.254)
     for (const s of sides) {
       orb(dark, x + 0.397, top + 0.045, z + s * 0.108, 0.049)
-      beam(
-        river || sky ? gold : body,
-        [x + 0.27, top + 0.036, z + s * 0.06],
-        [x + 0.21, top + 0.181, z + s * 0.15],
-        0.049,
-      )
+      beam(body, [x + 0.27, top + 0.036, z + s * 0.06], [x + 0.21, top + 0.181, z + s * 0.15], 0.049)
     }
     for (const s of sides)
-      for (const t of sides) {
-        box(dark, x + s * 0.22, 0.061, z + t * 0.1, 0.088, 0.122, 0.081)
-        if (sky && s === 1)
-          beam(
-            gold,
-            [x + 0.241, top + 0.117, z + t * 0.107],
-            [x + 0.341, top + 0.211, z + t * 0.119],
-            0.036,
-          )
-      }
-    const nose = river ? 0xbd9285 : sky ? 0xffd9b1 : dune ? 0xffd7a9 : ivory
-    orb(nose, x + 0.477, top - 0.037, z, 0.166, 0.151, 0.194)
+      for (const t of sides) box(dark, x + s * 0.22, 0.061, z + t * 0.1, 0.088, 0.122, 0.081)
+    orb(0xffd7a9, x + 0.477, top - 0.037, z, 0.166, 0.151, 0.194)
     for (const t of sides) orb(dark, x + 0.546, top - 0.025, z + t * 0.041, 0.029)
-    const tail = [x - 0.443, snow ? 0.687 : 0.334, z + 0.049]
+    const tail = [x - 0.443, 0.334, z + 0.049]
     beam(body, [x - 0.302, 0.473, z], tail, 0.056)
-    orb(snow ? ivory : dark, ...tail, 0.098)
-    if (dune)
-      for (const t of sides) {
-        box(flag, x - 0.061, 0.498, z + t * 0.208, 0.274, 0.22, 0.123)
-        box(trim, x - 0.061, 0.516, z + t * 0.275, 0.265, 0.046, 0.025)
-      }
+    orb(dark, ...tail, 0.098)
+    for (const t of sides) {
+      box(flag, x - 0.061, 0.498, z + t * 0.208, 0.274, 0.22, 0.123)
+      box(trim, x - 0.061, 0.516, z + t * 0.275, 0.265, 0.046, 0.025)
+    }
     box(flag, x + 0.15, 0.484, z, 0.076, 0.309, 0.376)
     ring(gold, x + 0.261, 0.253, z, 0.053, 0.104, 0.034, 6)
   }
@@ -870,7 +1008,7 @@ export function buildModel(theme, building) {
         ring(base, -0.22, 0.26, 0.319, 0.417, 0.354)
         ring(dark, -0.22, 0.608, 0.319, 0.084, 0.336)
         beam(post, [-0.223, 0.853, 0.319], [0.683, 0.697, 0.628], 0.109)
-        animal(0.57, 0.618)
+        millCamel(0.57, 0.618)
       } else {
         room(-0.256, 0, -0.258, 1.393, 1.253, 1.523, 0.664)
         if (river) box(water, 0.287, 0.047, 0.737, 1.673, 0.088, 0.92)
@@ -910,29 +1048,126 @@ export function buildModel(theme, building) {
     case 'farm':
       box(base, 0, 0.055, 0, 2.323, 0.11, 2.227)
       box(river ? water : dark, 0, 0.125, 0, 2.205, 0.068, 2.114)
-      for (let i = -2; i <= 2; i++) {
-        box(post, i * 0.402, 0.182, 0, 0.289, 0.086, 1.939)
-        for (let j = -2; j <= 2; j++) {
-          const x = i * 0.403,
-            z = j * 0.372
-          if (river) {
-            ring(leaf, x, 0.201, z, 0.034, 0.316, 0.123, 5)
-            orb(gold, x + 0.05, 0.548, z, 0.165, 0.224, 0.156)
-          } else orb((i + j) % 2 ? leaf : sky ? flag : 0x9ab658, x, 0.31, z, 0.318, 0.314, 0.318)
+      if (river) {
+        // Mulberries grow on the dyke. Leave the flooded furrows open.
+        box(post, 0, 0.207, -0.817, 2.137, 0.178, 0.451)
+        tree(-0.58, -0.8, 1.728)
+        for (let j = -2; j <= 2; j++)
+          orb(0x894470, -0.58 + j * 0.167, 1.193 + j * 0.03, -0.559, 0.13, 0.204, 0.13)
+        for (let i = -2; i <= 2; i++) {
+          const x = i * 0.413
+          box(0x88613b, x, 0.165, 0.229, 0.254, 0.055, 1.492)
+          for (let j = 0; j < 4; j++) {
+            const z = j * 0.376 - 0.34
+            const h = 0.52 + sin(i - 2 * j) * 0.055
+            tuft(x, 0.183, z, 0.169, h - 0.211, 6)
+            beam(leaf, [x, 0.18, z], [x + 0.029, h, z], 0.034)
+            for (const s of sides)
+              orb(s > 0 ? gold : 0xffdc60, x + 0.029 + s * 0.042, h, z + 0.031 * s, 0.124, 0.215, 0.119)
+          }
         }
-      }
-      if (dune) {
-        tree(-0.6, -0.59, 2)
-        tree(0.675, 0.353, 1.621)
+        // A straw-hatted scarecrow with an old red coat.
+        box(post, 0.384, 0.793, -0.701, 0.071, 1.037, 0.075)
+        beam(trim, [-0.065, 1.098, -0.694], [0.835, 1.16, -0.694], 0.064)
+        ring(flag, 0.384, 0.826, -0.695, 0.221, 0.369, 0.109, 7)
+        for (const s of sides) {
+          box(flag, 0.384 + s * 0.225, 1.122 + s * 0.02, -0.692, 0.262, 0.146, 0.175, 0, 0, 0.094)
+          box(ivory, 0.384 + s * 0.332, 1.13 + s * 0.02, -0.692, 0.036, 0.154, 0.181)
+          orb(dark, 0.384 + s * 0.063, 1.321, -0.529, 0.065)
+        }
+        orb(ivory, 0.384, 1.327, -0.697, 0.417)
+        orb(0xea7025, 0.384, 1.276, -0.535, 0.091, 0.079, 0.138)
+        ring(gold, 0.384, 1.47, -0.697, 0.315, 0.211, 0.058)
+        pathLight(0.998, 0.154, 0.997, 0.511)
+      } else if (dune) {
+        // Two irrigated beds either side of a stone-lined qanat.
+        box(water, 0, 0.173, 0, 0.359, 0.079, 2.106)
+        for (const s of sides) {
+          box(trim, s * 0.213, 0.196, 0, 0.083, 0.143, 2.084)
+          box(0xc5854f, s * 0.665, 0.216, 0, 0.812, 0.135, 2.056)
+          for (let i = -2; i <= 2; i++) tuft(s * 0.84, 0.277, i * 0.404, 0.196, 0.245, 7)
+        }
+        palm(-0.582, -0.544, 1.848)
+        palm(0.579, 0.25, 1.462)
+        for (const z of [-0.82, -0.661, -0.502]) box(post, 0, 0.294, z, 0.794, 0.065, 0.145)
+        for (const x of [-0.524, 0.526]) {
+          const z = x > 0 ? -0.575 : 0.517
+          ring(trim, x, 0.279, z, 0.145, 0.222, 0.217, 8)
+          ring(post, x, 0.479, z, 0.23, 0.044, 0.226, 8)
+          for (let i = 0; i < 7; i++)
+            orb(i % 2 ? 0xd75524 : gold, x + 0.124 * sin(i), 0.538, z + 0.119 * cos(i), 0.139)
+        }
+        pathLight(0.495, 0.281, 0.887, 0.455)
       } else if (snow) {
-        for (let j = -1; j <= 1; j++) {
-          for (const s of sides)
-            beam(edgePaint, [s * 1.027, 0.157, j * 0.91], [0, 1.617, j * 0.91], 0.08)
+        for (const s of sides) {
+          const x = 0.533 * s
+          box(post, x, 0.225, 0, 0.746, 0.162, 1.84)
+          box(dark, x, 0.305, 0, 0.679, 0.027, 1.745)
+          for (let i = -2; i <= 2; i++) {
+            const z = i * 0.321
+            for (const t of sides) {
+              tuft(x + t * 0.156, 0.312, z, 0.168, 0.185, 6, 0x419e64)
+              orb(s > 0 ? 0xf48735 : 0xaad562, x + t * 0.156, 0.392, z, 0.218)
+            }
+          }
+          for (let j = -1; j <= 1; j++)
+            beam(edgePaint, [s * 1.027, 0.157, j * 0.927], [0, 1.657, j * 0.927], 0.086)
+          for (let j = 0; j < 5; j++) {
+            const t = 0.31 + j * 0.154
+            const y = 0.157 + t * 1.5
+            const x = s * (1 - t)
+            box(j === 4 ? frost : 0x579eaa, x, y, 0, 0.073, 0.157, 1.931, 0, 0, s * 0.6)
+            if (j < 4) {
+              for (const z of [-0.411, 0.502]) {
+                const shine = (u) => [
+                  x + s * (0.031 - u * 0.035),
+                  y + 0.021 + u * 0.055,
+                  z + j * 0.068 + u * 0.135,
+                ]
+                beam(0xbceef1, shine(-1), shine(1), 0.023)
+              }
+            }
+          }
+          box(post, s * 0.968, 0.221, 0, 0.12, 0.15, 1.996)
+          for (const z of [-0.924, 0.924]) box(post, 0.263 * s, 0.655, z, 0.055, 1.006, 0.063)
         }
-        box(frost, 0, 1.557, 0, 0.27, 0.128, 2.082)
+        box(frost, 0, 1.641, 0, 0.263, 0.131, 2.121)
+        for (const z of [-0.927, 0.927]) box(trim, 0, 1.132, z, 0.725, 0.081, 0.069)
+        box(post, 0, 1.194, 0.992, 0.34, 0.223, 0.096)
+        opening(box, light, 0, 1.193, 1.046, 0.279, 0.133, 0.023)
+        box(frost, 0, 1.315, 0.989, 0.41, 0.054, 0.185)
+        for (const z of [-0.53, 0.53]) {
+          box(dark, 0, 1.43, z, 0.04, 0.353, 0.04)
+          ring(post, 0, 1.189, z, 0.192, 0.136, 0.065, 8)
+          opening(ring, light, 0, 1.063, z, 0.115, 0.132, 0.138, 8)
+        }
       } else {
-        tree(-0.611, -0.669, 1.627)
-        pennant(0.838, 0.158, 0.869, 1.067)
+        // Apothecary: raised herb beds and bunches hung up to dry.
+        box(trim, 0, 0.174, 0.001, 0.469, 0.053, 2.094)
+        for (const s of sides) {
+          for (let i = -1; i <= 1; i++) {
+            const z = 0.628 * i + 0.081
+            const x = s * 0.634
+            ring(post, x, 0.155, z, 0.31, 0.171, 0.33, 8)
+            ring(trim, x, 0.311, z, 0.343, 0.039, 0.352, 8)
+            ring(dark, x, 0.341, z, 0.297, 0.014, 0.297, 8)
+            tuft(x, 0.35, z, 0.32, 0.291, 7, leaf, 0x72dbad)
+            const h = 0.706 - 0.105 * i + s * 0.03
+            beam(leaf, [x, 0.351, z], [x, h, z], 0.053)
+            blossom(x, h, z, 0.136, i ? flag : 0xff9fc7)
+          }
+          box(post, s * 0.828, 0.816, -0.94, 0.097, 1.34, 0.111)
+          ring(gold, s * 0.828, 1.457, -0.94, 0.105, 0.185, 0, 6)
+          pathLight(s * 0.997, 0.152, 0.941, 0.312)
+        }
+        box(post, 0, 1.373, -0.934, 2.088, 0.11, 0.113)
+        box(trim, 0, 1.425, -0.934, 2.096, 0.037, 0.126)
+        for (let j = -2; j <= 2; j++) {
+          const x = j * 0.289
+          ring(trim, x, 1.195, -0.937, 0.021, 0.181, 0.021, 5)
+          ring(j % 2 ? 0xb27fd2 : leaf, x, 0.936, -0.935, 0.117, 0.302, 0.029, 6)
+          ring(gold, x, 1.171, -0.935, 0.061, 0.04, 0.048, 6)
+        }
       }
       break
     case 'yard':
@@ -1404,23 +1639,125 @@ export function buildModel(theme, building) {
       }
       break
     case 'garden':
-      pool()
-      for (const [x, z, h] of [
-        [-0.49, -0.475, 1.861],
-        [0.636, -0.457, 1.33],
-        [-0.59, 0.56, 0.957],
-      ]) {
-        orb(leaf, x, 0.291, z, 0.912, 0.403, 0.906)
-        tree(x, z, h)
-      }
-      for (let i = 0; i < 5; i++)
-        orb(base, 0.41 + 0.122 * sin(i * 1.5), 0.279, 0.948 - 0.269 * i, 0.304, 0.126, 0.292)
-      if (sky) {
-        orb(ivory, 0.639, 0.59, 0.687, 0.472, 0.237, 0.235)
-        beam(ivory, [0.813, 0.568, 0.696], [0.836, 1.07, 0.703], 0.073)
-        orb(flag, 0.836, 1.09, 0.696, 0.134)
-        box(gold, 0.978, 1.057, 0.696, 0.249, 0.043, 0.036)
-        for (const s of sides) box(dark, 0.663, 0.441, 0.687 + s * 0.066, 0.026, 0.261, 0.028)
+      if (snow) {
+        // Staggered nursery stock: mature windbreak, seedling trays, spare pots.
+        box(base, 0, 0.081, 0, 2.32, 0.162, 2.25)
+        box(frost, 0, 0.161, 0, 2.28, 0.071, 2.207)
+        fence(-1.016)
+        for (let i = -1; i <= 1; i++) {
+          const x = i * 0.685
+          tree(x, -0.571, 1.603 - i * 0.392)
+          orb(frost, x, 0.211, -0.566, 0.741, 0.311, 0.757)
+        }
+        for (const s of sides) {
+          const x = s * 0.591
+          box(post, x, 0.288, 0.235, 0.891, 0.203, 0.773)
+          box(dark, x, 0.386, 0.235, 0.809, 0.028, 0.704)
+          for (const t of sides) {
+            box(trim, x + 0.343 * t, 0.298, 0.235, 0.056, 0.207, 0.791)
+            for (const u of sides) {
+              const px = x + t * 0.198,
+                z = 0.236 + u * 0.184
+              const h = 0.449 + (0.121 * s - 0.064 * u + 0.055 * t)
+              beam(post, [px, 0.393, z], [px, 0.591, z], 0.05)
+              ring(leaf, px, 0.473, z, 0.188, h * 0.674, 0.013, 6)
+              ring(0x53976d, px, 0.477 + h * 0.251, z, 0.146, h * 0.738, 0, 6)
+            }
+          }
+          box(post, x, 0.434, 0.649, 0.039, 0.511, 0.041)
+          box(s > 0 ? flag : trim, x, 0.611, 0.668, 0.266, 0.168, 0.039)
+          box(ivory, x, 0.622, 0.694, 0.168, 0.021, 0.023)
+        }
+        for (let i = 0; i < 3; i++) vessel(-0.913 + 0.301 * i, 0.195, 0.922, 0.137, wall, 0.908)
+        pathLight(0.88, 0.193, 0.884, 0.491)
+      } else if (dune) {
+        // A walkable shade arcade, with a channel between its two benches.
+        box(base, 0, 0.081, 0, 2.331, 0.162, 2.256)
+        box(trim, 0, 0.162, 0, 2.29, 0.081, 2.217)
+        box(roofColor, 0, 0.219, 0, 0.469, 0.061, 2.192)
+        box(water, 0, 0.254, 0, 0.352, 0.042, 2.151)
+        for (const s of sides) {
+          for (const z of [-0.881, -0.135, 0.613]) {
+            const x = s * 0.933
+            ring(post, x, 0.193, z, 0.126, 0.219, 0.109, 8)
+            ring(wall, x, 0.391, z, 0.096, 1.089, 0.078, 8)
+            ring(roofColor, x, 1.367, z, 0.108, 0.122, 0.135, 8)
+            beam(post, [x, 1.177, z], [x - s * 0.343, 1.528, z], 0.076)
+          }
+          box(post, 0.933 * s, 1.527, -0.123, 0.162, 0.129, 1.948)
+          bench(s * 0.59, 0.201, -0.589, 0.619, 0.337)
+          ring(post, 0.609 * s, 0.201, 0.738, 0.202, 0.255, 0.273, 8)
+          ring(roofColor, 0.609 * s, 0.418, 0.738, 0.277, 0.085, 0.269, 8)
+          tuft(0.609 * s, 0.492, 0.738, 0.344, 0.427, 9)
+          blossom(0.609 * s, 0.746, 0.738, 0.121, flag)
+          box(post, 0.64 * s, 1.516, 0.603, 0.046, 0.21, 0.046)
+          lamp(0.64 * s, 1.278, 0.603)
+        }
+        for (let j = -4; j <= 4; j++) {
+          const z = -0.132 + j * 0.208
+          box(j % 2 ? trim : post, 0, 1.612, z, 2.317, 0.097, 0.129)
+          if (Math.abs(j) <= 3) box(j % 2 ? roofColor : ivory, 0, 1.676, z, 1.772, 0.056, 0.207)
+        }
+        for (const z of [-0.781, 0.023, 0.84]) box(post, 0, 0.294, z, 0.633, 0.069, 0.192)
+      } else {
+        pool()
+        if (river) {
+          for (const [x, z, h] of [
+            [-0.572, -0.612, 1.967],
+            [0.596, -0.65, 1.495],
+          ]) {
+            orb(leaf, x, 0.29, z, 0.886, 0.362, 0.871)
+            tree(x, z, h)
+            for (const s of sides) {
+              blossom(x + s * h * 0.205, h * (0.704 + s * 0.051), z + 0.147 * h, 0.088, 0xef466a)
+              blossom(x - s * h * 0.141, h * 0.87, z - 0.142 * h, 0.082, 0xff779a)
+            }
+          }
+          // Vermilion hump bridge, each balustrade follows the crown.
+          const deck = (i) => 0.632 - i * i * 0.014
+          for (let i = -4; i <= 4; i++) {
+            const x = 0.247 * i
+            box(trim, x, deck(i), 0.316, 0.251, 0.081, 0.626, 0, 0, -i * 0.104)
+            for (const s of sides) {
+              const z = 0.316 + s * 0.279
+              if (i % 2 === 0) {
+                box(0xc5392c, x, deck(i) + 0.138, z, 0.064, 0.378, 0.063)
+                orb(gold, x, deck(i) + 0.343, z, 0.119)
+              }
+              if (i < 4)
+                for (const dy of [-0.048, 0.26])
+                  beam(
+                    0xc5392c,
+                    [x, deck(i) + dy, z],
+                    [x + 0.247, deck(i + 1) + dy, z],
+                    dy < 0 ? 0.109 : 0.05,
+                  )
+            }
+          }
+          for (const s of sides) pathLight(0.996 * s, 0.324, 0.906, 0.476)
+          koi(-0.321, 0.841, 1, flag)
+          koi(0.327, 0.775, -1, gold)
+        } else {
+          for (const [x, z, h] of [
+            [-0.609, -0.526, 1.861],
+            [0.688, -0.638, 1.229],
+          ]) {
+            orb(leaf, x, 0.313, z, 0.873, 0.419, 0.871)
+            tree(x, z, h)
+          }
+          for (const [x, z] of [
+            [-0.543, 0.597],
+            [0.531, 0.131],
+          ]) {
+            ring(base, x, 0.23, z, 0.255, 0.104, 0.214, 7)
+            tuft(x - 0.195, 0.251, z - 0.094, 0.132, 0.311, 5, leaf, 0x72dbad)
+          }
+          crane(-0.543, 0.597, 1, false)
+          crane(0.531, 0.131, -1, true)
+          ring(leaf, -0.183, 0.244, 0.906, 0.166, 0.025, 0.169, 8)
+          blossom(-0.182, 0.331, 0.917, 0.093, 0xff96c0)
+          pathLight(0.898, 0.215, 0.826, 0.614)
+        }
       }
       break
     case 'observatory':
@@ -1516,18 +1853,60 @@ export function buildModel(theme, building) {
     case 'stable':
       room(0, 0, -0.527, 1.85, 0.934, 1.137, 0.57, true)
       box(base, 0, 0.039, 0.462, 2.181, 0.077, 1.187)
-      for (let i = -3; i <= 3; i++) box(trim, i * 0.269, 0.085, 0.796, 0.196, 0.022, 0.045)
       fence(1.007)
+      // An open front, a back wall of feed stalls, and a centre aisle.
       for (const s of sides) {
-        for (const y of [0.267, 0.471]) box(post, 1.044 * s, y, 0.519, 0.093, 0.083, 0.949)
-        animal(s * 0.487, 0.461)
-        for (const i of [0, 1]) {
-          const x = s * (0.451 + 0.246 * i)
-          orb(gold, x, 0.239, -0.629, 0.382, 0.274, 0.447)
-          box(trim, x, 0.229, -0.629, 0.25, 0.129, 0.403)
-        }
+        for (const y of [0.267, 0.471]) box(post, 1.044 * s, y, 0.479, 0.093, 0.083, 1.079)
         box(post, s * 0.944, 0.363, -0.565, 0.071, 0.06, 0.962)
         box(trim, s * 0.944, 0.634, -0.565, 0.087, 0.069, 0.962)
+        const x = s * 0.57
+        box(post, x, 0.236, -0.692, 0.575, 0.202, 0.358)
+        box(trim, x, 0.333, -0.692, 0.611, 0.048, 0.407)
+        for (const t of sides) {
+          if (sky) tuft(x + t * 0.134, 0.349, -0.694, 0.154, 0.266, 6)
+          else orb(snow ? 0xba4b33 : gold, x + t * 0.114, 0.373, -0.674, 0.314, 0.198, 0.324)
+        }
+        herd(0.497 * s, 0.461 - 0.071 * s, -s)
+      }
+      for (const y of [0.416, 0.817]) box(post, 0, y, -0.977, 1.833, 0.068, 0.069)
+      box(post, 0, 1.046, 0.058, 1.795, 0.079, 0.121)
+      for (const s of sides) {
+        const x = s * 0.846
+        box(dark, x, 0.896, 0.094, 0.125, 0.263, 0.116)
+        opening(box, light, x, 0.894, 0.115, 0.133, 0.164, 0.132)
+        box(trim, x, 0.786, 0.1, 0.143, 0.055, 0.161)
+      }
+      if (snow) {
+        // The empty sled is stored upright under the back eave.
+        for (const s of sides) {
+          box(post, 0, 0.457 + s * 0.171, -1.093, 1.216, 0.066, 0.065)
+          beam(post, [0.6, 0.457 + s * 0.171, -1.093], [0.793, 0.457 + s * 0.171, -1.034], 0.064)
+          box(flag, 0, 0.466 + s * 0.081, -1.04, 0.971, 0.104, 0.055)
+          box(trim, s * 0.437, 0.511, -1.039, 0.093, 0.637, 0.056)
+          box(frost, s * 0.346, 1.104, 0.094, 0.586, 0.074, 0.117)
+        }
+      } else if (dune) {
+        for (let i = -3; i <= 3; i++) {
+          const x = i * 0.217
+          box(i % 2 ? trim : flag, x, 0.671, -1.034, 0.215, 0.405, 0.055)
+          orb(gold, x, 0.466, -1.03, 0.074)
+          box(i % 2 ? ivory : roofColor, x, 0.937, 0.104, 0.216, 0.171, 0.054)
+        }
+      } else if (river) {
+        // Curved wooden yoke and two drop bars on the rear rack.
+        for (const s of sides) {
+          const centre = [0, 0.712, -1.055]
+          const bow = [s * 0.381, 0.537, -1.055]
+          beam(trim, centre, bow, 0.081)
+          beam(trim, bow, [s * 0.751, 0.689, -1.055], 0.081)
+          box(post, s * 0.369, 0.611, -1.061, 0.062, 0.512, 0.136)
+        }
+      } else {
+        for (const s of sides) {
+          box(trim, s * 0.496, 0.699, -1.026, 0.047, 0.484, 0.056)
+          ring(gold, s * 0.496, 0.436, -1.032, 0.119, 0.207, 0.036, 6)
+          orb(flag, s * 0.496, 0.388, -1.04, 0.147)
+        }
       }
       break
     case 'pavilion':
@@ -1857,36 +2236,154 @@ export function buildModel(theme, building) {
     case 'bath':
       pool()
       if (dune) {
-        stepped(0, 0, 0.699, 3)
-        ring(trim, 0, 0.384, 0, 0.274, 0.919, 0.124)
-        ring(roofColor, 0, 1.294, 0, 0.221, 0.209, 0.58)
-        ring(water, 0, 1.503, 0, 0.556, 0.045)
-        ring(water, 0, 1.519, 0, 0.117, 0.392, 0)
-        for (const s of sides) beam(water, [s * 0.492, 1.461, 0], [s * 0.647, 0.211, 0], 0.05)
-      } else {
-        tree(-0.58, -0.619, 1.799)
-        for (let i = 0; i < 6; i++)
-          orb(base, -0.814 + i * 0.305, 0.39, -0.782 + 0.11 * sin(i * 2), 0.405, 0.381, 0.437)
-        if (river)
-          for (let i = 0; i < 5; i++)
-            orb(
-              i % 2 ? flag : gold,
-              -0.674 + i * 0.311,
-              0.275,
-              0.16 + 0.49 * cos(i * 4),
-              0.297,
-              0.101,
-              0.128,
-            )
-        if (snow)
-          for (let i = 0; i < 4; i++)
-            orb(frost, 0.37 + 0.133 * cos(i * 4), 0.585 + i * 0.245, -0.13, 0.28 - i * 0.023)
-        if (sky)
-          for (const s of sides) {
-            box(frost, s * 0.531, 0.935, 0.161, 0.104, 1.278, 0.081, 0, 0, -s * 0.189)
-            box(gold, s * 0.615, 1.44, 0.163, 0.381, 0.079, 0.069)
-            box(dark, s * 0.658, 1.581, 0.159, 0.074, 0.317, 0.061)
+        // Four spouts feed the cistern. Each stream clears the central plinth.
+        stepped(0, 0, 0.545, 3)
+        ring(roofColor, 0, 0.374, 0, 0.328, 0.119, 0.254)
+        ring(trim, 0, 0.48, 0, 0.211, 0.777, 0.135)
+        for (let i = 0; i < 3; i++)
+          ring(i % 2 ? gold : roofColor, 0, 1.126 + 0.078 * i, 0, 0.248, 0.079, 0.296)
+        ring(roofColor, 0, 1.351, 0, 0.221, 0.213, 0.58, 12)
+        ring(trim, 0, 1.54, 0, 0.613, 0.106, 0.639, 12)
+        ring(water, 0, 1.645, 0, 0.574, 0.021, 0.575, 12)
+        ring(gold, 0, 1.659, 0, 0.143, 0.134, 0.079)
+        ring(water, 0, 1.79, 0, 0.066, 0.212, 0.041)
+        orb(0xa3eafe, 0, 2.019, 0, 0.146)
+        for (let i = 0; i < 4; i++) {
+          const at = (r, y) => [r * sin((i * PI) / 2), y, r * cos((i * PI) / 2)]
+          for (const [r, y, w] of [
+            [0.546, 1.658, 0.087],
+            [0.647, 1.639, 0.121],
+          ]) {
+            const [x, , z] = at(r, y)
+            ring(gold, x, y - 0.082, z, w, 0.133, w, 6)
           }
+          const points = [
+            [0.544, 1.679],
+            [0.744, 1.669],
+            [0.81, 1.585],
+            [0.836, 1.348],
+            [0.837, 0.249],
+          ]
+          for (let j = 1; j < points.length; j++)
+            beam(0x56d2de, at(...points[j - 1]), at(...points[j]), 0.073)
+          const [x, y, z] = at(0.837, 0.253)
+          orb(frost, x, y, z, 0.174, 0.091, 0.174)
+          ripple(x, z, 0.136)
+        }
+        for (const s of sides) {
+          pathLight(s * 0.934, 0.218, 0.93, 0.419)
+          vessel(s * 0.847, 0.232, -0.816, 0.202, post)
+        }
+      } else if (river) {
+        // Feeding jetty with a long-handled landing net and bait bucket.
+        for (const x of [-0.954, -0.346]) {
+          for (const z of [-0.92, 0.064]) ring(post, x, 0.163, z, 0.066, 0.474, 0.071, 6)
+          box(dark, x, 0.395, -0.436, 0.078, 0.083, 1.321)
+        }
+        for (let i = 0; i < 7; i++)
+          box(i % 2 ? trim : 0xc48748, -0.651, 0.464, -1.019 + 0.19 * i, 0.696, 0.086, 0.179)
+        ring(post, -0.641, 0.503, -0.405, 0.141, 0.299, 0.185, 8)
+        ring(trim, -0.641, 0.741, -0.405, 0.195, 0.046, 0.204, 8)
+        for (let i = 0; i < 7; i++)
+          orb(gold, -0.641 + 0.116 * cos(i), 0.804, -0.405 + 0.118 * sin(i), 0.114)
+        const net = (a, b) => [-0.526 + 0.194 * a, 1.38 + 0.289 * b, -0.884]
+        beam(post, [-0.928, 0.505, -0.896], net(-0.446, -0.902), 0.06)
+        for (let i = 0; i < 12; i++) {
+          const a = (i * turn) / 12,
+            b = ((i + 1) * turn) / 12
+          beam(trim, net(cos(a), sin(a)), net(cos(b), sin(b)), 0.045)
+        }
+        for (const s of [-0.58, 0, 0.58]) {
+          const t = Math.sqrt(1 - s * s)
+          beam(ivory, net(-t, s), net(t, s), 0.019)
+          beam(ivory, net(s, -t), net(s, t), 0.019)
+        }
+        for (const [x, z, r] of [
+          [0.68, -0.732, 0.271],
+          [0.318, -0.541, 0.194],
+          [-0.723, 0.776, 0.224],
+        ]) {
+          ring(leaf, x, 0.246, z, r, 0.025, r, 8)
+          blossom(x, 0.327, z, 0.095, 0xff8f9e)
+        }
+        tuft(-0.003, 0.219, -0.894, 0.274, 0.733, 9)
+        for (let i = 0; i < 3; i++) {
+          const x = -0.125 + 0.152 * i
+          const h = 1.076 - 0.116 * i
+          beam(leaf, [x, 0.221, -0.944], [x, h, -0.951], 0.033)
+          orb(post, x, h, -0.943, 0.097, 0.29, 0.097)
+        }
+        koi(-0.541, 0.412, 1, 0xe34c28)
+        koi(0.177, 0.724, -1, gold)
+        koi(0.54, 0.124, -1, 0xe34c28)
+        koi(0.065, -0.162, 1, 0xff9523)
+        pathLight(-0.932, 0.603, 0.057, 0.675)
+      } else if (snow) {
+        // Hot-water spout and separate dry bench, towels, bath pail.
+        tree(-0.671, -0.625, 1.783)
+        for (let i = 0; i < 7; i++) {
+          const x = -0.819 + i * 0.274
+          const z = -0.774 + 0.079 * sin(2 * i)
+          const h = 0.593 + 0.146 * sin(i * 1.7)
+          orb(base, x, 0.356, z, 0.493, h, 0.488)
+          orb(frost, x, 0.336 + h * 0.399, z, 0.34, 0.193, 0.331)
+        }
+        for (let i = 0; i < 4; i++) box(post, -0.333 + i * 0.245, 0.936, -0.944, 0.227, 1.327, 0.084)
+        for (const y of [0.708, 1.501]) box(trim, 0.034, y, -0.956, 1.05, 0.084, 0.117)
+        box(frost, 0.033, 1.612, -0.941, 1.023, 0.095, 0.173)
+        box(dark, 0.047, 0.652, -0.632, 0.204, 0.616, 0.21)
+        box(trim, 0.047, 1.003, -0.484, 0.259, 0.216, 0.469)
+        box(0x78d8eb, 0.047, 0.595, -0.227, 0.162, 0.703, 0.107)
+        ripple(0.047, -0.227, 0.202)
+        for (const s of sides) {
+          for (const z of [-0.449, 0.624]) beam(post, [s * 0.87, 0.228, z], [s * 0.87, 0.454, z], 0.113)
+          for (let j = -1; j <= 1; j++)
+            box(trim, s * 0.829 + j * 0.151, 0.477, 0.142, 0.141, 0.084, 1.352)
+        }
+        for (let j = 0; j < 3; j++)
+          box(j % 2 ? flag : ivory, 0.807, 0.559 + 0.081 * j, 0.392, 0.344, 0.084, 0.479)
+        vessel(-0.828, 0.515, 0.431, 0.163, post, 0.932)
+        pathLight(-0.834, 0.514, -0.166, 0.493)
+        // Two rising curls of steam, rooted in the surface froth.
+        for (const s of sides) {
+          const x = 0.07 + s * 0.283
+          const at = (j) => [x + 0.056 * sin(j), 0.247 + (0.081 + 0.013 * s) * j, 0.157]
+          orb(frost, x, 0.245, 0.157, 0.243, 0.096, 0.138)
+          for (let i = 0; i < 8; i++) beam(frost, at(i), at(i + 1), 0.067 - i * 0.005)
+        }
+      } else {
+        // A pair of tempered blades rest in the stone slots of the bath.
+        for (const s of sides) {
+          const x = 0.427 * s
+          ring(base, x, 0.221, 0.092, 0.221, 0.255, 0.134, 7)
+          ring(trim, x, 0.424, 0.092, 0.163, 0.046, 0.147, 7)
+          ripple(x, 0.084, 0.307)
+          const at = (y) => [x + s * 0.134 * (y - 0.38), y, 0.092]
+          const h = s > 0 ? 1.771 : 1.417
+          beam(frost, at(0.402), at(h), 0.144, 0.072)
+          for (const z of [0.047, 0.135])
+            beam(0x4cafce, [at(0.655)[0], 0.655, z], [at(h)[0], h, z], 0.033, 0.024)
+          box(gold, ...at(h), 0.507, 0.084, 0.127, 0, 0, -s * 0.134)
+          for (const t of sides) {
+            const p = at(h)
+            beam(gold, [p[0] + 0.204 * t, h, p[2]], [p[0] + 0.293 * t, h + 0.105, p[2]], 0.063)
+          }
+          beam(post, at(h), at(h + 0.343), 0.106)
+          for (let j = 1; j <= 3; j++)
+            box(trim, ...at(h + 0.088 * j), 0.119, 0.022, 0.119, 0, 0, -s * 0.134)
+          orb(gold, ...at(h + 0.374), 0.203)
+          orb(flag, ...at(h + 0.379), 0.113, 0.111, 0.227)
+          pathLight(0.884 * s, 0.226, 0.888, 0.481)
+        }
+        for (let j = -2; j <= 2; j++) {
+          const x = j * 0.342,
+            h = 0.743 + 0.305 * Math.abs(j)
+          ring(base, x, 0.214, -0.719, 0.212, h - 0.22, 0.161, 6)
+          ring(0x6eeadf, x, h - 0.035, -0.719, 0.146, 0.355, 0, 6)
+          tuft(x, 0.237, -0.441, 0.177, 0.316, 6, leaf, 0x81e0ad)
+        }
+        ring(leaf, 0, 0.244, 0.771, 0.23, 0.026, 0.238, 8)
+        blossom(0, 0.336, 0.771, 0.118, 0xff9ec8)
       }
       break
     case 'arena':

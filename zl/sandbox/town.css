@@ -1183,3 +1183,21 @@ body[data-phase='night'] #captureScene {
   justify-content: space-between;
   font-variant-numeric: tabular-nums;
 }
+
+main:not(.expanded) #playScene,
+#playScene[aria-pressed='true'] .lucide-play,
+#playScene[aria-pressed='false'] .lucide-pause {
+  display: none;
+}
+#daylight #playScene {
+  background: #dfefe6;
+  color: #155044;
+}
+#daylight #playScene[aria-pressed='true'] {
+  background: #d4f281;
+  color: #194234;
+}
+body[data-phase='night'] #playScene[aria-pressed='false'] {
+  background: #24445b;
+  color: #bfede6;
+}

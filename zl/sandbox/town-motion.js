@@ -1,13 +1,30 @@
 import * as T from 'three'
 
-// The construction batches remain static in the town view. Only a specimen
-// in the gallery or an animated GLB gets scene nodes for its moving pieces.
+// Keep static construction batches intact until playback or animated export.
 export function hasMotion(root) {
   let available = false
   root.traverse((o) => {
     if (o.geometry?.userData.rotors?.length) available = true
   })
   return available
+}
+
+// A board can have many copies of one wheel. Share immutable slices, but
+// keep the source intact so leaving the board player recovers the static mesh.
+export function motionSlices() {
+  const shared = new Map()
+  function cut(geometry, ranges) {
+    if (!shared.has(geometry)) shared.set(geometry, new Map())
+    const cache = shared.get(geometry)
+    const key = JSON.stringify(ranges)
+    if (!cache.has(key)) cache.set(key, sliceFaces(geometry, ranges))
+    return cache.get(key)
+  }
+  function dispose() {
+    for (const cache of shared.values()) for (const piece of cache.values()) piece.dispose()
+    shared.clear()
+  }
+  return { cut, dispose }
 }
 
 function sliceFaces(geometry, ranges) {
@@ -29,7 +46,8 @@ function sliceFaces(geometry, ranges) {
 // All transforms are rigid in the finished model. The specimen mesh's own
 // scale is below the axle, never applied to the rotating coordinate system.
 // Several finishes on one rotor share an anchor and one animation channel.
-export function rigModel(root) {
+export function rigModel(root, shared) {
+  const cut = shared?.cut ?? sliceFaces
   const meshes = [],
     joints = [],
     byParent = new Map()
@@ -42,7 +60,8 @@ export function rigModel(root) {
     const anchors = byParent.get(parent)
     const geometry = mesh.geometry
     const count = geometry.attributes.position.count
-    const fixed = []
+    const fixed = [],
+      moving = new Map()
     mesh.updateMatrix()
     let cursor = 0
     for (const { start, end, pivot, axis, rpm } of geometry.userData.rotors) {
@@ -73,7 +92,11 @@ export function rigModel(root) {
         joints.push({ node, axis: direction, rpm })
         anchors.set(key, node)
       }
-      const piece = new T.Mesh(sliceFaces(geometry, [[start, end]]), mesh.material)
+      if (!moving.has(node)) moving.set(node, [])
+      moving.get(node).push([start, end])
+    }
+    for (const [node, ranges] of moving) {
+      const piece = new T.Mesh(cut(geometry, ranges), mesh.material)
       piece.name = mesh.name
       piece.castShadow = mesh.castShadow
       piece.receiveShadow = mesh.receiveShadow
@@ -83,9 +106,9 @@ export function rigModel(root) {
       node.add(piece)
     }
     if (cursor < count) fixed.push([cursor, count])
-    if (fixed.length) mesh.geometry = sliceFaces(geometry, fixed)
+    if (fixed.length) mesh.geometry = cut(geometry, fixed)
     else parent.remove(mesh)
-    geometry.dispose()
+    if (!shared) geometry.dispose()
   }
   return joints
 }
@@ -115,4 +138,41 @@ export function motionClip(joints) {
     return new T.QuaternionKeyframeTrack(node.uuid + '.quaternion', times, values)
   })
   return new T.AnimationClip('Mechanisms', duration, tracks)
+}
+
+// Real elapsed time controls the pose even on a slow GPU. A hidden tab
+// suspends both drawing and elapsed time. Only explicit playback starts it.
+export function boardClock() {
+  let playing = false,
+    time = null,
+    start = null,
+    drawn = null
+  function play(on) {
+    playing = on
+    start = drawn = null
+    if (on) time ??= 0
+  }
+  function reset() {
+    play(false)
+    time = null
+  }
+  function tick(now) {
+    if (!playing) return false
+    if (start === null) start = now - time * 1000
+    if (drawn !== null && now - drawn < 1000 / 30 - 0.5) return false
+    drawn = now
+    time = ((now - start) % 20000) / 1000
+    return true
+  }
+  return {
+    play,
+    reset,
+    tick,
+    get time() {
+      return time
+    },
+    get playing() {
+      return playing
+    },
+  }
 }
