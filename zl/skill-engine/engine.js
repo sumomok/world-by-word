@@ -243,6 +243,13 @@ export function sequence(w, kind, target, options = {}) {
   }
   return steps.length ? steps : []
 }
+// A user's forest constraint applies even when a model omits or reverses the flag.
+export function protectForest(text = '') {
+  const t = text.normalize('NFKC').replace(/\s+/g, '')
+  return /(?:不(?:要|准|许|可|能|允许|需要)?|别|禁止|勿|不能够|避免)(?:再|去|随便)?(?:砍|伐|采伐|动(?:一棵|任何)?树|(?:使)?用林木)|(?:树|林木)[^，。；,;]{0,8}(?:别|不|禁止|勿)(?:动|砍|伐)|保留.*树|保护.*(?:树|林)|护林|只(?:使)?用(?:旧木|旧料|回收)|不破坏.*林/.test(
+    t,
+  )
+}
 export function parse(text, selected, defaults = {}) {
   const t = text.trim()
   requireThat(
@@ -259,15 +266,16 @@ export function parse(text, selected, defaults = {}) {
   if (/人行|不需要马车|不用过马车/.test(t)) options.cart = false
   if (/行船|通船|高桥|船只|过船/.test(t)) options.boat = true
   if (/低桥|不需.*船/.test(t)) options.boat = false
-  if (/不.*砍|保护.*树|旧木|旧料/.test(t)) options.protect = true
-  if (/允许.*砍|使用林木/.test(t) && !/不允许|不要|禁止/.test(t)) options.protect = false
+  const protectedGoal = protectForest(t)
+  if (protectedGoal || /不.*砍|旧木|旧料/.test(t)) options.protect = true
+  else if (/允许.*砍|使用林木/.test(t) && !/不允许|不要|禁止/.test(t)) options.protect = false
   if (/开闸|关闸|打开水门|关闭水门/.test(t)) return { kind: 'gate', open: /开闸|打开/.test(t) }
   const matches = [
     /观察|勘察|探索|看看/,
     /地形|河宽|测量/,
     /调查|资源|库存/,
     /规划|方案/,
-    /采集|采伐/,
+    protectedGoal ? /采集/ : /采集|采伐/,
     /搬运|运输/,
     /挖掘|开挖/,
     /放置|铺设/,
@@ -277,8 +285,7 @@ export function parse(text, selected, defaults = {}) {
     /验收|检查/,
   ]
   let i = matches.findIndex((re) => re?.test(t))
-  if (i < 0 && /桥|过河|对岸|水门|水闸|闸门|马车|行船|通船|建造|砍|保护.*树|使用林木/.test(t))
-    i = kind === 'gate' ? 10 : 9
+  if (i < 0 && /桥|过河|对岸|水门|水闸|闸门|马车|行船|通船|建造/.test(t)) i = kind === 'gate' ? 10 : 9
   requireThat(i >= 0, '暂时没识别出目标。试试「造一座能过马车的桥」或点选技能。')
   return { kind, id: skills[i].id, options }
 }

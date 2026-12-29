@@ -1,5 +1,5 @@
 import { makePrompt, decodePlan, simulate } from '../skill-engine/planner.js'
-import { initial, validateStation } from '../skill-engine/engine.js'
+import { initial, validateStation, protectForest } from '../skill-engine/engine.js'
 import { infer, HarnessError } from './dsh.js'
 
 export class RequestError extends Error {
@@ -49,11 +49,7 @@ export function contextOf(payload) {
     kind,
     goal,
     world,
-    protect:
-      payload.protect === true ||
-      /不(?:要|准|许|可|能|允许)?(?:再|去|随便)?(?:砍|伐|采伐|动树)|禁止(?:采伐|砍)|别砍|保留.*树|保护.*(?:树|林)|只用旧木|不破坏.*林/.test(
-        goal,
-      ),
+    protect: payload.protect === true || protectForest(goal),
     history: history.slice(0, 6).map((t) => str(t, 360)),
     dialog: dialog
       .slice(-3)

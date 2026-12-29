@@ -122,3 +122,22 @@ test('同版本不同现场不能放在一起比较，过长或空的预演不�
   assert.throws(() => alignTimelines(a, []), /有效/)
   assert.throws(() => alignTimelines(a, Array(500).fill(a[0])), /有效/)
 })
+
+test('对话中的护林条件独立于模型 flag，在构建预演前验证', () => {
+  for (const goal of [
+    '别动树，修马车桥',
+    '只用旧料修马车桥',
+    '禁止采伐，修马车桥',
+    '树一棵也别动，修马车桥',
+  ]) {
+    assert.throws(
+      () =>
+        simulate(initial(), plan({ ...bridge, options: { cart: true, protect: false } }), {
+          goal,
+          protect: false,
+        }),
+      /旧木不足/,
+      goal,
+    )
+  }
+})

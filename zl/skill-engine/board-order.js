@@ -1,3 +1,4 @@
+import { protectForest } from './engine.js'
 import { capacity, gateBoards } from './gate.js'
 
 export const boardAction = 'adjust-boards'
@@ -74,10 +75,7 @@ export function localBoardPlan(world, goal, protect = false) {
       options: {
         cart: /货车|马车|车行/.test(build),
         boat: /船|高桥/.test(build),
-        protect:
-          protect ||
-          /不砍|不伐|保护|只用旧木|不要砍|别砍|禁止砍|不允许砍/.test(goal) ||
-          !!world.bridge.plan?.protect,
+        protect: protect || protectForest(goal) || !!world.bridge.plan?.protect,
       },
     })
   }

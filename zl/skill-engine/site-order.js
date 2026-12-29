@@ -1,3 +1,4 @@
+import { protectForest } from './engine.js'
 import { stations, stationTitle } from './river.js'
 import { compareSites } from './site-options.js'
 
@@ -83,7 +84,7 @@ export function localSitePlan(world, goal, locked = false) {
     /拆|重置|闸|水门|先不|暂不|别建|不要建|不要修|不建|不要造|试航|试车|试走/.test(text)
   )
     throw new Error('请明确一个可用桥址，例如「在 02 号建通船桥」，也可点击勘测桥址比较。')
-  const protect = locked || /不.*(?:砍|伐)|别砍|禁止砍|保护|护林|旧木|旧料/.test(text)
+  const protect = locked || protectForest(text) || /不.*(?:砍|伐)|保护|旧木|旧料/.test(text)
   const boat = /船|高桥/.test(text),
     cart = /货车|马车|车行|通车|过车|车桥/.test(text)
   const planning = /规划|制图|方案/.test(text)

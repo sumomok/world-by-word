@@ -3,7 +3,7 @@ import { boardAction, requestedBoards, boardIntent } from './board-order.js'
 import { gateBoards, setBoards, capacity, gateState } from './gate.js'
 // The model selects goals. Only the same local engine used for manual play can change the valley.
 import { crossing, stations, stationTitle } from './river.js'
-import { relocate, design, execute, passage, sequence, skills, toggle } from './engine.js'
+import { relocate, design, execute, passage, sequence, skills, toggle, protectForest } from './engine.js'
 
 const gateControls = new Set(['open-gate', 'close-gate'])
 const probes = new Set(['test-walk', 'test-cart', 'test-boat'])
@@ -193,6 +193,7 @@ export function applyAction(world, action) {
 // Re-evaluate each objective against the previous simulated result. A failure discards the entire preview.
 export function simulate(world, plan, context = {}) {
   validatePlan(plan)
+  if (protectForest(context.goal)) context = { ...context, protect: true }
   validateSiteOrder(plan.actions, context.goal, world.station)
   const adjustments = plan.actions.filter((a) => a.id === boardAction)
   const authorized = requestedBoards(world, context.goal)

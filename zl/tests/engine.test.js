@@ -110,3 +110,21 @@ test('验收拒绝缺少连接或载荷不达标的工程', () => {
   w.bridge.joined = false
   assert.throws(() => execute(w, { id: 'verify-construction', kind: 'bridge' }), /完工/)
 })
+
+test('本地护林约束覆盖旧选项，禁止采伐不会被误解成采集或单独施工', () => {
+  for (const t of [
+    '别砍树',
+    '禁止采伐',
+    '只用旧料',
+    '不要使用林木',
+    '不要动一棵树',
+    '树一棵也别动',
+    '保护林木',
+  ]) {
+    const q = parse(t + '，修一座马车桥', 'gate', { protect: false })
+    assert.equal(q.options.protect, true, t)
+    assert.equal(q.id, 'build-bridge', t)
+    assert.throws(() => parse(t, 'bridge'), /识别/, t)
+  }
+  assert.equal(parse('允许砍树，继续建桥', 'bridge', { protect: true }).options.protect, false)
+})
