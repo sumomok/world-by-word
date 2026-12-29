@@ -1,4 +1,4 @@
-import { readDraft, adaptDraft, compareWater } from './drafts.js'
+import { readDraft, adaptDraft, compareWater, reviewDraftSites } from './drafts.js'
 import { stationTitle } from './river.js'
 
 const key = 'wbw-drafts-v1'
@@ -11,8 +11,51 @@ function el(parent, tag, label, cls = '') {
 }
 function status(t) {
   return t.walk
-    ? t.load + ' kg · ' + (t.cart ? '可通车' : '限行人') + ' · ' + (t.boat ? '可通船' : '船受阻')
+    ? t.load +
+        ' kg · ' +
+        (t.cart ? '标准货车可过' : '标准货车受阻') +
+        ' · ' +
+        (t.boat ? '可通船' : '船受阻')
     : '桥面未合龙'
+}
+function outcome(probe) {
+  if (!probe.ok) return probe.failures.join('')
+  return probe.margin ? '通过，余量 ' + probe.margin + ' kg' : '通过，恰好达到上限'
+}
+function draftLoad(body, draft, site) {
+  const { kg, boat, noPier, enabled } = draft.load
+  const label = [(enabled ? '试载目标 ' : '试载记录 ') + kg + ' kg', boat && '通船', noPier && '不设墩']
+    .filter(Boolean)
+    .join(' · ')
+  el(body, 'b', label)
+  const details = el(body, 'details', '', 'draftSites')
+  const head = el(details, 'summary', '按此处库存复验 11 个桥址')
+  details.ontoggle = () => {
+    if (!details.open || details.childElementCount > 1) return
+    const rows = reviewDraftSites(draft, site)
+    head.textContent =
+      '当前库存 · ' + rows.filter((row) => row.ok).length + ' / ' + rows.length + ' 处通过'
+    el(details, 'p', '同时检查对照材料和水渠每步用料。试载只要求本次试搭通过。')
+    for (const row of rows) {
+      const entry = el(details, 'div', '', 'draftSite')
+      if (row.station === site.station) entry.setAttribute('aria-current', 'location')
+      el(
+        entry,
+        'b',
+        stationTitle(row.station) +
+          ' · ' +
+          row.width +
+          ' 米' +
+          (row.station === site.station ? ' · 此处' : ''),
+      )
+      el(
+        entry,
+        'div',
+        row.reason ? '无法复验 · ' + row.reason : outcome(row),
+        row.ok ? 'draftFixed' : 'lessonWarning',
+      )
+    }
+  }
 }
 function chart(container, comparison) {
   const { saved, fixed, series } = comparison
@@ -56,7 +99,7 @@ export function draftsPanel(root, site, collect, apply, live) {
   root.innerHTML = `
     <summary>实验草稿 · 保存与复验</summary>
     <div class="drawings draftBody">
-      <div>未合龙的桥面、失败的试验也能保存。草稿记录部件、对照和试验渠操作，只在本机使用。</div>
+      <div>未合龙的桥面、失败的试验也能保存。草稿记录部件、对照、试载条件和试验渠操作，只在本机使用。</div>
       <input aria-label="草稿名" maxlength="32" placeholder="草稿名"/>
       <input aria-label="实验笔记" maxlength="120" placeholder="记下发现或下次想试的改法（可选）"/>
       <button class="primary">保存实验草稿</button>
@@ -125,8 +168,23 @@ export function draftsPanel(root, site, collect, apply, live) {
           site.stone +
           ' 石',
       )
+      if (draft.load) draftLoad(body, draft, site)
       try {
-        const { parts, flow, original, result } = adaptDraft(draft, site)
+        const { parts, flow, original, result, checks } = adaptDraft(draft, site)
+        if (checks) {
+          el(
+            body,
+            'div',
+            [
+              '原址 · ' + outcome(checks.original),
+              '此处 · ' + outcome(checks.result),
+              checks.pinned && '此处对照 · ' + outcome(checks.pinned),
+            ]
+              .filter(Boolean)
+              .join('\n'),
+            checks.result.ok ? 'benchStatus' : 'benchStatus warning',
+          )
+        }
         const s = flow.state
         el(
           body,
@@ -151,7 +209,7 @@ export function draftsPanel(root, site, collect, apply, live) {
         el(
           body,
           'div',
-          '铺满的桥面按新跨度调整，未铺满的保留原板数。载入会替换实验台和对照，不扣河谷库存。',
+          '铺满的桥面按新跨度调整，未铺满的保留原板数。载入会替换试搭、对照和试载条件，并清空规划输入，不扣河谷库存。',
         )
         el(body, 'button', '载入实验台', 'primary').onclick = () => {
           apply(adaptDraft(draft, site))
@@ -204,13 +262,14 @@ export function draftsPanel(root, site, collect, apply, live) {
   }
   root.querySelector('button').onclick = () => {
     try {
+      const sample = collect()
       const draft = readDraft({
-        version: 1,
+        version: sample.load ? 2 : 1,
         time: Date.now(),
         name: name.value,
         note: note.value,
         site,
-        ...collect(),
+        ...sample,
       })
       const items = read()
       if (items.some((item) => item?.name === draft.name))

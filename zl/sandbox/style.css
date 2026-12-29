@@ -1688,6 +1688,17 @@ dialog:has(.sitePicker) {
   font-weight: 650;
   color: var(--green);
 }
+.draftSite {
+  border-top: 1px solid #dbe3d4;
+  padding: 6px;
+}
+.draftSite[aria-current] {
+  background: #edf1e2;
+  border-radius: 8px;
+}
+.draftSite .lessonWarning {
+  font-weight: 400;
+}
 .draftNote {
   background: #f4eddc;
   color: #76532d;

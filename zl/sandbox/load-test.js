@@ -74,7 +74,8 @@ export function loadPanel(parent, onTest, initial, onEdit, onGoal) {
       const possible = rows.filter((r) => !r.missing)
       const passed = possible.filter((r) => loadProbe(r.load, kg).ok)
       extra.push(
-        rows.length +
+        '仅测承重 · ' +
+          rows.length +
           ' 处复验 · ' +
           passed.length +
           ' 处可过 / ' +
@@ -115,11 +116,22 @@ export function loadPanel(parent, onTest, initial, onEdit, onGoal) {
     rows = sites
     draw()
   }
-  function setGoal(kg) {
-    input.value = kg
-    goal.checked = true
-    card.open = true
+  function restore(sample) {
+    input.value = sample?.kg ?? 1200
+    goal.checked = !!sample?.enabled
+    card.open = !!sample
     edit()
   }
-  return { update, setGoal }
+  function snapshot(limits) {
+    const kg = input.valueAsNumber
+    if (!goal.checked && kg === 1200 && !card.open) return
+    return {
+      kg,
+      enabled: goal.checked,
+      boat: !!(goal.checked && limits?.boat),
+      noPier: !!(goal.checked && limits?.noPier),
+    }
+  }
+  const setGoal = (kg) => restore({ kg, enabled: true })
+  return { update, setGoal, restore, snapshot }
 }

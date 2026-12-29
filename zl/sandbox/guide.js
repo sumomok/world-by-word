@@ -229,5 +229,11 @@ export function experimentGuide(root, site, current, apply, mass = () => undefin
     ask.click()
     root.scrollIntoView({ block: 'start' })
   }
-  return { clear, preview }
+  function reset(boat) {
+    goal.value = ''
+    for (const check of picker.querySelectorAll('input'))
+      check.checked = !!boat && check.value === 'boat'
+    clear()
+  }
+  return { clear, preview, reset }
 }

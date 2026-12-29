@@ -154,3 +154,20 @@ export function loadProbe(capacity, kg) {
           : '恰好达到承重上限，可通过。')
   return { ok: margin >= 0, margin, message }
 }
+
+// Recheck the whole target against a measured trial, including its shape.
+// A successful load test alone cannot prove a boat fits through the opening.
+export function checkCrossing(t, parts, kg, limits) {
+  const load = loadProbe(t.load, kg)
+  const failures = []
+  if (!load.ok) failures.push(load.message)
+  if (limits?.boat && t.walk && !t.boat) {
+    const gaps = [
+      t.channel < 3 && '航道差 ' + (3 - t.channel) + ' 米',
+      t.clearance < 1.5 && '净空差 ' + (1.5 - t.clearance) + ' 米',
+    ]
+    failures.push('当前桥洞不满足通船条件，' + gaps.filter(Boolean).join('、') + '。')
+  }
+  if (limits?.noPier && parts.pier) failures.push('本次试载要求不设墩。')
+  return { ok: !failures.length, margin: load.margin, failures }
+}

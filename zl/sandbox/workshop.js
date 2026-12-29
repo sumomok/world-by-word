@@ -99,8 +99,11 @@ export function openBench(
   draftsPanel(
     get('.drafts'),
     site,
-    () => ({ parts, pinned, water: water.record() }),
+    () => ({ parts, pinned, water: water.record(), load: load.snapshot(limits) }),
     (draft) => {
+      limits = draft.load?.enabled ? { boat: draft.load.boat, noPier: draft.load.noPier } : undefined
+      guide.reset(limits?.boat)
+      load.restore(draft.load)
       pinned = draft.pinned
       update(draft.parts)
       water.restore(draft.water, draft.flow)

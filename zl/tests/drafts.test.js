@@ -1,6 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readDraft, adaptDraft, replayWater, compareWater } from '../skill-engine/drafts.js'
+import {
+  readDraft,
+  adaptDraft,
+  replayWater,
+  compareWater,
+  reviewDraftSites,
+} from '../skill-engine/drafts.js'
 import { firstTrial } from '../skill-engine/workbench.js'
 import { beginFlume, adjustFlume } from '../skill-engine/flume.js'
 
@@ -100,4 +106,83 @@ test('水位对照使用原始边界输入和相同时间，独立替换本次�
     water: { leaky: false, actions: [...Array(5).fill('tick'), 'rise'] },
   }
   assert.throws(() => compareWater(high, site, { ...base, boards: 6, deck: 0 }, false), /相同涨退水量/)
+})
+
+const bridge = {
+  ...input,
+  version: 2,
+  pinned: { ...base, deck: 8, boards: 0 },
+  parts: { ...base, deck: 8, boards: 0, raised: true, pier: true },
+  load: { kg: 600, enabled: true, boat: true, noPier: false },
+  water: { actions: [], leaky: false },
+}
+test('试载草稿只记输入，跨站重新核算重量、通船、对照与支点条件', () => {
+  const raw = structuredClone(bridge)
+  raw.load.ok = true
+  raw.load.margin = 9000
+  raw.checks = { result: { ok: true } }
+  const draft = readDraft(raw)
+  assert.deepEqual(draft.load, bridge.load)
+  assert.equal(draft.checks, undefined)
+  const home = adaptDraft(draft, site)
+  assert.equal(home.checks.result.ok, true)
+  assert.equal(home.checks.result.margin, 0)
+  assert.equal(home.checks.pinned.margin, -300)
+  const canyon = adaptDraft(draft, { ...site, station: 0 })
+  assert.equal(canyon.checks.original.ok, true)
+  assert.equal(canyon.checks.result.ok, false)
+  assert.equal(canyon.checks.result.margin, 200)
+  assert.match(canyon.checks.result.failures.join(), /通船.*航道差 0\.5 米/)
+  const away = adaptDraft(draft, { ...site, station: 10, wood: 10 })
+  assert.equal(away.checks.result.margin, -120)
+  assert.equal(away.parts.deck, 10)
+  assert.match(away.checks.result.failures.join(), /超载 120 kg/)
+  const excluded = adaptDraft({ ...draft, load: { ...draft.load, noPier: true } }, site)
+  assert.match(excluded.checks.result.failures.join(), /不设墩/)
+  assert.equal(raw.parts.deck, 8)
+})
+test('旧草稿忽略伪造载重，试载记录允许未合龙，拒绝错误总重、隐藏约束和异常开关', () => {
+  const old = readDraft({ ...input, load: bridge.load })
+  assert.equal(old.load, undefined)
+  assert.equal(adaptDraft(old, site).checks, undefined)
+  for (const load of [
+    null,
+    undefined,
+    { ...bridge.load, kg: '600' },
+    { ...bridge.load, kg: 79 },
+    { ...bridge.load, kg: 2001 },
+    { ...bridge.load, enabled: false },
+    { ...bridge.load, boat: 0 },
+    { ...bridge.load, noPier: 'false' },
+  ])
+    assert.throws(() => readDraft({ ...bridge, load }))
+  const inactive = {
+    ...input,
+    version: 2,
+    load: { kg: 850, enabled: false, boat: false, noPier: false },
+  }
+  const sample = adaptDraft(inactive, site)
+  assert.match(sample.checks.result.failures.join(), /未合龙/)
+  assert.deepEqual(sample.load, inactive.load)
+})
+test('十一处草稿复验分开报告目标不符、原始对照缺料与重放中途透支', () => {
+  const rows = reviewDraftSites(bridge, site)
+  assert.equal(rows.length, 11)
+  assert.deepEqual(
+    rows.filter((r) => r.ok).map((r) => r.station),
+    [2, 3, 4, 5, 6],
+  )
+  assert.match(rows[0].failures.join(), /通船/)
+  assert.match(rows[10].reason, /试搭.*缺 2 木/)
+  const pinned = { ...bridge, site: { ...site, wood: 10 }, pinned: { ...bridge.pinned, beam: true } }
+  assert.match(reviewDraftSites(pinned, site)[5].reason, /对照.*缺 2 木/)
+  const temporary = {
+    ...bridge,
+    site: { ...site, wood: 10 },
+    water: { leaky: false, actions: ['insert', 'tick', 'remove'] },
+  }
+  const shifted = reviewDraftSites(temporary, site)
+  assert.match(shifted[5].reason, /试验渠第 1 步/)
+  assert.equal(shifted[2].ok, true)
+  assert.throws(() => reviewDraftSites(input, site), /没有记录/)
 })

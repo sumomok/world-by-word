@@ -1,5 +1,5 @@
-import { crossing } from './river.js'
-import { measure, trial } from './workbench.js'
+import { crossing, stations } from './river.js'
+import { measure, trial, checkMass, checkCrossing } from './workbench.js'
 import { beginFlume, adjustFlume } from './flume.js'
 
 export const draftActionLimit = 4096
@@ -36,9 +36,21 @@ export function replayWater(site, parts, { actions, leaky }) {
   return { state, history, undo }
 }
 
+function copyLoad(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('试载目标无效')
+  const { kg, enabled, boat, noPier } = input
+  checkMass(kg)
+  if (
+    [enabled, boat, noPier].some((value) => typeof value !== 'boolean') ||
+    (!enabled && (boat || noPier))
+  )
+    throw new Error('试载条件无效')
+  return { kg, enabled, boat, noPier }
+}
+
 export function readDraft(raw) {
   if (
-    raw?.version !== 1 ||
+    ![1, 2].includes(raw?.version) ||
     !Number.isSafeInteger(raw.time) ||
     raw.time < 0 ||
     raw.time > 8640000000000000
@@ -53,7 +65,7 @@ export function readDraft(raw) {
   if (pinned) trial(site, pinned)
   replayWater(site, parts, raw.water)
   return {
-    version: 1,
+    ...(raw.version === 2 ? { version: 2, load: copyLoad(raw.load) } : { version: 1 }),
     time: raw.time,
     name,
     note,
@@ -67,7 +79,9 @@ export function readDraft(raw) {
 // A full deck means "to the far bank". A partial attempt preserves the
 // actual number of planks, so even a failed design can be studied elsewhere.
 export function adaptDraft(raw, target) {
-  const draft = readDraft(raw)
+  return restore(readDraft(raw), target)
+}
+function restore(draft, target) {
   const site = copySite(target)
   const width = crossing(site.station).width
   const oldWidth = crossing(draft.site.station).width
@@ -86,14 +100,44 @@ export function adaptDraft(raw, target) {
   const parts = fit(draft.parts, '试搭'),
     pinned = draft.pinned ? fit(draft.pinned, '对照') : null
   const flow = replayWater(site, parts, draft.water)
+  const original = trial(draft.site, draft.parts)
+  const result = trial(site, parts)
+  const load = draft.load
+  const checks = load
+    ? {
+        original: checkCrossing(original, draft.parts, load.kg, load),
+        result: checkCrossing(result, parts, load.kg, load),
+        pinned: pinned ? checkCrossing(trial(site, pinned), pinned, load.kg, load) : null,
+      }
+    : undefined
   return {
+    ...(load ? { load, checks } : {}),
     parts,
     pinned,
     water: draft.water,
     flow,
-    original: trial(draft.site, draft.parts),
-    result: trial(site, parts),
+    original,
+    result,
   }
+}
+
+// Validate the stored sample once. Crossings of equal width have identical
+// bench rules, including peak plank demand during the recorded water changes.
+export function reviewDraftSites(raw, site) {
+  const draft = readDraft(raw)
+  if (!draft.load) throw new Error('这份草稿没有记录试载总重。')
+  const cache = new Map()
+  return stations.map(({ station, width }) => {
+    if (!cache.has(width)) {
+      try {
+        const { result, checks } = restore(draft, { ...site, station })
+        cache.set(width, { load: result.load, ...checks.result })
+      } catch (e) {
+        cache.set(width, { reason: e.message })
+      }
+    }
+    return { station, width, ...cache.get(width) }
+  })
 }
 
 // Keep external volumes and elapsed time identical. The new design holds
