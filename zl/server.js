@@ -1,3 +1,4 @@
+import { layoutTurn } from './ai/layout.js'
 import { waterTurn } from './ai/water.js'
 import { experimentTurn } from './ai/experiment.js'
 import http from 'node:http'
@@ -6,6 +7,12 @@ import { pathToFileURL } from 'node:url'
 import { HarnessError, status } from './ai/dsh.js'
 import { RequestError, planTurn } from './ai/agent.js'
 
+const handlers = new Map([
+  ['/api/plan', planTurn],
+  ['/api/experiment', experimentTurn],
+  ['/api/water', waterTurn],
+  ['/api/layout', layoutTurn],
+])
 const files = {
   '/': 'sandbox/index.html',
   '/style.css': 'sandbox/style.css',
@@ -32,6 +39,9 @@ const files = {
   '/experiment-planner.js': 'skill-engine/experiment-planner.js',
   '/lessons.js': 'skill-engine/lessons.js',
   '/notebook.js': 'sandbox/notebook.js',
+  '/advice.js': 'skill-engine/advice.js',
+  '/layout-advisor.js': 'sandbox/layout-advisor.js',
+  '/layout-advice.js': 'skill-engine/layout-advice.js',
   '/layout-planner.js': 'skill-engine/layout-planner.js',
   '/layout-skills.js': 'skill-engine/layout-skills.js',
   '/layout-lesson.js': 'sandbox/layout-lesson.js',
@@ -92,14 +102,7 @@ export function createServer({ ask } = {}) {
     if (!['127.0.0.1:' + port, 'localhost:' + port].includes(host))
       return reply(403, { error: '仅支持本机访问' })
     try {
-      const handler =
-        url === '/api/plan'
-          ? planTurn
-          : url === '/api/experiment'
-            ? experimentTurn
-            : url === '/api/water'
-              ? waterTurn
-              : null
+      const handler = handlers.get(url)
       if (handler && req.method === 'POST') {
         if (req.headers.origin !== 'http://' + host || req.headers['x-wbw'] !== 'valley')
           return reply(403, { error: '仅接受沙盘内的指令' })

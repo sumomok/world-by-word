@@ -1,3 +1,5 @@
+import { layoutAdvisor } from './layout-advisor.js'
+import { layoutRequest } from './layout-advice.js'
 import { layoutGoals, previewLayoutSkill } from './layout-skills.js'
 import { planLayout } from './layout-planner.js'
 import { layoutHistory } from './layout-records.js'
@@ -93,13 +95,24 @@ export function layoutLesson(parent, site, parts, leaky, pause, check, restore) 
   function compute() {
     return previewLayoutSkill(current, goal.value, site, parts, leaky, weather.value)
   }
-  function search() {
-    return planLayout(current, site, parts, leaky, {
+  function settings() {
+    return {
       goal: goal.value,
       weather: weather.value,
       metric: metric.value,
       limit: limit.valueAsNumber,
-    })
+    }
+  }
+  const advisor = layoutAdvisor(
+    root,
+    choice,
+    action,
+    check,
+    (preference) => layoutRequest(current, site, parts, leaky, settings(), preference),
+    showChoice,
+  )
+  function search() {
+    return planLayout(current, site, parts, leaky, settings())
   }
   function display(learned, target, shift = null) {
     plan.querySelector('.lessonSteps').textContent = instructions(learned)
@@ -128,6 +141,7 @@ export function layoutLesson(parent, site, parts, leaky, pause, check, restore) 
     return timing + ' · ' + row.peak + ' L · ' + traffic + ' 秒'
   }
   function adjust() {
+    advisor.offer(false)
     pause()
     choice.parentElement.hidden = true
     limit.parentElement.hidden = !metric.value
@@ -152,6 +166,7 @@ export function layoutLesson(parent, site, parts, leaky, pause, check, restore) 
       }
       choice.replaceChildren(...options.map((entry, index) => new Option(describe(entry), index)))
       choice.parentElement.hidden = false
+      advisor.offer(options.length >= 2 && current.a.length <= 256 && current.b.length <= 256)
       const { learned, target, shift } = selection(0, result)
       display(learned, target, shift)
       action.disabled = false
@@ -163,6 +178,7 @@ export function layoutLesson(parent, site, parts, leaky, pause, check, restore) 
   function paint() {
     if (!root.open || root.hidden) return
     pause()
+    advisor.offer(false)
     action.disabled = plan.hidden = timing.hidden = true
     action.textContent = '试用这套次序'
     finding.classList.add('drawingWarning')
@@ -202,7 +218,15 @@ export function layoutLesson(parent, site, parts, leaky, pause, check, restore) 
   }
   limit.oninput = adjust
   choice.onchange = () => {
+    advisor.stop()
+    showChoice()
+  }
+  function showChoice() {
     pause()
+    if (choice.selectedIndex < 0) {
+      plan.hidden = action.disabled = true
+      return
+    }
     try {
       const { learned, target, shift } = selection(choice.selectedIndex)
       display(learned, target, shift)
@@ -248,6 +272,7 @@ export function layoutLesson(parent, site, parts, leaky, pause, check, restore) 
   }
   weather.onchange = paint
   return (raw) => {
+    advisor.offer(false)
     current = raw
     if (raw) resetBound()
     root.hidden = !raw

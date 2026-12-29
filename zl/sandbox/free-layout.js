@@ -115,6 +115,7 @@ export function freeLayout(bench, site, original, accept, trigger, leaky = false
   title.textContent = '自由摆放'
   dialog.scrollTop = 0
   function exit(next) {
+    panel.dispatchEvent(new Event('layoutclose'))
     pause()
     document.removeEventListener('visibilitychange', pause)
     dialog.removeEventListener('keydown', keydown)

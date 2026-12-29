@@ -111,13 +111,4 @@ export function waterContext(request) {
   }
 }
 
-export function readAdvice(answer, size) {
-  check(
-    answer &&
-      typeof answer === 'object' &&
-      Object.keys(answer).every((k) => k === 'index' || k === 'reason'),
-  )
-  if (answer.index !== null) count(answer.index, size - 1)
-  check(typeof answer.reason === 'string' && answer.reason.trim() && answer.reason.length <= 240)
-  return { index: answer.index, reason: answer.reason.trim() }
-}
+export { readAdvice } from './advice.js'

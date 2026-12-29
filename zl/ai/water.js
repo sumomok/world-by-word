@@ -1,8 +1,8 @@
 import { RequestError } from './agent.js'
-import { infer } from './dsh.js'
-import { waterContext, readAdvice } from '../skill-engine/water-advice.js'
+import { askAdvice } from './advice.js'
+import { waterContext } from '../skill-engine/water-advice.js'
 
-export async function waterTurn(payload, { signal, ask = infer } = {}) {
+export async function waterTurn(payload, options) {
   let context
   try {
     context = waterContext(payload)
@@ -16,17 +16,5 @@ export async function waterTurn(payload, { signal, ask = infer } = {}) {
     'cost 是抽插总次数，touches 的正整数表示第几秒开始时插一块，负整数表示第几秒开始时抽一块。learned 表示复用已学技能。rise 和 fall 在标明时刻增减外河 500 升，none 无额外涨退水。最后一项为保持挡板不动。尽量用一句话说明取舍。',
     JSON.stringify(context),
   ].join('\n')
-  signal?.throwIfAborted()
-  const raw = await ask(prompt, { signal })
-  signal?.throwIfAborted()
-  try {
-    if (typeof raw !== 'string' || raw.length > 2048) throw new Error()
-    const text = raw
-      .trim()
-      .replace(/^\x60{3}(?:json)?\s*/i, '')
-      .replace(/\s*\x60{3}$/, '')
-    return readAdvice(JSON.parse(text), context.plans.length)
-  } catch {
-    throw new RequestError(422, 'DSH 没有给出有效的候选编号。可手动选择本地方案。')
-  }
+  return askAdvice(prompt, context.plans.length, options)
 }
