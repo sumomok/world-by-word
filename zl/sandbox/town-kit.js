@@ -91,7 +91,10 @@ function inferFinish(shape, style, y, h) {
 }
 // Imported parts have their own dimensions. Keep the original blockout
 // editable even if its surrounding procedural buildings change styles.
-export function modelFor(theme, building) {
+export function modelFor(theme, building, trackPart) {
+  // Optional editor-only vertex spans. The public mesh batches, material
+  // seams, draw calls and exported geometry stay exactly the same.
+  const ranges = trackPart ? [] : null
   const style = building.style ?? 'storybook'
   if (!Object.hasOwn(factories, style)) throw Error('未知建筑风格。')
   const g = building.replace ? new T.Group() : factories[style](theme, building)
@@ -127,12 +130,14 @@ export function modelFor(theme, building) {
       )
       mesh.castShadow = mesh.receiveShadow = true
       g.add(mesh)
+      trackPart?.(index, mesh, 0, source.index?.count ?? source.attributes.position.count)
     } else {
       const key = finish ?? inferFinish(kind, style, y, h)
       const batch = (batches[key] ??= { positions: [], normals: [], colors: [] })
       const geo = source.index ? source.toNonIndexed() : source
       const color = new T.Color(paint)
       const { position, normal, color: tint } = geo.attributes
+      ranges?.push([index, key, batch.positions.length / 3, position.count])
       if (rotor) {
         const start = batch.positions.length / 3
         ;(batch.rotors ??= []).push({ ...rotor, start, end: start + position.count })
@@ -148,7 +153,13 @@ export function modelFor(theme, building) {
       if (geo !== source) source.dispose()
     }
   }
-  if (Object.keys(batches).length) g.add(finishModel('自定义构件', batches, style))
+  if (Object.keys(batches).length) {
+    const custom = finishModel('自定义构件', batches, style)
+    g.add(custom)
+    if (ranges)
+      for (const [i, key, start, count] of ranges)
+        trackPart(i, custom.getObjectByName(key), start, count)
+  }
   g.rotation.y += ((building.turn ?? 0) * Math.PI) / 2
   g.name = building.name
   return g

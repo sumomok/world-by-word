@@ -2,6 +2,7 @@ import * as T from 'three'
 import * as source from './town-source.js'
 import { designDefaults } from './town-design.js'
 import { openDesigner } from './town-designer.js'
+import { materialNames, openEditor } from './town-editor.js'
 import { towns, metrics, evaluateTown } from './towns.js'
 import {
   readDraft,
@@ -610,6 +611,7 @@ function render() {
   }
   stats(result)
   $('expandDesign').hidden = !preview?.brief
+  $('editParts').hidden = preview ? !preview.patch : !here || !!pick
   $('fitParts').hidden = !preview?.audit
   $('probe').hidden = !preview?.audit?.buildings.some((b) => b.rotors)
   $('single').disabled = !here || !!preview
@@ -868,6 +870,45 @@ $('designHouse').onclick = () => {
     },
   })
 }
+$('editParts').onclick = () => editDraft()
+function editDraft(site, index) {
+  const draft = preview
+  const saved = plan.buildings.find((b) => same(b, focus))
+  if (draft ? !draft.patch : !saved) return
+  const patch = draft?.patch ?? { version: 1, theme: town.id, buildings: [saved] }
+  const source = draft?.brief?.source ?? patch
+  const replacing = !!draft && $('replace').checked
+  const before = $('code').value
+  const base = plan
+  const check = (data) => mergePlan(base, data, replacing)
+  const active = site ?? patch.buildings.findIndex((b) => same(b, draft?.spot ?? saved))
+  openEditor({
+    town,
+    style: activeLook(),
+    phase,
+    plan: patch,
+    source,
+    site: active,
+    index: index ?? (same(draft?.editing, draft?.spot) ? draft.editing.index : undefined),
+    showDialog,
+    check,
+    apply(data, spot, part) {
+      if (plan !== base || preview !== draft || $('code').value !== before)
+        throw Error('图纸已变化，请关闭后重新打开。')
+      const updated = JSON.stringify({ ...data, style: activeLook() })
+      check(updated)
+      $('dialog').close()
+      $('replace').checked = replacing
+      $('code').value = updated
+      $('preview').click()
+      if (preview) {
+        preview.spot = preview.plan.buildings.find((b) => same(b, spot))
+        preview.editing = { x: spot.x, z: spot.z, index: part }
+        render()
+      }
+    },
+  })
+}
 $('expandDesign').onclick = () => {
   const brief = preview?.brief
   if (!brief) return
@@ -908,6 +949,7 @@ $('preview').onclick = () => {
   try {
     const { plan: patch, source: input } = readDraft($('code').value, town.id)
     review(mergePlan(plan, patch, $('replace').checked), '图纸预览')
+    preview.patch = patch
     const moving = patch.buildings.find((b) => b.rotors)
     const item = moving ?? patch.buildings.find((b) => b.parts)
     if (item) {
@@ -917,8 +959,8 @@ $('preview').onclick = () => {
         $('expandDesign').textContent = '展开构件'
       }
       preview.spot = preview.plan.buildings.find((b) => same(b, item))
-      render()
     }
+    render()
     const notes = partNotes(patch)
     const parts = patch.buildings.reduce((n, b) => n + (b.parts?.length ?? 0), 0)
     let msg = '校验通过，预览未保存。' + preview.note + '。确认后再应用。'
@@ -995,7 +1037,12 @@ function showFittings(report, plan, message) {
       issue.parts.join('、') +
       '。局部坐标（厘米） ' +
       issue.pointsCm.map((p) => p.join(', ')).join(' → ')
-    root.append(action)
+    const row = el('div', undefined, 'fitIssue')
+    row.append(
+      action,
+      button('编辑第 ' + issue.from + ' 件', () => editDraft(issue.building - 1, issue.from - 1)),
+    )
+    root.append(row)
   }
   root.append(
     el(
@@ -1174,24 +1221,7 @@ $('partsLibrary').onclick = () => {
   const material = el('select')
   material.id = 'partFinish'
   material.setAttribute('aria-label', '构件材质')
-  const materials = {
-    wood: '木材',
-    stone: '石料',
-    plaster: '灰泥',
-    tile: '瓦片',
-    metal: '金属',
-    glass: '玻璃',
-    window: '窗光',
-    glow: '灯带',
-    fabric: '织物',
-    leaf: '枝叶',
-    water: '水面',
-    snow: '积雪',
-    ceramic: '陶瓷',
-    rubber: '橡胶',
-    paint: '烤漆',
-  }
-  for (const key of finishes) material.add(new Option(materials[key] + ' · ' + key, key))
+  for (const key of finishes) material.add(new Option(materialNames[key] + ' · ' + key, key))
   const paint = el('input')
   paint.type = 'color'
   paint.setAttribute('aria-label', '构件颜色')

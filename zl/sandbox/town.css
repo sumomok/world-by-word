@@ -1585,3 +1585,362 @@ body[data-phase='night'] #photoSize[aria-pressed='true']{
     height: 100px;
   }
 }
+.fitIssue {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.fitIssue .pairJump {
+  flex: 1 1 184px;
+}
+.fitIssue :last-child {
+  color: var(--green);
+  background: #ffefcb;
+}
+#ai .row:has(#editParts) {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#ai .row:has(#editParts) button {
+  flex: 1 0 auto;
+}
+
+#dialog:has(.partEditor) {
+  width: min(928px, 96vw);
+  max-width: 96vw;
+  max-height: 96dvh;
+  overflow: hidden;
+}
+#dialog:has(.partEditor) .sectionHead {
+  padding: 13px 18px 10px;
+}
+#dialog:has(.partEditor) #body {
+  padding: 0 18px 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.partEditor {
+  display: grid;
+  grid-template-columns: minmax(0, 1.44fr) minmax(320px, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 16px 20px;
+  max-height: calc(96dvh - 84px);
+  min-width: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.partEditor button {
+  min-width: 0;
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.partEditor button[aria-pressed='true'] {
+  background: #154c42;
+  color: #fff;
+}
+.partEditor .peStage {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 9px;
+  min-width: 0;
+  min-height: 0;
+}
+.partEditor .pePhoto {
+  position: relative;
+  overflow: hidden;
+  background: #d2dcd6;
+  border-radius: 15px;
+  isolation: isolate;
+}
+#peCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+  outline: none;
+}
+#peCanvas:active {
+  cursor: grabbing;
+}
+.partEditor .peBadge,
+#peHint {
+  position: absolute;
+  pointer-events: none;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+.partEditor .peBadge {
+  top: 12px;
+  left: 12px;
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  padding: 5px 9px;
+  border-radius: 8px;
+  color: #f5ffec;
+  background: #173e34db;
+}
+#peSummary {
+  font-weight: 500;
+  border-left: 1px solid #e5ffdf59;
+  padding-left: 9px;
+}
+#peHint {
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #fffff4de;
+  color: #263c33;
+  padding: 4px 12px;
+  border-radius: 50px;
+  white-space: nowrap;
+}
+.partEditor :is(.peViews, .peActions, .peAdd, .peCommands, .peHead) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.partEditor .peViews button {
+  flex: 1;
+}
+#peSolo {
+  flex: 1.4;
+}
+.partEditor .pePanel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.partEditor .peTarget,
+.partEditor .peFinish,
+#peNumbers {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 1fr 1fr;
+}
+.partEditor .peFinish {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 0.63fr);
+}
+#peNumbers {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-block: 5px 12px;
+}
+.partEditor label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12px;
+  color: #53685e;
+}
+.partEditor :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  height: 35px;
+  border: 1px solid #cbd8cc;
+  background: #fbfcf8;
+  padding: 4px 8px;
+  border-radius: 8px;
+  line-height: 1.3;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.partEditor select {
+  cursor: pointer;
+}
+.partEditor :is(input, select, button):focus-visible {
+  outline: 2px solid #229581;
+  outline-offset: -2px;
+}
+.partEditor input:invalid {
+  border-color: #af451b;
+  background: #fff0d7;
+}
+#peSite:disabled {
+  opacity: 1;
+  cursor: default;
+  background: #edf1e8;
+}
+#pePaint {
+  padding: 3px;
+  cursor: pointer;
+}
+#pePaint::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+#pePaint::-webkit-color-swatch {
+  border-radius: 5px;
+  border: 0;
+}
+.partEditor .peHead {
+  justify-content: space-between;
+  margin-top: 14px;
+}
+.partEditor .peCommands label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+}
+#peAngle {
+  width: 76px;
+}
+#peRemove {
+  background: #fae9d8;
+  color: #873c1d;
+}
+.partEditor .peAdd {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.partEditor .peAdd button {
+  flex-shrink: 0;
+}
+#peEmpty {
+  padding: 10px 0;
+  line-height: 1.8;
+  color: #67766d;
+}
+#peBinding {
+  line-height: 1.5;
+  min-height: 19px;
+}
+.partEditor .peBottom {
+  grid-column: 1/-1;
+}
+#peNotice {
+  margin-left: auto;
+}
+#pePreview {
+  padding-inline: 22px;
+}
+#peError {
+  margin: 0 0 8px;
+  color: #933909;
+  background: #fff1d9;
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+@media (max-width: 760px), (max-height: 600px) {
+  #dialog:has(.partEditor) .sectionHead {
+    padding: 7px 12px 6px;
+  }
+  #dialog:has(.partEditor) #body {
+    padding: 0 11px 10px;
+  }
+  .partEditor {
+    gap: 10px;
+    max-height: calc(96dvh - 62px);
+  }
+  .partEditor .pePanel {
+    gap: 8px;
+  }
+  .partEditor .peHead {
+    margin-top: 8px;
+  }
+  .partEditor .peViews {
+    gap: 4px;
+  }
+  .partEditor button {
+    padding: 6px;
+  }
+  .partEditor .peViews button {
+    font-size: 12px;
+    padding-inline: 1px;
+  }
+  .partEditor .peBadge {
+    top: 7px;
+    left: 7px;
+    font-size: 11px;
+    padding: 3px 7px;
+  }
+  #peHint {
+    font-size: 11px;
+    bottom: 6px;
+    padding: 3px 8px;
+  }
+  #peNumbers {
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .partEditor :is(input, select) {
+    height: 32px;
+  }
+}
+@media (max-width: 690px) and (min-height: 481px) {
+  #dialog:has(.partEditor) {
+    width: min(464px, 96vw);
+  }
+  .partEditor {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(150px, min(46vw + 70px, 37dvh)) minmax(0, 1fr) auto;
+  }
+  .partEditor .peStage {
+    gap: 5px;
+  }
+  #peNotice {
+    display: none;
+  }
+  #pePreview {
+    margin-left: auto;
+    padding-inline: 14px;
+  }
+  .partEditor .pePanel {
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+  }
+}
+@media (max-height: 480px) {
+  .partEditor {
+    grid-template-columns: minmax(0, 1fr) minmax(264px, 0.9fr);
+  }
+  #peNotice {
+    display: none;
+  }
+  #pePreview {
+    margin-left: auto;
+  }
+  .partEditor .peStage {
+    gap: 5px;
+  }
+}
+@media (max-height: 480px) and (max-width: 560px) {
+  .partEditor {
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+  }
+  .partEditor .peStage {
+    flex: 0 0 190px;
+  }
+  .partEditor .pePanel {
+    flex: none;
+  }
+  .partEditor .peBottom {
+    position: sticky;
+    bottom: 0;
+    background: var(--paper);
+    padding-top: 4px;
+  }
+}
+
+#peMore {
+  color: var(--green);
+  background: #ffedbf;
+}
+#peMore:not([hidden]) + #peNotice {
+  display: none;
+}
+#peMore:not([hidden]) ~ #pePreview {
+  margin-left: auto;
+}

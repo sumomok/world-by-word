@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { setEnvironment, surface } from './town-surfaces.js'
 import { modelFor } from './town-kit.js'
+import { selectableModel } from './town-selection.js'
 import { rotorReport } from './town-plan.js'
 import { hasMotion, rigModel, poseMotion } from './town-motion.js'
 import { illuminateBuilding, localLights, prepareLighting } from './town-lighting.js'
@@ -348,6 +349,8 @@ function createSpecimen(renderer, style) {
   const base = pedestal(style, p)
   world.add(hemi, sun, sun.target, rim, fill, base, ...lanterns)
   let model,
+    selection,
+    closeup,
     joints,
     moving,
     bounds,
@@ -356,12 +359,25 @@ function createSpecimen(renderer, style) {
     world,
     camera,
     style,
-    load(theme, b) {
+    pick(x, y) {
+      return selection?.pick(camera, x, y) ?? -1
+    },
+    select(index, isolate) {
+      if (!selection) return
+      const box = selection.select(index, isolate)
+      closeup = isolate ? box : null
+      base.visible = !isolate
+      sun.shadow.needsUpdate = true
+    },
+    load(theme, b, editing) {
       if (model) {
         world.remove(model)
         disposeTree(model)
       }
-      model = modelFor(theme, { ...b, style })
+      closeup = null
+      base.visible = true
+      selection = editing ? selectableModel(theme, { ...b, style }) : null
+      model = selection?.model ?? modelFor(theme, { ...b, style })
       if (b.emphasis)
         model.traverse((mesh) => {
           if (!mesh.isMesh) return
@@ -389,7 +405,7 @@ function createSpecimen(renderer, style) {
           m.depthWrite = false
         })
       joints = null
-      moving = !b.gap && hasMotion(model)
+      moving = !selection && !b.gap && hasMotion(model)
       world.add(model)
       region = theme
       previous = null
@@ -424,12 +440,14 @@ function createSpecimen(renderer, style) {
       illuminate(phase)
       const h = bounds.max.y
       const aspect = width / height
-      const eye = V(0, h * 0.45 - 0.08, 0)
+      const eye = closeup?.getCenter(V()) ?? V(0, h * 0.45 - 0.08, 0)
       const dir = V(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
       camera.position.copy(eye).addScaledVector(dir, 11)
       camera.lookAt(eye)
       const rise = 2 * Math.cos(pitch) * Math.max(h - eye.y, eye.y + 0.23) + Math.sin(pitch) * 3.45
-      const halfY = (Math.max(3.57 / aspect, rise) * 0.548) / magnification
+      const halfY = closeup
+        ? Math.max(0.09, closeup.getSize(V()).length() * 0.57) / Math.min(1, aspect) / magnification
+        : (Math.max(3.57 / aspect, rise) * 0.548) / magnification
       const ox = pan.x * 2 * halfY * aspect,
         oy = pan.y * 2 * halfY
       Object.assign(camera, {
@@ -451,7 +469,7 @@ function createSpecimen(renderer, style) {
   }
 }
 
-export function portrait(canvas) {
+export function portrait(canvas, onPick) {
   const renderer = new T.WebGLRenderer({
     canvas,
     alpha: true,
@@ -546,6 +564,7 @@ export function portrait(canvas) {
   const observer = new ResizeObserver(schedule)
   observer.observe(canvas)
   const pointers = new Map()
+  let tap
   function pinch() {
     const [a, b] = pointers.values()
     return Math.hypot(a.x - b.x, a.y - b.y)
@@ -564,12 +583,20 @@ export function portrait(canvas) {
   }
   canvas.oncontextmenu = (e) => e.preventDefault()
   canvas.onpointerdown = (e) => {
+    tap =
+      onPick && e.button === 0 && !e.shiftKey && !pointers.size
+        ? { x: e.clientX, y: e.clientY, id: e.pointerId }
+        : null
     canvas.setPointerCapture(e.pointerId)
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
   }
   canvas.onpointermove = (e) => {
     const old = pointers.get(e.pointerId)
     if (!old) return
+    if (tap) {
+      if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 5) return
+      tap = null
+    }
     const before = pointers.size === 2 ? pinch() : 0
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
     if (before > 1) {
@@ -586,13 +613,30 @@ export function portrait(canvas) {
     canvas.onpointercancel =
     canvas.onpointerup =
       (e) => {
+        const click =
+          e.type === 'pointerup' &&
+          tap?.id === e.pointerId &&
+          Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 5
+        tap = null
         if (pointers.delete(e.pointerId)) schedule()
+        if (click && !closed && current.length === 1) {
+          const rect = canvas.getBoundingClientRect()
+          const index = current[0].pick(
+            (2 * (e.clientX - rect.left)) / rect.width - 1,
+            1 - (2 * (e.clientY - rect.top)) / rect.height,
+          )
+          if (index >= 0) onPick(index)
+        }
       }
   canvas.onwheel = (e) => {
     e.preventDefault()
     scale(Math.exp(-e.deltaY * 0.0011))
   }
   return {
+    select(index, isolate = false) {
+      for (const part of current) part.select(index, isolate)
+      schedule()
+    },
     movable(style) {
       return current.some((p) => (!style || p.style === style) && p.movable())
     },
@@ -610,7 +654,7 @@ export function portrait(canvas) {
         if (!specimens.has(style)) specimens.set(style, createSpecimen(renderer, style))
         return specimens.get(style)
       })
-      const counts = current.map((p) => p.load(theme, b))
+      const counts = current.map((p) => p.load(theme, b, !!onPick))
       schedule()
       return counts
     },
