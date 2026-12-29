@@ -1,3 +1,4 @@
+import { draftsPanel } from './drafts-panel.js'
 import { gateState } from './gate.js'
 import { flumePanel } from './flume-panel.js'
 import { commission } from './blueprints.js'
@@ -69,6 +70,7 @@ export function openBench(modal, world, scene, protect, build, preset) {
  <div class="benchStatus" aria-live="polite"></div>
  <div class="benchCompare" hidden></div>
  <div class="drawingButtons"><button>记下对照</button><button>还原对照</button><button>重来</button></div>
+ <details class="drafts"></details>
  <details class="flume"></details>
  <details class="commission"><summary>把试搭方案建到河谷</summary><div></div><button class="primary">确认建桥</button></details>
  <details class="guide"></details>
@@ -79,11 +81,23 @@ export function openBench(modal, world, scene, protect, build, preset) {
  <details><summary>怎么玩 · 仅模拟，不扣库存</summary>
  把 1 米长的木板横插在试验渠的石槽里，或平铺在桥面上。两侧水位不同，较高一侧超过挡板时才会漫流。每块板增高 0.5 米。试试先抽板，再把它铺到桥上。<br>
  石槽用 2 石，桥台用 4 石。加梁用 2 木，承重翻倍。加墩用 4 石，缩短最长跨度，但占用 1 米航道。垫高用 2 石，净空增加 1 米。<br>
- 游戏载荷为 2400 除以最长跨度并向下取整，行人需 80 kg，货车需 1200 kg。小船需 3 米宽、1.5 米高的桥洞。本实验只测桥洞，忽略上游水门。关闭后实验结束。
+ 游戏载荷为 2400 除以最长跨度并向下取整，行人需 80 kg，货车需 1200 kg。小船需 3 米宽、1.5 米高的桥洞。本实验只测桥洞，忽略上游水门。关闭后只保留已保存的记录。
  </details>`
   const get = (s) => root.querySelector(s)
   const [pin, restore, reset] = get('.drawingButtons').querySelectorAll('button')
   const water = flumePanel(get('.flume'), site, update)
+  draftsPanel(
+    get('.drafts'),
+    site,
+    () => ({ parts, pinned, water: water.record() }),
+    (draft) => {
+      pinned = draft.pinned
+      update(draft.parts)
+      water.restore(draft.water, draft.flow)
+      get('.flume').open = !!draft.water.actions.length
+    },
+    () => ({ parts, ...water.settings() }),
+  )
   const clearGuide = experimentGuide(
     get('.guide'),
     site,

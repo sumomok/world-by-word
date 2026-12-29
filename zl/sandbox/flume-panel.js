@@ -1,3 +1,4 @@
+import { draftActionLimit } from './drafts.js'
 import { beginFlume, adjustFlume, flux, forecast } from './flume.js'
 import { trial } from './workbench.js'
 
@@ -59,7 +60,7 @@ export function flumePanel(root, site, apply) {
   const run = get('[data-act=run]'),
     message = get('.waterNote'),
     leak = get('input')
-  let original, s, history, timer, undo
+  let original, s, history, timer, undo, actions, overflow
   function stop() {
     clearInterval(timer)
     timer = null
@@ -118,6 +119,8 @@ export function flumePanel(root, site, apply) {
     s = beginFlume(site, parts, leak.checked)
     history = [s]
     undo = []
+    actions = []
+    overflow = 0
     message.textContent = ''
     draw()
   }
@@ -125,6 +128,8 @@ export function flumePanel(root, site, apply) {
     message.textContent = ''
     try {
       const next = adjustFlume(site, original, s, action)
+      if (actions.length >= draftActionLimit) overflow++
+      else actions.push(action)
       undo = [...undo.slice(-59), history]
       s = next
       if (action === 'tick') history = [...history.slice(-60), s]
@@ -149,6 +154,8 @@ export function flumePanel(root, site, apply) {
         const action = b.dataset.act
         if (action === 'undo') {
           stop()
+          if (overflow) overflow--
+          else actions.pop()
           history = undo.pop()
           s = history.at(-1)
           message.textContent = ''
@@ -181,5 +188,19 @@ export function flumePanel(root, site, apply) {
     if (!root.open) stop()
   }
   root.closest('dialog').addEventListener('close', stop, { once: true })
-  return { reset, stop }
+  function restore(record, flow) {
+    stop()
+    leak.checked = record.leaky
+    actions = [...record.actions]
+    overflow = 0
+    s = flow.state
+    history = flow.history
+    undo = flow.undo
+    draw()
+  }
+  function record() {
+    if (overflow) throw new Error('水渠记录超过 4096 步，请重置水槽再保存新试验。')
+    return { leaky: s.leaky, actions: [...actions] }
+  }
+  return { reset, stop, restore, record, settings: () => ({ boards: s.boards, leaky: s.leaky }) }
 }
