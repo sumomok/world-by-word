@@ -216,6 +216,7 @@ export function openLibrary({ modal, world, protect, run, adapt }) {
     }
     const boat = check('通船', item.boat)
     const noPier = check('不设墩')
+    const noBeam = check('不加梁')
     function select(label) {
       const field = el(p, 'select', '')
       field.setAttribute('aria-label', label)
@@ -238,6 +239,7 @@ export function openLibrary({ modal, world, protect, run, adapt }) {
           load: load.valueAsNumber,
           boat: boat.checked,
           noPier: noPier.checked,
+          noBeam: noBeam.checked,
         })
       } catch (e) {
         el(result, 'div', e.message, 'drawingWarning')
@@ -298,6 +300,7 @@ export function openLibrary({ modal, world, protect, run, adapt }) {
       adapt({
         station,
         load: fit.load,
+        limits: { boat: fit.needBoat, noPier: noPier.checked, noBeam: noBeam.checked },
         find: (n) => (n === station ? chosen : fit.rows[n].variants[0]),
         back(n) {
           modal('按用途改搭', '')

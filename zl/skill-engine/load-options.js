@@ -1,4 +1,4 @@
-import { requestedMass, boatRequired, excludesPier } from './load-order.js'
+import { requestedMass, boatRequired, excludesPier, excludesBeam } from './load-order.js'
 import { siteIntent } from './site-order.js'
 import { mentionsBoards } from './board-order.js'
 import { passage } from './engine.js'
@@ -31,11 +31,12 @@ export function loadOptions(world, goal) {
     return { kg, summary }
   }
   if (kg > 1600) return { kg, summary: '总重 ' + kg + ' kg 超过所有部件桥的承重上限 1600 kg。' }
-  const noPier = excludesPier(goal)
+  const noPier = excludesPier(goal),
+    noBeam = excludesBeam(goal)
   const fit = fitDrawing(
     world,
     { version: 1, kind: 'bridge', name: '试载', station: site, cart: false, boat },
-    { load: kg, noPier },
+    { load: kg, noPier, noBeam },
   )
   if (fit.locked) return { kg, summary: '已有工程占用桥址，无法重新试搭。请先验收或手动回收。' }
   const viable = fit.rows.filter((row) => row.count)
@@ -46,7 +47,13 @@ export function loadOptions(world, goal) {
   const r = chosen.recipe
   const where = chosen.parts ? site : recommended?.station
   const summary = [
-    '试载 ' + kg + ' kg' + (boat ? ' · 通船' : '') + (noPier ? ' · 不设墩' : '') + ' · 仅用库存材料。',
+    '试载 ' +
+      kg +
+      ' kg' +
+      (boat ? ' · 通船' : '') +
+      (noPier ? ' · 不设墩' : '') +
+      (noBeam ? ' · 不加梁' : '') +
+      ' · 仅用库存材料。',
     title +
       ' · ' +
       (chosen.parts
@@ -62,14 +69,14 @@ export function loadOptions(world, goal) {
   return {
     kg,
     summary,
-    canPlan: current && !noPier && !intent.named && goal.length <= 240,
+    canPlan: current && !intent.named && goal.length <= 240,
     survey:
       where === undefined
         ? undefined
         : {
             station: intent.named ? site : where,
             load: kg,
-            limits: { boat, noPier },
+            limits: { boat, noPier, noBeam },
             find: (n) => fit.rows[n].variants[0],
           },
   }

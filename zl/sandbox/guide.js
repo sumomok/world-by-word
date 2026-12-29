@@ -1,5 +1,5 @@
-import { loadRequirements, requestedMass } from './load-order.js'
-import { outcomes, readLesson, loadTarget, targetLabel, targetMass } from './lessons.js'
+import { loadRequirements } from './load-order.js'
+import { outcomes, readLesson, loadTarget, targetLabel, targetMass, restrictions } from './lessons.js'
 import { suggest, replayRoute } from './experiment-planner.js'
 import { savedLessons } from './notebook.js'
 
@@ -31,10 +31,10 @@ export function experimentGuide(root, site, current, apply, mass = () => undefin
     cancel.hidden = true
     output.replaceChildren()
     try {
-      const value = requestedMass(goal.value)
-      if (value !== undefined) {
-        const targets = loadRequirements(goal.value, mass() === undefined ? [] : [loadTarget(mass())])
-        targetInfo.textContent = '文字条件 · ' + targets.map(targetLabel).join('、')
+      const typed = loadRequirements(goal.value, [])
+      if (typed.length) {
+        const targets = mass() === undefined ? typed : loadRequirements(goal.value, [loadTarget(mass())])
+        targetInfo.textContent = '试验条件 · ' + targets.map(targetLabel).join('、')
         return
       }
     } catch (e) {
@@ -49,7 +49,7 @@ export function experimentGuide(root, site, current, apply, mass = () => undefin
           ? '试载目标 · ' + kg + ' kg（在自选重量试载中调整）'
           : '请检查试载总重。'
   }
-  for (const [id, label] of Object.entries(outcomes)) {
+  for (const [id, label] of Object.entries({ ...outcomes, ...restrictions })) {
     const check = el('input', '')
     check.type = 'checkbox'
     check.value = id
@@ -64,7 +64,7 @@ export function experimentGuide(root, site, current, apply, mass = () => undefin
     el('summary', '用自然语言补充目标'),
     el(
       'p',
-      '可写「总重 600 kg，还要通船」。本地预演读取明确的重量和附带的通船条件。DSH 预演会发送目标、现场及匿名技能摘要，调用一次模型。',
+      '可写「总重 600 kg，还要通船」。本地预演读取明确的重量、禁用的梁墩及附带的通船条件。DSH 预演会发送目标、现场及匿名技能摘要，调用一次模型。',
     ),
     goal,
     ai,
@@ -116,7 +116,15 @@ export function experimentGuide(root, site, current, apply, mass = () => undefin
         return
       }
       const kg = targetMass(targets.find(targetMass))
-      apply(fresh.parts, kg, targets.includes('boat'))
+      const limits = {
+        boat: targets.includes('boat'),
+        noPier: targets.includes('noPier'),
+        noBeam: targets.includes('noBeam'),
+      }
+      if (kg !== undefined)
+        for (const input of picker.querySelectorAll('input'))
+          if (limits[input.value]) input.checked = true
+      apply(fresh.parts, kg, limits)
       output.append(el('p', '已在实验台试用。点「还原对照」可撤回，也可到「我的实验技能」保存。'))
     }
     card.append(button)
@@ -202,7 +210,9 @@ export function experimentGuide(root, site, current, apply, mass = () => undefin
       if (
         !Array.isArray(data.targets) ||
         required.some((key) => !data.targets.includes(key)) ||
-        data.targets.some((key) => targetMass(key) && !required.includes(key))
+        data.targets.some(
+          (key) => (targetMass(key) || Object.hasOwn(restrictions, key)) && !required.includes(key),
+        )
       )
         throw new Error('返回方案与所选条件不符。')
       if (JSON.stringify(validRecords()) !== JSON.stringify(records))
@@ -229,10 +239,9 @@ export function experimentGuide(root, site, current, apply, mass = () => undefin
     ask.click()
     root.scrollIntoView({ block: 'start' })
   }
-  function reset(boat) {
+  function reset(limits) {
     goal.value = ''
-    for (const check of picker.querySelectorAll('input'))
-      check.checked = !!boat && check.value === 'boat'
+    for (const check of picker.querySelectorAll('input')) check.checked = !!limits?.[check.value]
     clear()
   }
   return { clear, preview, reset }

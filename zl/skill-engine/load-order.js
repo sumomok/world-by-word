@@ -46,11 +46,22 @@ export function excludesPier(goal) {
   )
 }
 
+export function excludesBeam(goal) {
+  return /(?:不|不要|不许|禁止|不能|别|无)(?:用|设|加|架|装|设置|安装|使用)?横?梁/.test(
+    goal.replace(/\s/g, ''),
+  )
+}
 export function loadRequirements(goal, selected) {
   const kg = requestedMass(goal)
   const required = [...selected]
-  if (kg === undefined) return required
-  if (excludesPier(goal)) throw new Error('不设墩的试载请从河谷主指令栏预览桥址与部件。')
+  const noPier = excludesPier(goal),
+    noBeam = excludesBeam(goal)
+  if (noPier && !required.includes('noPier')) required.push('noPier')
+  if (noBeam && !required.includes('noBeam')) required.push('noBeam')
+  if (kg === undefined) {
+    if ((noPier || noBeam) && boatRequired(goal) && !required.includes('boat')) required.push('boat')
+    return required
+  }
   const target = loadTarget(kg)
   if (required.some((key) => targetMass(key) && key !== target))
     throw new Error('文字总重与勾选的试载目标不同，请统一重量后再预演。')

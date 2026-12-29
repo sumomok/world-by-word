@@ -1,5 +1,13 @@
 import { measure, trial } from './workbench.js'
-import { compileLesson, outcomes, reached, readLesson, targetMass } from './lessons.js'
+import {
+  compileLesson,
+  outcomes,
+  reached,
+  readLesson,
+  targetMass,
+  restrictions,
+  targetLabel,
+} from './lessons.js'
 
 const labels = { boards: '挡板', deck: '桥面', beam: '横梁', pier: '桥墩', raised: '高支座' }
 const keys = Object.keys(labels)
@@ -21,9 +29,13 @@ export function checkTargets(targets) {
   if (
     !Array.isArray(targets) ||
     !targets.length ||
-    targets.length > 5 ||
+    targets.length > 7 ||
     targets.filter(targetMass).length > 1 ||
-    targets.some((k) => typeof k !== 'string' || (!Object.hasOwn(outcomes, k) && !targetMass(k)))
+    targets.some(
+      (k) =>
+        typeof k !== 'string' ||
+        (!Object.hasOwn(outcomes, k) && !Object.hasOwn(restrictions, k) && !targetMass(k)),
+    )
   )
     throw new Error('请选择有效的实验目标')
   if (new Set(targets).size !== targets.length) throw new Error('实验目标重复')
@@ -32,9 +44,12 @@ export function checkTargets(targets) {
   return [...targets]
 }
 
+function allowed(targets, parts) {
+  return !((targets.includes('noPier') && parts.pier) || (targets.includes('noBeam') && parts.beam))
+}
 // Known skills execute against the preceding result, never the original snapshot.
 // Only consider the most recent valid lessons and a bounded number of states.
-function learnedRoutes(records, site, current, accept) {
+function learnedRoutes(records, site, current, targets, accept) {
   const skills = []
   for (const raw of records) {
     try {
@@ -51,7 +66,7 @@ function learnedRoutes(records, site, current, accept) {
     if (steps.length >= 3) continue
     for (const skill of skills) {
       const next = skill.apply(site, p)
-      if (next.reason || visited.has(signature(next.parts))) continue
+      if (next.reason || !allowed(targets, next.parts) || visited.has(signature(next.parts))) continue
       visited.add(signature(next.parts))
       const path = [
         ...steps,
@@ -76,6 +91,7 @@ export function suggest(site, current, request, records = []) {
   let maximum = 0
   let method, local, shortage
   function consider(parts, steps = []) {
+    if (!allowed(targets, parts)) return false
     const after = measure(site, parts)
     if (!targets.includes('boat') || after.boat) maximum = Math.max(maximum, after.load)
     if (!ok(after, parts)) return false
@@ -115,11 +131,13 @@ export function suggest(site, current, request, records = []) {
           outer: current.outer,
         })
   if (!local) {
-    if (!shortage && kg) {
-      const need = Math.max(kg, targets.includes('cart') ? 1200 : 0)
+    const constraints = targets.filter((k) => Object.hasOwn(restrictions, k)).map(targetLabel)
+    if (!shortage && (kg || constraints.length)) {
+      const need = Math.max(kg ?? 0, targets.includes('cart') ? 1200 : 0)
       return {
         reason:
           '该河段' +
+          (constraints.length ? constraints.join('、') + '，' : '') +
           (targets.includes('boat') ? '保留通船条件时' : '') +
           '即使材料充足也最多承载 ' +
           maximum +
@@ -142,7 +160,7 @@ export function suggest(site, current, request, records = []) {
         : '这处河段即使加梁、加墩也达不到货车所需的 1200 kg。'
     return { reason, plans: [] }
   }
-  learnedRoutes(records, site, current, consider)
+  learnedRoutes(records, site, current, targets, consider)
   if (!method) return { plans: [local] }
   if (signature(method.parts) === signature(local.parts)) return { plans: [method] }
   return { plans: method.losses.length <= local.losses.length ? [method, local] : [local, method] }
@@ -167,6 +185,7 @@ export function replayRoute(site, current, targets, records, route) {
     const lesson = readLesson(records[i])
     const out = compileLesson(lesson).apply(site, parts)
     if (out.reason) throw new Error(out.reason)
+    if (!allowed(targets, out.parts)) throw new Error('技能中途使用了本轮禁用的部件。')
     steps.push({
       name: lesson.name,
       parts: out.parts,

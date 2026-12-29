@@ -7,14 +7,15 @@ const flags = ['beam', 'pier', 'raised']
 
 // Adapt the use of the drawing, not the old measurements. Trial inventory
 // contains loose materials only, even if regular construction permits logging.
-export function fitDrawing(world, input, { load, boat = false, noPier = false } = {}) {
+export function fitDrawing(world, input, { load, boat = false, noPier = false, noBeam = false } = {}) {
   const drawing = readDrawing(input)
   if (drawing.kind !== 'bridge') throw new Error('只能改搭桥梁图纸。')
   const minimum = drawing.cart ? 1200 : 80
   if (load === undefined) load = minimum
   if (!Number.isInteger(load) || load < minimum || load > 1600)
     throw new Error('载荷需为 ' + minimum + ' 至 1600 之间的整数。')
-  if (typeof boat !== 'boolean' || typeof noPier !== 'boolean') throw new Error('请确认通船和桥墩条件。')
+  if ([boat, noPier, noBeam].some((value) => typeof value !== 'boolean'))
+    throw new Error('请确认通船和梁墩条件。')
   const needBoat = drawing.boat || boat
   const inventory = benchAt(world)
   const site = world.bridge
@@ -29,6 +30,7 @@ export function fitDrawing(world, input, { load, boat = false, noPier = false } 
         : []
       const reasons = []
       if (noPier && components.pier) reasons.push('需要桥墩')
+      if (noBeam && components.beam) reasons.push('需要横梁')
       if (recipe.load < load) reasons.push('承重差 ' + (load - recipe.load) + ' kg')
       if (needBoat && recipe.channel < 3) reasons.push('航道窄 ' + (3 - recipe.channel) + ' 米')
       if (needBoat && recipe.clearance < 1.5) reasons.push('净空差 ' + (1.5 - recipe.clearance) + ' 米')

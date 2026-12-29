@@ -23,8 +23,13 @@ function outcome(probe) {
   return probe.margin ? '通过，余量 ' + probe.margin + ' kg' : '通过，恰好达到上限'
 }
 function draftLoad(body, draft, site) {
-  const { kg, boat, noPier, enabled } = draft.load
-  const label = [(enabled ? '试载目标 ' : '试载记录 ') + kg + ' kg', boat && '通船', noPier && '不设墩']
+  const { kg, boat, noPier, noBeam, enabled } = draft.load
+  const label = [
+    (enabled ? '试载目标 ' : '试载记录 ') + kg + ' kg',
+    boat && '通船',
+    noPier && '不设墩',
+    noBeam && '不加梁',
+  ]
     .filter(Boolean)
     .join(' · ')
   el(body, 'b', label)

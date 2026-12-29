@@ -272,7 +272,7 @@ function beginSurvey(options = preferences('bridge'), fit) {
     bench: !!options.components,
   }
   let selected
-  $('compareSites').textContent = fit?.limits ? '返回试算' : fit ? '调整改搭' : '比较桥址'
+  $('compareSites').textContent = fit?.command ? '返回试算' : fit ? '调整改搭' : '比较桥址'
   $('compareSites').onclick = fit
     ? () => {
         endSurvey()
@@ -910,7 +910,7 @@ function offerLoad(goal, result) {
         '预览桥址与部件',
         () => {
           if (state.w !== w || job || requesting || preview) return
-          beginSurvey({}, { ...result.survey, back: () => offerLoad(goal, result) })
+          beginSurvey({}, { ...result.survey, command: true, back: () => offerLoad(goal, result) })
         },
       ])
   }

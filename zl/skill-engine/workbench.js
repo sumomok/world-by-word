@@ -169,5 +169,6 @@ export function checkCrossing(t, parts, kg, limits) {
     failures.push('当前桥洞不满足通船条件，' + gaps.filter(Boolean).join('、') + '。')
   }
   if (limits?.noPier && parts.pier) failures.push('本次试载要求不设墩。')
+  if (limits?.noBeam && parts.beam) failures.push('本次试载要求不加梁。')
   return { ok: !failures.length, margin: load.margin, failures }
 }

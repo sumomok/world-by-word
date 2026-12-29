@@ -38,14 +38,14 @@ export function replayWater(site, parts, { actions, leaky }) {
 
 function copyLoad(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('试载目标无效')
-  const { kg, enabled, boat, noPier } = input
+  const { kg, enabled, boat, noPier, noBeam = false } = input
   checkMass(kg)
   if (
-    [enabled, boat, noPier].some((value) => typeof value !== 'boolean') ||
-    (!enabled && (boat || noPier))
+    [enabled, boat, noPier, noBeam].some((value) => typeof value !== 'boolean') ||
+    (!enabled && (boat || noPier || noBeam))
   )
     throw new Error('试载条件无效')
-  return { kg, enabled, boat, noPier }
+  return { kg, enabled, boat, noPier, ...(noBeam ? { noBeam } : {}) }
 }
 
 export function readDraft(raw) {

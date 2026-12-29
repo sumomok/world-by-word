@@ -5,6 +5,8 @@ import { crossing, stations } from './river.js'
 
 const componentKeys = ['boards', 'deck', 'beam', 'pier', 'raised']
 const flags = { beam: '横梁', pier: '桥墩', raised: '高支座' }
+// These are constraints on proposed parts, not new abilities a bridge can learn.
+export const restrictions = { noPier: '不设墩', noBeam: '不加梁' }
 export const outcomes = {
   walk: '行人过河',
   cart: '货车过桥',
@@ -33,11 +35,13 @@ export function targetMass(key) {
 }
 export function targetLabel(key) {
   const kg = targetMass(key)
-  return kg ? '试载 ' + kg + ' kg' : outcomes[key]
+  return kg ? '试载 ' + kg + ' kg' : (restrictions[key] ?? outcomes[key])
 }
 export function reached(t, key, p) {
   const kg = targetMass(key)
   if (kg) return loadProbe(t.load, kg).ok
+  if (key === 'noPier') return !p.pier
+  if (key === 'noBeam') return !p.beam
   if (key === 'drain') return t.flow === '向外排水'
   if (key === 'block') return p.outer > p.inner && t.flow === '静水'
   return t[key]

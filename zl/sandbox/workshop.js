@@ -101,8 +101,8 @@ export function openBench(
     site,
     () => ({ parts, pinned, water: water.record(), load: load.snapshot(limits) }),
     (draft) => {
-      limits = draft.load?.enabled ? { boat: draft.load.boat, noPier: draft.load.noPier } : undefined
-      guide.reset(limits?.boat)
+      limits = draft.load?.enabled ? draft.load : undefined
+      guide.reset(limits)
       load.restore(draft.load)
       pinned = draft.pinned
       update(draft.parts)
@@ -115,8 +115,8 @@ export function openBench(
     get('.guide'),
     site,
     () => parts,
-    (next, kg, boat) => {
-      if (kg !== undefined) limits = { boat, noPier: !!limits?.noPier }
+    (next, kg, nextLimits) => {
+      if (kg !== undefined) limits = nextLimits
       pinned = { ...parts }
       update(next)
       if (kg !== undefined) load.setGoal(kg)
@@ -308,6 +308,7 @@ export function openBench(
             ' kg' +
             (limits?.boat ? '、通船' : '') +
             (limits?.noPier ? '、不设墩' : '') +
+            (limits?.noBeam ? '、不加梁' : '') +
             ' 已通过。'
           : '') +
         '将按当前桥址建造 ' +
@@ -409,6 +410,9 @@ export function openBench(
     update(firstTrial(site))
   }
   update(parts)
-  if (limits) load.setGoal(testMass)
+  if (limits) {
+    guide.reset(limits)
+    load.setGoal(testMass)
+  }
   if (goalText) guide.preview(goalText)
 }

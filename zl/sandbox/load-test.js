@@ -130,6 +130,7 @@ export function loadPanel(parent, onTest, initial, onEdit, onGoal) {
       enabled: goal.checked,
       boat: !!(goal.checked && limits?.boat),
       noPier: !!(goal.checked && limits?.noPier),
+      noBeam: !!(goal.checked && limits?.noBeam),
     }
   }
   const setGoal = (kg) => restore({ kg, enabled: true })
