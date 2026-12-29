@@ -8,6 +8,14 @@ import {
 } from './water-skills.js'
 
 const key = 'wbw-water-skills-v1'
+export function savedWaterSkills() {
+  try {
+    const records = JSON.parse(localStorage.getItem(key) ?? '[]')
+    return Array.isArray(records) ? records.slice(0, 16) : []
+  } catch {
+    return []
+  }
+}
 function node(parent, tag, label, cls = '') {
   const item = document.createElement(tag)
   item.textContent = label

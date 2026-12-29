@@ -1679,9 +1679,11 @@ dialog:has(.sitePicker) {
   border-radius: 10px;
   padding: 9px;
 }
-.waterLearn {
+.waterLearn,
+.waterForm {
   margin-top: 9px;
 }
+.waterForm select,
 .waterLearn select,
 .waterLearn input {
   min-width: 0;
@@ -1734,4 +1736,38 @@ dialog:has(.sitePicker) {
 }
 .waterGrid button[aria-pressed='true'] {
   box-shadow: inset 0 0 0 2px currentColor;
+}
+.waterPlan {
+  background: #fffefa;
+  border-radius: 10px;
+  padding: 9px;
+}
+.waterPlan label select {
+  width: 75%;
+}
+.waterChoice,
+.waterResults {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.waterChoice button {
+  width: 100%;
+  margin-top: 9px;
+}
+.waterResults:empty {
+  display: none;
+}
+
+.waterScrub {
+  padding: 0 8px 6px;
+  margin-bottom: 6px;
+  white-space: pre-line;
+  background: #eef5ef;
+  border-radius: 7px;
+  font-variant-numeric: tabular-nums;
+}
+.waterScrub input {
+  width: 100%;
+  height: 26px;
+  cursor: ew-resize;
 }
