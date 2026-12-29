@@ -22,12 +22,44 @@ function noise(u, v, w, h = w) {
   const s = fade(a - i)
   return mix(mix(hash(i, j), hash(x, j), s), mix(hash(i, y), hash(x, y), s), fade(b - j))
 }
+
+// Distance to an edge in a repeating, jittered network. The two nearest
+// cells also agree at the texture boundary, avoiding a seam in fine glaze.
+function crackle(u, v, count) {
+  const x = fract(u) * count,
+    y = fract(v) * count
+  const i = Math.floor(x),
+    j = Math.floor(y)
+  let near = Infinity,
+    next = Infinity
+  for (let row = j - 1; row <= j + 1; row++)
+    for (let col = i - 1; col <= i + 1; col++) {
+      const a = (col + count) % count,
+        b = (row + count) % count
+      const dx = col + 0.16 + 0.68 * hash(a, b) - x
+      const dy = row + 0.16 + 0.68 * hash(a + 700, b) - y
+      const d = dx * dx + dy * dy
+      if (d < near) {
+        next = near
+        near = d
+      } else if (d < next) next = d
+    }
+  return Math.sqrt(next) - Math.sqrt(near)
+}
+function knot(u, v) {
+  const x = (fract(u + 0.5) - 0.5) * 6.5
+  const y = (fract(v + 0.5) - 0.5) * 15
+  const d = x * x + y * y
+  // Warp in the short direction; the longitudinal fibres split and
+  // rejoin on either side of the knot. Fall to zero before the repeat.
+  return y * sat(1 - d * 0.31) ** 3
+}
 // roughness, metallic, metres per tile, bump intensity
 const surfaces = {
   wood: [0.78, 0, 0.89, 0.38],
   stone: [0.91, 0, 1.32, 0.5],
   plaster: [0.88, 0, 0.94, 0.26],
-  tile: [0.42, 0.04, 0.81, 0.17],
+  tile: [0.49, 0.04, 0.81, 0.23],
   metal: [0.37, 0.76, 0.64, 0.16],
   glass: [0.16, 0.4, 1.6, 0],
   window: [0.19, 0.28, 1.6, 0],
@@ -36,7 +68,7 @@ const surfaces = {
   leaf: [0.69, 0, 0.55, 0.16],
   water: [0.18, 0.32, 1.28, 0.32],
   snow: [0.85, 0, 0.8, 0.24],
-  ceramic: [0.33, 0.02, 0.82, 0.09],
+  ceramic: [0.28, 0.02, 0.64, 0.19],
   rubber: [0.79, 0.01, 0.52, 0.12],
   paint: [0.41, 0.16, 0.73, 0.11],
 }
@@ -70,14 +102,20 @@ function swatch(kind) {
       const grain = hash(x + 730, y + 551)
       let height = 0.36 * middle + 0.29 * fleck + 0.35 * grain
       let shade = 0.042 * (1 - wide) + 0.095 * (1 - height)
-      let warmth = 0
+      let warmth = 0,
+        polish = 0
       if (kind === 'wood') {
         // Bent earlywood and latewood bands with fine, elongated pore detail.
-        const line = v + 0.036 * noise(u, v, 3, 5) + 0.005 * noise(u, v, 6, 19) + 0.0018 * grain
+        const bend = knot(u - 0.23, v - 0.62) + 0.65 * knot(u - 0.77, v - 0.19)
+        const line =
+          v + 0.036 * noise(u, v, 3, 5) + 0.005 * noise(u, v, 6, 19) + 0.0018 * grain - 0.088 * bend
         const growth = 0.5 + 0.5 * Math.cos(line * tau * 30 + 0.75 * Math.sin(line * tau * 4))
         const pore = noise(u, line, 13, 151)
         const stripe = noise(u, line, 4, 59)
-        height = 0.47 * stripe + 0.23 * growth + 0.3 * pore
+        const core = Math.max(0, Math.abs(bend) - 0.21) * 4
+        const vessel = Math.max(0, 0.27 - pore) * Math.max(0, 0.81 - growth) * 4
+        height = 0.47 * stripe + 0.23 * growth + 0.3 * pore - 0.24 * core - 0.31 * vessel
+        polish = 0.08 * stripe - 0.16 * vessel
         shade = 0.33 * (1 - height) + 0.14 * (1 - pore) + 0.08 * grain
         warmth = 0.18 * (1 - stripe)
       } else if (kind === 'stone') {
@@ -87,22 +125,66 @@ function swatch(kind) {
         height = 0.55 * height + 0.2 * middle + 0.25 * wide - 0.32 * fissure - 0.65 * pits
         shade = 0.31 * (1 - height) + 0.07 * grain + 0.1 * fissure
         warmth = 0.04 * (middle - 0.5)
+      } else if (kind === 'plaster') {
+        // Limewash has broad trowel strokes, with a few deeper pinholes.
+        const brush = noise(u + 0.09 * wide, v - 0.048 * middle, 7, 28)
+        const holes = sat((0.2 - fleck) * 6.4) * grain
+        const skim = 1 - sat(Math.abs(brush - 0.42) * 19)
+        height = 0.18 * grain + 0.41 * middle + 0.2 * brush + 0.19 * fleck - 0.65 * holes + 0.06 * skim
+        shade = 0.095 * (1 - wide) + 0.081 * (1 - brush) + 0.035 * (1 - fleck) + 0.34 * holes
+        warmth = (brush - 0.46) * 0.085
+        polish = 0.075 * skim
       } else if (kind === 'metal') {
         const brush = noise(u, v, 6, 124)
-        height = 0.55 * brush + 0.25 * grain + 0.2 * wide
-        shade = 0.18 * (1 - height) + 0.045 * middle
+        const score = sat((0.16 - noise(u + 0.014 * middle, v + 0.012 * wide, 8, 167)) * 8.5)
+        height = 0.55 * brush + 0.25 * grain + 0.2 * wide - 0.55 * score
+        shade = 0.18 * (1 - height) + 0.045 * middle + 0.11 * score
+        polish = 0.065 + 0.19 * (brush - 0.45) - 0.25 * score
       } else if (kind === 'water') {
         const wave = Math.sin(tau * (11 * v + noise(u, v, 4, 7)))
         height = 0.42 * wave + 0.26 * noise(u, v, 19, 47) + 0.32 * middle
         shade = 0.06 * (1 - height)
       } else if (kind === 'fabric') {
-        height = 0.44 * Math.cos(tau * 51 * u) * Math.cos(tau * 49 * v) + 0.2 * grain + 0.3 * wide
-        shade = 0.14 * (1 - height)
-      } else if (kind === 'tile' || kind === 'ceramic') {
-        height = 0.3 * grain + 0.7 * middle
-        shade = 0.15 * (1 - wide) + 0.09 * (1 - height)
-      } else if (kind === 'paint' || kind === 'snow' || kind === 'rubber') {
-        shade *= 0.58
+        // At each crossing only the upper yarn is exposed. Flip the
+        // interlace on alternate rows and darken the gaps, not the fibre.
+        const warp = Math.cos(tau * 32 * u),
+          weft = Math.cos(tau * 30 * v)
+        const strand = Math.max(
+          warp * warp * (0.68 + 0.32 * weft * warp),
+          weft * weft * (0.68 - 0.32 * weft * warp),
+        )
+        height = 0.64 * strand + 0.14 * grain + 0.22 * wide
+        shade = 0.21 * (1 - strand) + 0.075 * (1 - middle) + 0.048 * (1 - grain)
+      } else if (kind === 'ceramic') {
+        const edge = crackle(u + 0.018 * middle, v + 0.021 * wide, 10)
+        const crack = (1 - sat(edge * 17)) * (0.45 + 0.55 * fleck)
+        height = 0.16 * grain + 0.54 * middle + 0.28 * wide - 0.51 * crack
+        shade = 0.125 * (1 - wide) + 0.06 * (1 - height) + 0.35 * crack
+        polish = 0.14 + 0.16 * (wide - 0.5) - 0.42 * crack
+        warmth = -0.084 * wide
+      } else if (kind === 'tile') {
+        const kiln = noise(u - 0.03 * wide, v, 6, 9)
+        const pore = sat((0.16 - fleck) * 6) * grain
+        height = 0.17 * grain + 0.47 * kiln + 0.24 * middle + 0.12 * fleck - 0.47 * pore
+        shade = 0.154 * (1 - kiln) + 0.11 * (1 - middle) + 0.32 * pore
+        warmth = 0.105 * (0.55 - kiln)
+        polish = 0.2 * kiln - 0.23 * pore
+      } else if (kind === 'paint') {
+        const peel = noise(u, v, 66)
+        const pores = sat((grain - 0.963) * 33) * (1 - middle)
+        height = 0.4 * peel + 0.17 * grain + 0.3 * wide + 0.13 * middle - 0.38 * pores
+        shade = 0.042 * (1 - wide) + 0.036 * (1 - peel) + 0.119 * pores
+        polish = 0.066 * peel + 0.06 * middle - 0.18 * pores
+      } else if (kind === 'snow') {
+        const drift = noise(u + 0.11 * wide, v + 0.037 * middle, 5, 14)
+        const crystal = sat((grain - 0.921) * 15)
+        height = 0.31 * drift + 0.22 * fleck + 0.22 * grain + 0.25 * wide + 0.27 * crystal
+        shade = 0.072 * (1 - drift) + 0.052 * (1 - fleck)
+        warmth = -0.104 * (1 - drift)
+        polish = 0.47 * crystal
+      } else if (kind === 'rubber') {
+        height = 0.49 * grain + 0.39 * fleck + 0.12 * wide
+        shade *= 0.57
       }
       field[i] = height
       const p = i * 4
@@ -111,7 +193,7 @@ function swatch(kind) {
       rgb[p + 2] = 255 * sat(1 - shade * 0.49 - warmth * 0.42)
       rgb[p + 3] = 255
       orm[p] = 255
-      orm[p + 1] = 255 * sat(0.83 + 0.14 * middle + 0.13 * (1 - height))
+      orm[p + 1] = 255 * sat(0.83 + 0.14 * middle + 0.13 * (1 - height) - polish)
       orm[p + 2] = 255 * sat(0.96 + 0.08 * wide)
       orm[p + 3] = 255
     }
@@ -146,6 +228,13 @@ export function surface(kind, style = 'real') {
   })
 }
 
+function extent(pos, i, axis) {
+  const a = pos[i + axis],
+    b = pos[i + axis + 3],
+    c = pos[i + axis + 6]
+  return Math.max(a, b, c) - Math.min(a, b, c)
+}
+
 // Box projection on *faces*, not vertices, avoids a seam halfway across a
 // bevel. Rotate coordinates along vertical posts so the grain follows them.
 export function mapSurface(geometry, kind) {
@@ -172,17 +261,9 @@ export function mapSurface(geometry, kind) {
       nz = Math.abs(dx * ey - dy * ex)
     const axis = nx >= ny && nx >= nz ? 2 : 0
     const vertical = ny > nx && ny >= nz ? 2 : 1
-    const upright =
-      kind === 'wood' &&
-      Math.max(Math.abs(dy), Math.abs(ey), Math.abs(dy - ey)) >
-        Math.max(
-          Math.abs(dx),
-          Math.abs(ex),
-          Math.abs(ez),
-          Math.abs(dz),
-          Math.abs(dx - ex),
-          Math.abs(dz - ez),
-        )
+    // Use the long side of the face even on a horizontal beam running
+    // into the scene. Its end grain and its top occupy different planes.
+    const upright = kind === 'wood' && extent(positions, p, vertical) > extent(positions, p, axis)
     const u = upright ? vertical : axis,
       v = upright ? axis : vertical
     for (let j = p; j < p + 9; j += 3) {

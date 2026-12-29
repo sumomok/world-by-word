@@ -2963,7 +2963,44 @@ export function buildTechModel(theme, building) {
         plate(steel, 0, y, 0.135, 0.479, 0.053, 0.039, 0.012)
         for (const k of sides) plate(trim, k * 0.214, y, 0.074, 0.05, 0.061, 0.147)
         cover(body, t * 0.061, y, 0.162, 0.146, 0.133, 0.056)
-        hinge(t * 0.061, y, 0.196, 0.051)
+        // A lit measuring reticle rotates over each fixed sensor lens.
+        const cx = t * 0.061
+        tube(steel, [cx, y, 0.181], [cx, y, 0.218], 0.064, 0.057, 20)
+        local(
+          cx,
+          y,
+          0.216,
+          () => {
+            drum(glass, 0, 0.006, 0, 0.044, 0.016, 0.042, 20)
+            drum(warm, 0, 0.015, 0, 0.017, 0.005, 0.017, 12)
+            rotor(t * 18, () => {
+              band(champagne, 0.051, 0.008, 0.011, 0.022, 24)
+              band(led, 0.063, 0.013, 0.01, 0.013, 8, 0, 1.76)
+              radial(7, 0.051, 0.024, (j) => plate(j === 1 ? led : body, 0, 0, 0, 0.009, 0.01, 0.021))
+            })
+          },
+          0,
+          PI / 2,
+        )
+        // Tick marks, cross-hairs and edge sprockets remain fixed.
+        for (const side of sides) {
+          for (let i = 0; i < 15; i++) {
+            const y0 = 0.443 + i * 0.064
+            plate(i % 5 ? trim : body, side * 0.158, y0, 0.094, i % 5 ? 0.011 : 0.02, 0.007, 0.007)
+          }
+          for (const k of [0, 1]) {
+            const x = side * 0.228,
+              h = 0.383 + k * 0.999
+            tube(champagne, [x, h, 0], [x + side * 0.02, h, 0], 0.076, 0.079, 14)
+            tube(steel, [x + side * 0.02, h, 0], [x + side * 0.029, h, 0], 0.043, 0.043, 8)
+          }
+        }
+        for (let i = 0; i < 5; i++) {
+          const h = 0.53 + i * 0.173
+          plate(champagne, 0, h, 0.095, 0.078, 0.01, 0.011)
+          plate(champagne, 0, h, 0.095, 0.01, 0.051, 0.013)
+          gem(body, 0, h, 0.103, 0.018)
+        }
       })
     }
     // Calibrated thread card is legible even in the small town view.
@@ -2977,33 +3014,56 @@ export function buildTechModel(theme, building) {
   function bargainHall() {
     // Light-catching balance and suspended brass pans replace the dome's
     // standard finial. Cords on each pan converge at a single suspension.
-    local(0, 2.642, 0, () => {
-      drum(steel, 0, 0.247, 0, 0.047, 0.538, 0.039, 10)
-      drum(champagne, 0, 0.143, 0, 0.062, 0.131, 0.054, 12)
-      plate(trim, 0, 0.47, 0, 1.144, 0.062, 0.061, 0.023)
-      hinge(0, 0.47, 0.028, 0.091)
-      gem(led, 0, 0.597, 0, 0.061, 0.137, 0.06)
-      for (const t of sides) {
-        const x = t * 0.495
-        beam(trim, [0, 0.372, 0], [x, 0.462, 0], 0.039)
-        lathe(
-          champagne,
-          x,
-          0,
-          [
-            [0.137, 0.043],
-            [0.169, 0.147],
-            [0.197, 0.156],
-            [0.197, 0.129, steel],
-            [0.172, 0.064],
-          ],
-          14,
-        )
-        for (const k of sides) tube(trim, [x, 0.468, 0], [x + k * 0.137, 0.181, 0], 0.011)
-        tube(champagne, [x, 0.468, 0.009], [x, 0.181, 0.139], 0.009)
-        drum(signal, x, 0.484, 0, 0.036, 0.083, 0.033, 8)
-      }
-    })
+    // The rooftop trade sign swivels as one rigid assembly on
+    // the centre bearing. The pans stay level through a complete turn.
+    drum(steel, 0, 2.637, 0, 0.114, 0.072, 0.114, 24)
+    drum(trim, 0, 2.685, 0, 0.129, 0.028, 0.129, 24)
+    local(0, 2.642, 0, () =>
+      rotor(6, () => {
+        drum(steel, 0, 0.247, 0, 0.047, 0.538, 0.039, 10)
+        drum(champagne, 0, 0.143, 0, 0.062, 0.131, 0.054, 12)
+        plate(trim, 0, 0.47, 0, 1.144, 0.062, 0.061, 0.023)
+        hinge(0, 0.47, 0.028, 0.091)
+        gem(led, 0, 0.597, 0, 0.061, 0.137, 0.06)
+        for (const t of sides) {
+          const x = t * 0.495
+          beam(trim, [0, 0.372, 0], [x, 0.462, 0], 0.039)
+          lathe(
+            champagne,
+            x,
+            0,
+            [
+              [0.137, 0.043],
+              [0.169, 0.147],
+              [0.197, 0.156],
+              [0.197, 0.129, steel],
+              [0.172, 0.064],
+            ],
+            14,
+          )
+          for (const k of sides) tube(trim, [x, 0.468, 0], [x + k * 0.137, 0.181, 0], 0.011)
+          tube(champagne, [x, 0.468, 0.009], [x, 0.181, 0.139], 0.009)
+          drum(signal, x, 0.484, 0, 0.036, 0.083, 0.033, 8)
+        }
+        for (const s of sides) {
+          for (let j = 0; j < 3; j++) {
+            const x = 0.495 * s + (j - 1) * 0.05
+            drum(j === 1 ? signal : trim, x, 0.205, 0, 0.023, 0.073 - 0.019 * Math.abs(j - 1), 0.022, 8)
+            drum(champagne, x, 0.249 - 0.009 * Math.abs(j - 1), 0, 0.011, 0.025, 0.01, 8)
+          }
+          for (let i = 0; i < 6; i++)
+            plate(
+              i % 3 ? body : led,
+              (0.108 + i * 0.057) * s,
+              0.473,
+              0.034,
+              0.011,
+              i % 3 ? 0.026 : 0.049,
+              0.01,
+            )
+        }
+      }),
+    )
     for (const t of sides) {
       // Column-mounted bid boards and a descending set of calibration weights.
       local(t * 0.74, 0, 0.897, () => {
@@ -3101,13 +3161,39 @@ export function buildTechModel(theme, building) {
           )
           drum(color('ceramic', 0xd8781e), 0, 0.809, 0, 0.154, 0.014, 0.157, 16)
           tube(trim, [-0.123, 0.966, 0.021], [-0.071, 0.796, 0.028], 0.014)
+          // A ladle and a pair of insulated loop handles. Keep the
+          // white bowls of the return hatch hollow at the top.
+          for (const s of sides) {
+            tube(steel, [0.151 * s, 0.725, 0], [0.216 * s, 0.756, 0], 0.016)
+            tube(steel, [0.156 * s, 0.789, 0], [0.216 * s, 0.756, 0], 0.014)
+            tube(cable, [0.217 * s, 0.746, -0.043], [0.217 * s, 0.746, 0.043], 0.018)
+          }
+          for (let j = 0; j < 7; j++) {
+            const x = 0.089 * sin(j * 2.4),
+              z = 0.098 * cos(j * 2.4)
+            gem(j % 2 ? body : signal, x, 0.816, z, 0.024, 0.009, 0.018)
+          }
+          drum(trim, -0.124, 0.959, 0.021, 0.016, 0.039, 0.022, 9)
           meter(0, 0.694, 0.158, 0.064)
           vents(0, 0.254, 0.198, 0.34, 0.149, 4)
         } else {
           for (const k of sides)
             for (let j = 0; j < (k === 1 ? 3 : 5); j++) {
               const x = 0.103 * k
-              drum(j === 0 ? trim : body, x, 0.548 + 0.05 * j, 0, 0.046, 0.072, 0.092, 12)
+              const y = 0.548 + 0.05 * j
+              lathe(
+                j === 0 ? trim : body,
+                x,
+                0,
+                [
+                  [y - 0.036, 0.046],
+                  [y + 0.03, 0.092],
+                  [y + 0.036, 0.092, enamel],
+                  [y + 0.036, 0.082, body],
+                  [y - 0.018, 0.042],
+                ],
+                16,
+              )
             }
           hatch(0, 0.257, 0.199, 0.331, 0.284, shell)
         }
@@ -3136,7 +3222,8 @@ export function buildTechModel(theme, building) {
     for (const t of sides) {
       const x = t * 0.742
       plate(trim, x, 1.526, 0.913, 0.534, 0.067, 0.074, 0.024)
-      for (const k of sides) beam(steel, [x + k * 0.176, 1.524, 0.936], [x + k * 0.176, 1.483, 0.738], 0.051)
+      for (const k of sides)
+        beam(steel, [x + k * 0.176, 1.524, 0.936], [x + k * 0.176, 1.483, 0.738], 0.051)
       plate(enamel, x, 0.613, 0.831, 0.424, 0.099, 0.211, 0.042, 0.014)
       if (t === -1) {
         local(
@@ -3158,16 +3245,29 @@ export function buildTechModel(theme, building) {
               ],
               20,
             )
-            band(champagne, 0.184, 0.058, 0.012, 0.021, 20)
+            // A lunar chapter ring revolves around the fixed bronze gong.
+            band(champagne, 0.184, 0.058, 0.012, 0.021, 32)
+            band(steel, 0.156, 0.068, 0.039, 0.013, 36)
+            radial(24, 0.155, 0.079, (i) =>
+              plate(i % 6 ? trim : body, 0, 0, 0, 0.008, 0.012, i % 6 ? 0.016 : 0.036),
+            )
+            rotor(9, () => {
+              band(champagne, 0.116, 0.089, 0.012, 0.017, 32)
+              band(led, 0.108, 0.097, 0.01, 0.014, 10, 0, 1.186)
+              radial(5, 0.116, 0.099, (i) => gem(i === 0 ? led : body, 0, 0, 0, i === 0 ? 0.023 : 0.012))
+              radial(3, 0.084, 0.093, () => plate(trim, 0, 0, 0, 0.012, 0.015, 0.067))
+            })
           },
           0,
           PI / 2,
         )
-        for (const k of sides) tube(trim, [x + k * 0.14, 1.528, 0.921], [x + k * 0.082, 1.342, 0.927], 0.014)
+        for (const k of sides)
+          tube(trim, [x + k * 0.14, 1.528, 0.921], [x + k * 0.082, 1.342, 0.927], 0.014)
         beam(body, [x - 0.14, 0.651, 0.846], [x + 0.127, 0.934, 1.056], 0.031)
         gem(signal, x + 0.127, 0.934, 1.056, 0.077)
       } else {
-        for (const y of [0.731, 1.492]) tube(champagne, [x - 0.242, y, 0.923], [x + 0.242, y, 0.923], 0.042)
+        for (const y of [0.731, 1.492])
+          tube(champagne, [x - 0.242, y, 0.923], [x + 0.242, y, 0.923], 0.042)
         plate(silk, x, 1.107, 0.932, 0.373, 0.783, 0.023)
         for (const k of sides) plate(shell, x + 0.152 * k, 1.117, 0.947, 0.023, 0.764, 0.014)
         for (let j = -1; j <= 1; j++)

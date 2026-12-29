@@ -3173,6 +3173,156 @@ export function buildRealModel(theme, building) {
     for (const s of sides) box(woodDark, s * (w / 2 - 0.049), h - 0.057, 0, 0.045, 0.045, d - 0.021)
   }
 
+  // Steam a folded bun. Each twisted pleat narrows towards a pinched
+  // opening, leaving a shallow dimple instead of a spike on the crown.
+  function foldedBun(x, y, z, dye, phase, size = 1) {
+    const profile = [
+      [0, 0.044, 0],
+      [0.018, 0.059, 0],
+      [0.04, 0.061, 0.001],
+      [0.062, 0.052, 0.0035],
+      [0.081, 0.033, 0.007],
+      [0.093, 0.019, 0.005],
+      [0.089, 0.009, 0.002],
+    ]
+    const count = 32
+    function point(j, level) {
+      const [h, r, fold] = profile[level]
+      const theta = (TAU * j) / count
+      const a = theta + phase + 0.033 * level
+      const ripple = cos(8 * theta)
+      const radius = size * (r + fold * ripple)
+      return [x + sin(a) * radius, y + size * (h + fold * 0.38 * ripple), z + cos(a) * radius]
+    }
+    const shadow = tone(dye, 0.67)
+    for (let j = 0; j < count; j++) {
+      let a = point(j, 0),
+        b = point(j + 1, 0)
+      tri(dye, [x, y, z], b, a)
+      for (let k = 1; k < profile.length; k++) {
+        const c = point(j + 1, k),
+          d = point(j, k)
+        quad(k > 3 && j % 4 === 1 ? shadow : dye, a, b, c, d)
+        a = d
+        b = c
+      }
+      tri(shadow, a, b, [x, y + 0.078 * size, z])
+    }
+  }
+
+  function steamer(x, top, tiers) {
+    const z = 0.675
+    const bamboo = material('wood', 0xce8c46)
+    const binding = material('wood', 0x774129)
+    const h = (top - 0.556) / tiers
+    for (let layer = 0; layer < tiers; layer++) {
+      const y = 0.556 + layer * h
+      lathe(
+        layer % 2 ? oak : bamboo,
+        x,
+        y,
+        z,
+        [
+          [0, 0],
+          [0, 0.195],
+          [0.006, 0.205],
+          [h - 0.004, 0.206],
+          [h, 0.2],
+          [h, 0],
+        ],
+        32,
+      )
+      for (const edge of [0.005, h - 0.012]) cyl(binding, x, y + edge, z, 0.209, 0.008, 0.209, 32)
+      // The overlapping bamboo strip is pinned at a staggered seam.
+      circle(3, (a) => {
+        const b = a + 0.14 * (layer % 2) + 0.28
+        place(x + 0.206 * sin(b), y + h * 0.5, z + 0.206 * cos(b), b, () => {
+          box(tone(oak, 0.92), 0, 0, 0, 0.042, h - 0.016, 0.009)
+          for (const s of sides) rod(brass, [0, s * 0.012, 0.004], [0, s * 0.012, 0.009], 0.004, 6)
+        })
+      })
+    }
+    circle(6, (a, j) =>
+      foldedBun(
+        x + 0.131 * sin(a),
+        top - 0.002,
+        z + 0.131 * cos(a),
+        linen,
+        a * 0.47,
+        0.936 + 0.022 * (j % 3),
+      ),
+    )
+    foldedBun(x, top - 0.002, z, cream, 0.618, 1.06)
+  }
+
+  function wovenLid() {
+    const shade = material('wood', 0xdba259)
+    rod(oak, [0.471, 0.939, 0.483], [0.471, 0.93, 0.448], 0.193, 32)
+    // Crossed strips alternate above and below the other set. Clip their
+    // ends to the inside of the bent rim rather than a square bounding box.
+    for (let i = -7; i <= 7; i++) {
+      const o = i * 0.023
+      const span = Math.sqrt(0.18 ** 2 - o ** 2)
+      for (const upright of [false, true]) {
+        const edge = (j, t) => {
+          const u = mix(-span, span, t)
+          const offset = o + j * 0.0108
+          const y = upright ? u : offset
+          const depth = 0.488 - 0.25 * y + 0.002 * (upright ? 1 : -1) * cos(PI * (i + u / 0.023))
+          return [0.471 + (upright ? offset : u), 0.939 + y, depth]
+        }
+        const steps = Math.ceil(span / 0.011)
+        for (let j = 0; j < steps; j++) {
+          const a = j / steps,
+            b = (j + 1) / steps
+          clothPanel(upright ? shade : oak, edge(-1, a), edge(-1, b), edge(1, b), edge(1, a))
+        }
+      }
+    }
+    hoop(wood, [0.471, 0.941, 0.488], axleX, [0, 0.97014, -0.24254], 0.183, 0.012, 32)
+    rod(wood, [0.471, 0.939, 0.482], [0.471, 0.945, 0.517], 0.041)
+    for (const s of sides)
+      rod(bronze, [0.471 + s * 0.023, 0.944, 0.51], [0.471 + s * 0.023, 0.944, 0.543], 0.007)
+    rod(woodDark, [0.438, 0.944, 0.543], [0.504, 0.944, 0.543], 0.011)
+  }
+
+  function shopCurtain(side) {
+    const x = 0.51 * side
+    // Folds run all the way into the patterned panel. The bottom curls
+    // forward between the hanging loops, with a sewn hem on both faces.
+    const p = (u, t, dz = 0) => [
+      x + 0.466 * (u - 0.5) + side * 0.018 * t * t,
+      1.305 - 0.361 * t - 0.012 * t * sin(PI * u) + 0.006 * t * cos(6 * PI * u),
+      0.143 + 0.029 * t * t + 0.019 * (0.5 + 0.5 * t) * sin(TAU * (3 * u + 0.06 * side * t)) + dz,
+    ]
+    for (let i = 0; i < 30; i++)
+      for (let j = 0; j < 10; j++) {
+        const a = i / 30,
+          b = (i + 1) / 30,
+          c = j / 10,
+          d = (j + 1) / 10
+        clothPanel(j === 9 ? tone(cloth, 0.78) : cloth, p(a, c), p(b, c), p(b, d), p(a, d))
+      }
+    for (let i = 0; i < 30; i++) {
+      const u = i / 30
+      for (const t of [0.898, 0.975]) rod(linen, p(u, t), p(u + 1 / 30, t), 0.0027, 5, false)
+    }
+    for (const u of [0.075, 0.5, 0.925]) {
+      const a = p(u, 0)
+      rod(hemp, plus(a, -0.018), [a[0], 1.348, 0.146], 0.009)
+    }
+    const patch = (i, j) => p(0.5 + 0.204 * (i - j), 0.47 + 0.26 * (i + j - 1), 0.004)
+    for (let i = 0; i < 12; i++)
+      for (let j = 0; j < 12; j++) {
+        const a = i / 12,
+          b = (i + 1) / 12,
+          c = j / 12,
+          d = (j + 1) / 12
+        const inside = min(i, j, 11 - i, 11 - j)
+        clothPanel(inside === 1 ? cloth : linen, patch(a, c), patch(b, c), patch(b, d), patch(a, d))
+      }
+  }
+
   function streetShop() {
     const counter = (x, z, w, h) => {
       box(woodDark, x, h * 0.49, z, w, 0.98 * h, 0.377)
@@ -3319,25 +3469,15 @@ export function buildRealModel(theme, building) {
     } else if (river) {
       counter(0.226, 0.685, 1.331, 0.556)
       // Steamers are open at service height, with the lid propped behind.
-      for (const s of sides) {
-        const x = 0.224 + 0.235 * s,
-          top = s > 0 ? 0.879 : 0.772
-        cyl(oak, x, 0.556, 0.675, 0.207, top - 0.556, 0.207, 20)
-        for (let j = 0; j < (s > 0 ? 4 : 3); j++)
-          cyl(wood, x, top - 0.013 - j * 0.09, 0.675, 0.212, 0.016, 0.211, 20)
-        circle(6, (a) =>
-          round(linen, x + 0.131 * sin(a), top + 0.033, 0.675 + 0.131 * cos(a), 0.121, 0.095, 0.12),
-        )
-        round(cream, x, top + 0.04, 0.675, 0.119, 0.117, 0.119)
-      }
-      rod(oak, [0.471, 0.939, 0.483], [0.471, 0.927, 0.448], 0.193, 18)
-      rod(wood, [0.471, 0.939, 0.483], [0.471, 0.945, 0.51], 0.041)
+      steamer(-0.011, 0.772, 3)
+      steamer(0.459, 0.879, 4)
+      wovenLid()
       kettle(0.755, 0.556, 0.681, 0.873)
       place(-0.767, 0.104, 0.518, PI / 2, () => worktable(0.864, 0.304, 0.289))
       place(0, 0.104, -0.586, 0, () => worktable(1.52, 0.328, 0.398))
       line(6, 1.48, (x, i) => vessel(x, 0.502, -0.586, 0.224 + (i % 2) * 0.063, i % 2 ? cream : blue))
-      for (const s of sides) box(cloth, 0.51 * s, 1.127, 0.137, 0.471, 0.364, 0.021)
-      for (const s of sides) box(linen, s * 0.51, 1.106, 0.15, 0.159, 0.159, 0.013, 0, 0, PI / 4)
+      rod(woodDark, [-0.889, 1.338, 0.146], [0.889, 1.338, 0.146], 0.022)
+      for (const s of sides) shopCurtain(s)
     } else {
       // A wall of labelled herb drawers, a low sampling counter and
       // a second, narrower run of glazed medicine jars.
@@ -5154,7 +5294,47 @@ export function buildRealModel(theme, building) {
         for (const z of [0.611, -0.793]) {
           const h = x < 0.6 ? 1.092 : 0.894
           cyl(stone, x * s, 0.256, z, 0.129, 0.172, 0.127, 8)
-          cyl(wall, x * s, 0.401, z, 0.092, h - 0.116, 0.079, 12)
+          // A fluted limestone shaft, cobalt glazed lower collar and a
+          // double moulding under each arch. Clear the sightline to the scale.
+          const shaft = x * s
+          cyl(wall, shaft, 0.401, z, 0.088, h - 0.116, 0.078, 24)
+          circle(12, (a, j) => {
+            const dx = sin(a),
+              dz = cos(a)
+            rod(
+              j % 2 ? wall : cream,
+              [shaft + dx * 0.079, 0.49, z + dz * 0.079],
+              [shaft + dx * 0.071, h + 0.103, z + dz * 0.071],
+              0.014,
+              7,
+              false,
+            )
+            const b = a + PI / 12
+            const point = (angle, y) => [shaft + 0.101 * sin(angle), y, z + 0.101 * cos(angle)]
+            const high = point(b, 0.512),
+              low = point(b, 0.445)
+            const left = point(a, 0.478),
+              right = point(a + PI / 6, 0.478)
+            quad(j % 2 ? brass : cream, left, low, right, high)
+          })
+          cyl(blue, shaft, 0.433, z, 0.096, 0.093, 0.096, 24)
+          for (const y of [0.429, 0.519, h + 0.076, h + 0.138])
+            cyl(y < 0.6 ? brass : blue, shaft, y, z, 0.099, 0.012, 0.099, 24)
+          lathe(
+            cream,
+            shaft,
+            h + 0.084,
+            z,
+            [
+              [0, 0.083],
+              [0.017, 0.093],
+              [0.023, 0.102],
+              [0.042, 0.106],
+              [0.053, 0.095],
+              [0.077, 0.117],
+            ],
+            24,
+          )
           cyl(blue, x * s, h + 0.152, z, 0.116, 0.052, 0.116, 12)
           box(cream, x * s, h + 0.226, z, 0.217, 0.089, 0.231)
         }
@@ -5169,7 +5349,12 @@ export function buildRealModel(theme, building) {
       dome(0.803 * s, 1.724, -0.343, 0.268)
       place(0.78 * s, 0.256, -0.124, PI / 2, () => {
         worktable(1.102, 0.265, 0.198)
-        line(3, 1.04, (u) => round(cloth, u, 0.245, 0, 0.317, 0.105, 0.261))
+        line(3, 1.04, (u) => {
+          round(cloth, u, 0.245, 0, 0.317, 0.105, 0.261)
+          // Rolled piping and a fabric-covered button on each cushion.
+          hoop(tone(linen, 0.87), [u, 0.25, 0], axleX, [0, 0, 0.826], 0.155, 0.006, 24)
+          cyl(brass, u, 0.294, 0, 0.016, 0.008, 0.013, 8)
+        })
       })
       lamp(s * 0.744, 1.486, 0.673, 0.803)
     }
@@ -5744,9 +5929,31 @@ export function buildRealModel(theme, building) {
     const sail = (u, t) => [
       mast + 0.932 * t * (1 - u * 0.883),
       0.867 + 1.331 * u + 0.121 * t,
-      0.612 + 0.153 * sin(t * PI) * sin(u * PI),
+      0.612 + (0.153 * sin(t * PI) + 0.018 * sin(6 * t * PI)) * sin(u * PI),
     ]
-    canopy(11, 9, sail, (i, j) => (i === 9 || i === 0 ? roof : j === 2 ? cloth : linen))
+    canopy(22, 18, sail, (i, j) =>
+      i === 18 || i === 19 || i < 2 ? roof : j === 4 || j === 5 ? cloth : linen,
+    )
+    // Reefing ties, hand sewn panel seams and mast hoops follow the
+    // actual bowed canvas. The upper grommets get closer as the sail tapers.
+    for (const u of [2 / 11, 5 / 11, 8 / 11]) {
+      for (let j = 0; j < 18; j++) {
+        const pt = (t) => {
+          const [x, y, z] = sail(u, t)
+          return [x, y, z + 0.003]
+        }
+        rod(tone(hemp, 0.89), pt(j / 18), pt((j + 1) / 18), 0.0034, 5, false)
+        if (j % 6 !== 3) continue
+        const [x, y, z] = pt(j / 18)
+        rod(hemp, [x, y, z], [x + 0.006, y - 0.065, z + 0.014], 0.004, 5)
+        rod(hemp, [x, y, z], [x - 0.011, y - 0.05, z + 0.017], 0.004, 5)
+        rod(brass, [x, y, z - 0.005], [x, y, z + 0.01], 0.011, 9)
+      }
+    }
+    for (let j = 0; j <= 8; j++) {
+      const [, y] = sail(j / 8, 0)
+      hoop(bronze, [mast, y, 0.612], axleX, axleZ, 0.04, 0.006, 14)
+    }
     for (const j of [0, 3, 6, 9]) {
       for (let i = 0; i < 11; i++)
         rod(brass, sail(i / 11, j / 9), sail((i + 1) / 11, j / 9), 0.011, 6, false)
@@ -6932,10 +7139,44 @@ export function buildRealModel(theme, building) {
           box(woodDark, -0.77, 0.207, z, 0.312, 0.066, 0.065)
           for (const s of sides) box(wood, -0.77 + s * 0.11, 0.347, z, 0.047, 0.428, 0.048)
         }
-        for (let i = 0; i < 3; i++)
-          rod(vary(oak), [-0.77, 0.319 + i * 0.163, 0.338], [-0.77, 0.319 + i * 0.163, 1.033], 0.082, 12)
+        for (let i = 0; i < 3; i++) {
+          const x = -0.77,
+            y = 0.319 + i * 0.163
+          rod(vary(oak), [x, y, 0.338], [x, y, 1.033], 0.082, 16)
+          // End grain, a radial split and iron dogs on the log rack.
+          rod(tone(oak, 1.35), [x, y, 1.031], [x, y, 1.037], 0.073, 16)
+          for (const r of [0.024, 0.041, 0.062])
+            hoop(
+              tone(wood, 0.88),
+              [x + 0.005 * sin(i), y + 0.004, 1.037],
+              axleX,
+              [0, 0.92, 0],
+              r,
+              0.0019,
+              16,
+            )
+          const a = 0.45 + i * 1.976
+          beam(woodDark, [x, y, 1.039], [x + 0.071 * cos(a), y + 0.071 * sin(a), 1.039], 0.004)
+          for (const z of [0.441, 0.953]) hoop(iron, [x, y, z], axleX, axleY, 0.081, 0.006, 16)
+        }
 
-        if (snow) chimney(-0.779, -0.635, 1.931)
+        if (snow) {
+          chimney(-0.779, -0.635, 1.931)
+          // Snow retained between the two straps. Keep ice well away
+          // from the rotating teeth to the right of the rack.
+          for (let i = 0; i < 8; i++) {
+            const z = 0.499 + i * 0.055
+            round(ice, -0.77, 0.719 + 0.006 * cos(i * 3.1), z, 0.134 + 0.012 * sin(i), 0.053, 0.119)
+          }
+          for (const s of sides) {
+            const x = -0.77 + 0.066 * s
+            for (let j = 0; j < 4; j++) {
+              const z = 0.552 + 0.099 * j
+              const len = 0.048 + 0.047 * (1 + sin(j * 11 + s))
+              cyl(ice, x, 0.711 - len, z, 0.002, len, 0.014, 7)
+            }
+          }
+        }
         lamp(-0.79, 1.214, 0.328, 0.869)
       }
       break

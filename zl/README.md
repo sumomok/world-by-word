@@ -40,6 +40,7 @@ npm start
 | 近未来工造 `tech` | 分层装甲、设备舱、管线、发光条与当地的地标轮廓 | [云海仙山全景](http://127.0.0.1:8787/town?style=tech&all=1#sky) |
 | 写实微缩 `real` | 结构支承、细瓦、门窗、金属件、木石纹理和生活器物 | [雪岭矿镇全景](http://127.0.0.1:8787/town?style=real&all=1#snow) |
 
+- 三个近景适合对照细节。在[江南铺子](http://127.0.0.1:8787/town?style=real&model=shop#river)放大蒸笼，能看到笼盖的竹编、笼身接缝、包子褶和布幌下摆。在[冰场](http://127.0.0.1:8787/town?style=storybook&model=arena#snow)看牵引雪橇和记分牌。在[议价厅](http://127.0.0.1:8787/town?style=tech&model=hall&play=1#dune)看穹顶上的天平连同砝码匀速转动。三套基础模型合计 105 座可动，含 186 组转轴。
 - [丝商会馆同屏对照](http://127.0.0.1:8787/town?style=real&model=hall&compare=1#river) 可在同一视角切换三套造型。打开「模型展厅」，选择场景和建筑，用左右键翻页，拖动旋转，右键或 Shift 拖动平移，滚轮缩放。在触屏上使用双指平移和缩放。点「黄昏」或「夜景」检查发光构件，再点一次回到白昼。选中一款后可「试放到沙盘」，选址并确认才会建造。
 - 用沙盘的时间按钮切换白昼、黄昏和夜晚。可直接看 [江南水乡的夜晚](http://127.0.0.1:8787/town?style=real&time=night&all=1#river) 和 [黄昏的云海楼塔](http://127.0.0.1:8787/town?style=tech&time=dusk&model=tower&compare=1#sky)。室内窗户、灯笼、设备灯带会随时段亮起，器物和冰面只反射环境。时段随链接分享，不影响联动、分数和图纸。
 - [绘本水乡日景](http://127.0.0.1:8787/town?style=storybook&all=1#river)、[绿洲晚霞](http://127.0.0.1:8787/town?style=storybook&time=dusk&all=1#dune)、[雪岭月色](http://127.0.0.1:8787/town?style=storybook&time=night&all=1#snow) 与 [云海悬山](http://127.0.0.1:8787/town?style=storybook&all=1#sky) 使用分层绘制的远景。切换时段会保留山脊与树木位置，竖屏时自动避开两侧按钮。
