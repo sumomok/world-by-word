@@ -135,6 +135,7 @@ export function openBench(modal, world, scene, protect, build, preset) {
         update(next)
       },
       place,
+      water.settings().leaky,
     )
   }
   get('.benchHead').append(place, toggle)
