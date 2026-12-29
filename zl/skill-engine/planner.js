@@ -1,3 +1,4 @@
+import { chooseSite, siteIntent, validateSiteOrder } from './site-order.js'
 import { boardAction, requestedBoards, boardIntent } from './board-order.js'
 import { gateBoards, setBoards, capacity, gateState } from './gate.js'
 // The model selects goals. Only the same local engine used for manual play can change the valley.
@@ -6,7 +7,6 @@ import { relocate, design, execute, passage, sequence, skills, toggle } from './
 
 const gateControls = new Set(['open-gate', 'close-gate'])
 const probes = new Set(['test-walk', 'test-cart', 'test-boat'])
-const chooseSite = 'select-bridge-site'
 const ids = new Set([
   boardAction,
   chooseSite,
@@ -24,6 +24,7 @@ export function makePrompt({ goal, world, kind, history = [], dialog = [], feedb
     protect,
     world,
     boardTarget: requestedBoards(world, goal),
+    siteRequest: siteIntent(goal),
     crossings: stations.map(({ station, name, width, detour }) => ({ station, name, width, detour })),
     recipes: {
       bridge: [{}, { cart: true }, { boat: true }, { cart: true, boat: true }].map((o) =>
@@ -41,6 +42,7 @@ export function makePrompt({ goal, world, kind, history = [], dialog = [], feedb
     'summary 说明关键约束和取舍。精确用量查 recipes，施工方案不要写用量数字，界面会统一显示试算结果，建议 100 字内，不能宣称已经执行。actions 是按执行顺序排列的目标数组。每项必填 id、kind，options 可选，不能有其他字段。',
     '可用技能 ' + skills.map((s) => s.id + '=' + s.name).join('，') + '。',
     '工地 kind 只能是 bridge 下游桥址或 gate 上游闸址。build-bridge 仅用于 bridge，build-water-gate 仅用于 gate。另有 gate 的 open-gate/close-gate 和 bridge 的 test-walk/test-cart/test-boat。',
+    'siteRequest.allowed 为 true 时才可选址，至多一次且必须在桥梁施工之前。named 为 true 代表玩家指定编号，station 已换算成内部序号，严格按它选址。编号不清时只追问。',
     'crossings 提供可选桥址，station 从 0 计数，越小越靠上游，界面编号为 station+1。detour 为双岸绕行米数。仅当玩家要求选址、换址或授权自选地点时，可以先添加 {"id":"select-bridge-site","kind":"bridge","options":{"station":1}}，再建造。其余情况沿用 world.station。选址后用新 width 重新计算木料。备料或开挖后不可迁移。比较地点时尽量减少用料和绕行。',
     '建造只需给出最终技能。引擎会补齐勘察、备料、施工、验收等前置步骤，并跳过已完成部分。单独试行、验收、开关闸不会自动建造。建水门后默认关闭，试船前若已建水门且 gate.boards 大于零则须保持开启。gate.boards 为实际闸板数，空槽可以通船，不能升降。若要求先后完成多项，按序组合。',
     '只有 boardTarget 为数字时，才可且必须在有操作的计划中包含一次 {"id":"adjust-boards","kind":"gate","options":{"boards":目标数字}}。直接使用 boardTarget 的值（保留数量，不是增减量），不能自行选数量。每抽一块闸板回收一份旧木，每插一块消耗一份旧木，不会自动砍树。先调闸板再建桥时必须按此顺序。无法完成全部目标则返回空 actions。',
@@ -191,6 +193,7 @@ export function applyAction(world, action) {
 // Re-evaluate each objective against the previous simulated result. A failure discards the entire preview.
 export function simulate(world, plan, context = {}) {
   validatePlan(plan)
+  validateSiteOrder(plan.actions, context.goal, world.station)
   const adjustments = plan.actions.filter((a) => a.id === boardAction)
   const authorized = requestedBoards(world, context.goal)
   if (authorized === null && boardIntent(context.goal || '') && !adjustments.length)
@@ -232,23 +235,6 @@ export function simulate(world, plan, context = {}) {
       continue
     }
     if (id === chooseSite) {
-      const request = context.goal || ''
-      const explicit = /(?:^|[^0-9])([0-9]{1,2})\s*号/.exec(request)
-      check(
-        !/不.{0,4}(换址|选址|更换|移动|迁移|改址|换位置)|别.{0,3}(换|动|选)|原地|沿用此处/.test(
-          request,
-        ) &&
-          (explicit ||
-            /选址|选桥址|找.*(?:地方|位置|窄|河段|桥址)|换.*(?:址|位置|河段|地方)|迁址|移到|自选|择址|选.*(?:位置|河段|窄|地方)|[一二三四五六七八九十]+号/.test(
-              request,
-            )),
-        '尚未授权改变桥址，请沿用当前地点或询问玩家',
-      )
-      if (explicit)
-        check(
-          Number(explicit[1]) === action.options.station + 1,
-          '选中的位置与玩家指定编号不符，编号从 1 开始',
-        )
       const out = applyAction(current, action)
       if (out.world !== current) steps.push({ ...action, result: out.result })
       current = out.world

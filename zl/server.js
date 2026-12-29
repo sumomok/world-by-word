@@ -12,6 +12,7 @@ const files = {
   '/assistant.js': 'sandbox/assistant.js',
   '/mockup.js': 'sandbox/mockup.js',
   '/scene.js': 'sandbox/scene.js',
+  '/site-order.js': 'skill-engine/site-order.js',
   '/site-options.js': 'skill-engine/site-options.js',
   '/site-picker.js': 'sandbox/site-picker.js',
   '/river.js': 'skill-engine/river.js',

@@ -1,3 +1,4 @@
+import { chooseSite, localSitePlan, siteIntent } from './site-order.js'
 import { pickSite } from './site-picker.js'
 import { boardAction, mentionsBoards, localBoardPlan } from './board-order.js'
 import { gateState } from './gate.js'
@@ -472,6 +473,31 @@ function planError(goal, msg) {
   ])
   if (mobile()) $('agentActions').scrollIntoView({ block: 'nearest' })
 }
+function locationNote(world) {
+  const row = crossing(world.station)
+  return (
+    stationTitle(row.station) +
+    ' · 跨度 ' +
+    row.width +
+    ' 米 · 两岸绕行 ' +
+    row.detour +
+    ' 米。' +
+    (state.w.station !== row.station && state.w.bridge.plan ? '换址会清除原桥图。' : '') +
+    (world.bridge.plan?.boat && gateState(world).closed ? '上游水门关闭，仍需开闸才能试航。' : '')
+  )
+}
+function offerSitePlan(goal, steps, after, protect, summary, local) {
+  const snapshot = { goal, steps, revision: state.w.revision, protect, remaining: 0, local }
+  preview = snapshot
+  showPlan(goal, '确认桥址与步骤', locationNote(after) + '\n' + summary, [
+    ['确认执行', () => launch(snapshot)],
+    ['修改', () => edit(goal)],
+    ['取消', stop],
+  ])
+  showSteps(steps, state.w, after)
+  shortcuts()
+  if (mobile()) $('agentActions').scrollIntoView({ block: 'nearest' })
+}
 // Cross-site transfers always stop here, including when automatic building is on.
 function offerBoardPlan(goal, steps, after, protect, local) {
   const snapshot = { goal, steps, revision: state.w.revision, protect, remaining: 0, local }
@@ -484,6 +510,7 @@ function offerBoardPlan(goal, steps, after, protect, local) {
       ? '闸板升起，水门可通船。'
       : '闸槽清空，不再拦水。'
   const msg =
+    (steps.some((s) => s.id === chooseSite) ? locationNote(after) + '\n' : '') +
     '闸板 ' +
     before.count +
     ' → ' +
@@ -565,6 +592,8 @@ async function ask(goal, feedback = '', limit = 2) {
     }
     if (steps.some((s) => s.id === boardAction))
       return offerBoardPlan(goal, steps, world, data.protect, false)
+    if (steps.some((s) => s.id === chooseSite))
+      return offerSitePlan(goal, steps, world, data.protect, summary, false)
     const snapshot = {
       goal,
       steps,
@@ -637,8 +666,7 @@ function advance() {
   state.kind = kind
   state.w = outcome.world
   task.revision = state.w.revision
-  if ((id === 'plan-construction' || id === 'select-bridge-site') && state.pending)
-    delete state.pending[kind]
+  if ((id === 'plan-construction' || id === chooseSite) && state.pending) delete state.pending[kind]
   task.done++
   remember(names[kind] + ' / ' + label, outcome.result)
   const done = task.done === task.total
@@ -745,6 +773,20 @@ document.querySelector('form').onsubmit = (e) => {
       input.value = ''
       input.blur()
       offerBoardPlan(text, steps, world, prefs.protect, true)
+      return
+    }
+    if (siteIntent(text).mentioned) {
+      cancel()
+      const plan = localSitePlan(state.w, text, prefs.protect)
+      const { steps, world } = simulate(state.w, plan, { goal: text, protect: prefs.protect })
+      input.value = ''
+      input.blur()
+      if (!steps.length) {
+        report('当前桥址', locationNote(world) + ' 无需重复执行。')
+        refresh()
+        return
+      }
+      offerSitePlan(text, steps, world, prefs.protect, plan.summary, true)
       return
     }
     const kind = parse(text, state.kind).kind
