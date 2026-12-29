@@ -53,9 +53,9 @@ function section(p, t) {
     '</svg>'
   )
 }
-export function openBench(modal, world, scene, protect, build) {
+export function openBench(modal, world, scene, protect, build, preset) {
   const site = benchAt(world)
-  let parts = firstTrial(site),
+  let parts = preset ?? firstTrial(site),
     pinned
   modal('部件实验台', '')
   const root = document.createElement('section')

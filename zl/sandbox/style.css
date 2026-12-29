@@ -1466,3 +1466,103 @@ dialog.modelView:has(.bench) {
     padding: 4px;
   }
 }
+
+#alternatives {
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #e4efdc;
+  color: var(--green);
+}
+#compareSites {
+  width: auto;
+  padding: 0 10px;
+  color: var(--green);
+  background: #e4efdc;
+  font-size: 13px;
+}
+#survey #endSurvey {
+  margin-left: 0;
+}
+dialog:has(.sitePicker) {
+  width: min(510px, 94vw);
+}
+.siteFilters,
+.siteFilters label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.siteFilters {
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.siteFilters label {
+  cursor: pointer;
+  min-height: 32px;
+}
+.siteFilters input {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--green);
+}
+.siteSummary {
+  color: #486554;
+  font-size: 13px;
+}
+.siteRows {
+  display: grid;
+  gap: 6px;
+}
+.siteRows button {
+  justify-content: space-between;
+  text-align: left;
+  white-space: normal;
+}
+.siteRows span:last-child {
+  text-align: right;
+}
+.siteRows small {
+  display: block;
+  font-size: 12px;
+}
+.siteRows button:disabled {
+  opacity: 1;
+  cursor: default;
+  background: #f1f0e9;
+  color: #6e6a62;
+}
+.siteRows button:disabled span:last-child small {
+  color: #914820;
+}
+@media (max-width: 420px) {
+  #survey {
+    padding: 12px;
+  }
+  #survey .line {
+    gap: 5px;
+  }
+  #surveyName {
+    font-size: 11px;
+  }
+  #measure {
+    font-size: 12px;
+  }
+  #compareSites {
+    padding: 0 6px;
+  }
+  dialog:has(.sitePicker) {
+    padding: 14px;
+  }
+  .sitePicker {
+    font-size: 13px;
+  }
+  .siteFilters {
+    gap: 10px;
+  }
+  .siteRows span:first-child {
+    flex-shrink: 0;
+    max-width: 50%;
+  }
+}

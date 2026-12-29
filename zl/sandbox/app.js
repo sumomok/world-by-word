@@ -1,3 +1,4 @@
+import { pickSite } from './site-picker.js'
 import { boardAction, mentionsBoards, localBoardPlan } from './board-order.js'
 import { gateState } from './gate.js'
 import { manageBoards } from './sluice.js'
@@ -189,6 +190,7 @@ function report(label, msg) {
   $('report').hidden = false
   $('headline').textContent = label
   $('message').textContent = msg
+  $('alternatives').hidden = true
   $('step').hidden = $('track').hidden = $('playback').hidden = !job
   $('dismiss').hidden = !!job
   if (job) {
@@ -211,8 +213,12 @@ function endSurvey() {
   scene?.survey(null)
   refresh()
 }
-function beginSurvey() {
-  if (job || requesting || preview) return
+function canSurvey() {
+  const bridge = state.w.bridge
+  return !bridge.dug && !bridge.stock && !bridge.delivered && !bridge.placed
+}
+function beginSurvey(options = preferences('bridge')) {
+  if (job || requesting || preview || !canSurvey()) return
   cancel()
   const bar = $('location')
   $('survey').hidden = false
@@ -221,11 +227,22 @@ function beginSurvey() {
     collapse(true)
     expand(false)
   }
-  function measure(i) {
+  const filters = {
+    cart: !!options.cart,
+    boat: !!options.boat,
+    protect: !!options.protect,
+    bench: !!options.components,
+  }
+  let selected
+  $('compareSites').onclick = () =>
+    pickSite(modal, state.w, prefs.protect, filters, (row) => measure(row.station, row))
+  function measure(i, choice) {
     if (i === null) {
       $('surveyHint').textContent = '请点河道内的青色测线，或拖动滑块。'
       return
     }
+    selected = choice
+    $('useSite').textContent = !selected ? '选定桥址' : selected.parts ? '选址并试搭' : '选址并制图'
     const candidate = relocate(state.w, i)
     bar.value = i
     const row = crossing(i)
@@ -239,11 +256,16 @@ function beginSurvey() {
       row.width +
       ' 米 · 两岸绕行 ' +
       row.detour +
-      ' 米\n人行桥需 ' +
-      cost.wood +
-      ' 木，通船高桥需 ' +
-      (cost.wood + 2) +
-      ' 木'
+      ' 米\n' +
+      (choice
+        ? title('bridge', choice.recipe) +
+          ' · ' +
+          choice.recipe.wood +
+          ' 木 · ' +
+          choice.recipe.stone +
+          ' 石' +
+          (choice.cut ? ' · 伐 ' + choice.cut + ' 木' : ' · 免伐')
+        : '人行桥需 ' + cost.wood + ' 木，通船高桥需 ' + (cost.wood + 2) + ' 木')
     scene?.update(candidate)
     scene?.cue('survey-site', 'bridge')
   }
@@ -256,20 +278,23 @@ function beginSurvey() {
     state.w = relocate(state.w, i)
     state.kind = 'bridge'
     endSurvey()
-    start('bridge', 'analyze-terrain')
+    if (selected?.parts) {
+      remember('选择桥址', stationTitle(i))
+      openBench(modal, state.w, scene, true, (info) => runLocal('按试搭方案建桥', info), selected.parts)
+    } else if (selected) start('bridge', 'plan-construction', selected.recipe)
+    else start('bridge', 'analyze-terrain')
   }
 }
 $('endSurvey').onclick = endSurvey
 window.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') endSurvey()
+  if (event.key === 'Escape' && !dialog.open) endSurvey()
 })
 function shortcuts() {
   $('workshop').disabled = $('drawings').disabled = !!(job || preview || requesting)
   $('shortcuts').replaceChildren()
   if (!job && !requesting && !preview) {
     const { w, kind } = state
-    if (!w.bridge.dug && !w.bridge.stock && !w.bridge.delivered && !w.bridge.placed)
-      button('map-pin', '勘测桥址', beginSurvey)
+    if (canSurvey()) button('map-pin', '勘测桥址', () => beginSurvey())
     if (!w.bridge.verified)
       button('construction', w.bridge.plan ? '继续造桥' : '建一座木桥', () =>
         start('bridge', 'build-bridge', preferences('bridge')),
@@ -422,10 +447,27 @@ function handleChange() {
   if (active) report('设置已更改', '当前任务已停止，已完成的步骤保留。')
   refresh()
 }
+function openAlternatives(options) {
+  if (!canSurvey() || job || requesting || preview) return
+  beginSurvey(options)
+  $('compareSites').click()
+}
+function siteActions(goal, protect) {
+  if (!canSurvey() || !/桥|过河|对岸|马车|通船|行船/.test(goal)) return []
+  try {
+    const intent = parse(goal, 'bridge', preferences('bridge'))
+    if (intent.kind !== 'bridge' || !intent.options) return []
+    const options = { ...intent.options, protect: !!(protect || intent.options.protect) }
+    return [['比较桥址', () => openAlternatives(options)]]
+  } catch {
+    return []
+  }
+}
 function planError(goal, msg) {
   showPlan(goal, '没有执行新操作', msg, [
     ['重试', () => ask(goal)],
     ['修改目标', () => edit(goal)],
+    ...siteActions(goal, prefs.protect),
     ['关闭', finishPanel],
   ])
   if (mobile()) $('agentActions').scrollIntoView({ block: 'nearest' })
@@ -515,6 +557,7 @@ async function ask(goal, feedback = '', limit = 2) {
             $('command').focus()
           },
         ],
+        ...siteActions(goal, data.protect),
         ['完成', finishPanel],
       ])
       shortcuts()
@@ -583,6 +626,10 @@ function advance() {
     if (task.goal && !task.local) planError(task.goal, e.message)
     else if (task.local) finishPanel()
     report('需要调整', e.message)
+    if (kind === 'bridge' && id === 'plan-construction' && canSurvey()) {
+      $('alternatives').hidden = false
+      $('alternatives').onclick = () => openAlternatives(step.options)
+    }
     remember(label, e.message)
     refresh()
     return
