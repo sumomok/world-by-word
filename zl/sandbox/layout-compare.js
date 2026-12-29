@@ -1,3 +1,4 @@
+import { layoutShelf } from './layout-shelf.js'
 import { levelPanel } from './layout-levels.js'
 import { layoutActions, replayLayout, compareLayouts } from './layout-run.js'
 
@@ -22,7 +23,7 @@ function curves(a, b) {
     <polyline points="${points(a)}" fill="none" stroke="#8657a1" stroke-width="2" stroke-dasharray="5 4"/>
     </svg>`
 }
-export function layoutCompare(root, site, original, leaky, pause, change) {
+export function layoutCompare(root, site, original, leaky, pause, change, restore) {
   root.innerHTML = `
    <div class="drawingButtons"><button data-pin>固定 A，重试 B</button><button data-follow hidden></button></div>
    <div class="layoutVerdict" role="status"></div>
@@ -42,6 +43,19 @@ export function layoutCompare(root, site, original, leaky, pause, change) {
   let left = null,
     next,
     tail
+  const shelf = layoutShelf(
+    panel,
+    site,
+    original,
+    leaky,
+    pause,
+    () => ({ a: left, b: layoutActions(tail) }),
+    (a, entries) => {
+      left = a
+      levels.clear()
+      restore(entries)
+    },
+  )
   pin.onclick = () => {
     pause()
     if (left) {
@@ -64,6 +78,7 @@ export function layoutCompare(root, site, original, leaky, pause, change) {
     if (next) change(next, weather[next])
   }
   function render(log) {
+    shelf(false)
     if (tail !== log || !left) levels.clear()
     tail = log
     next = undefined
@@ -72,7 +87,7 @@ export function layoutCompare(root, site, original, leaky, pause, change) {
     if (!left) {
       verdict.textContent = tail?.overflow
         ? '超过 4096 步，回到起点后可重新记录。'
-        : '仅本次保留。固定后从原始布置重试。'
+        : '固定后从原始布置重试，可在试摆本保存两组。'
       return
     }
     try {
@@ -100,6 +115,7 @@ export function layoutCompare(root, site, original, leaky, pause, change) {
       }
       verdict.textContent = '水情和时长一致，见「同场试摆」。可继续调整部件，或回到起点再试。'
       result.hidden = false
+      shelf(true)
       levels.offer(left, log)
       result.querySelector('tbody').innerHTML = rows
         .map(

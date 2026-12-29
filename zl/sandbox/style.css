@@ -2234,12 +2234,14 @@ dialog:has(.layoutBoard) {
     grid-template-rows: auto 1fr;
   }
 }
+.layoutShelf,
 .layoutLevels {
   grid-column: 1/-1;
   border-top: 1px solid #dee6dc;
   padding-top: 8px;
   font-size: 13px;
 }
+.layoutShelf summary,
 .layoutLevels summary {
   cursor: pointer;
   color: #185d4b;
@@ -2261,6 +2263,7 @@ dialog:has(.layoutBoard) {
   justify-content: space-between;
   gap: 5px;
 }
+.layoutShelf select,
 .levelToolbar select {
   border: 1px solid #c3d4c3;
   border-radius: 7px;
@@ -2351,4 +2354,20 @@ dialog:has(.layoutBoard) {
   .levelGrid button {
     min-height: 30px;
   }
+}
+.layoutShelf .drawingButtons input {
+  min-width: 0;
+  width: 50%;
+}
+.layoutShelf select {
+  width: 100%;
+  min-width: 0;
+}
+.layoutShelf .draftBody {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.layoutEvidence {
+  white-space: pre-line;
+  line-height: 1.65;
 }

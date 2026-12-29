@@ -32,6 +32,8 @@ const files = {
   '/experiment-planner.js': 'skill-engine/experiment-planner.js',
   '/lessons.js': 'skill-engine/lessons.js',
   '/notebook.js': 'sandbox/notebook.js',
+  '/layout-records.js': 'skill-engine/layout-records.js',
+  '/layout-shelf.js': 'sandbox/layout-shelf.js',
   '/layout-levels.js': 'sandbox/layout-levels.js',
   '/layout-compare.js': 'sandbox/layout-compare.js',
   '/layout-run.js': 'skill-engine/layout-run.js',

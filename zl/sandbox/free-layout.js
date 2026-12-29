@@ -146,7 +146,32 @@ export function freeLayout(bench, site, original, accept, trigger, leaky = false
   dialog.addEventListener('keydown', keydown)
   dialog.addEventListener('cancel', cancel)
   dialog.addEventListener('close', close, { once: true })
-  const compare = layoutCompare(get('.layoutCompare'), site, original, leaky, pause, change)
+  const compare = layoutCompare(get('.layoutCompare'), site, original, leaky, pause, change, restore)
+  function restore(entries) {
+    const labels = {
+      beam: '梁',
+      pier: '墩',
+      raised: '垫高',
+      tick: '走一秒',
+      rise: '涨水 500 L',
+      fall: '退水 500 L',
+    }
+    for (const entry of entries) {
+      const { action, run } = entry
+      if (!action) {
+        entry.run = start
+        entry.label = '起点'
+      } else if (action.includes('>'))
+        entry.label = action
+          .split('>')
+          .map((key) => names[key])
+          .join(' → ')
+      else
+        entry.label = (action in run.parts ? (run.parts[action] ? '安装' : '移除') : '') + labels[action]
+    }
+    history.splice(0, history.length, ...entries)
+    seek(history.length - 1)
+  }
   function paint(note = '') {
     const { parts: current, water } = run()
     const { actual, reference, seconds } = water
