@@ -1,5 +1,5 @@
 import { gateBoards, gateState, capacity } from './gate.js'
-import { bridgeRecipe, verifyRecipe } from './workbench.js'
+import { bridgeRecipe, verifyRecipe, loadProbe } from './workbench.js'
 import { defaultStation, crossing, stationTitle } from './river.js'
 // All simulation state is JSON. No dependency on the UI, renderer or a model provider.
 const site = (width) => ({
@@ -291,9 +291,10 @@ export function parse(text, selected, defaults = {}) {
 }
 
 // A route probe is separate from structural acceptance. A sound footbridge can still block a boat.
-export function passage(w, mode) {
+export function passage(w, mode, kg) {
   const b = w.bridge
   requireThat(b.verified, '请先完成桥梁验收')
+  if (mode === 'load') return loadProbe(b.plan.load, kg)
   if (mode === 'walk') return { ok: true, message: '行人可以通过。' }
   if (mode === 'cart') {
     if (b.plan.load < 1200)

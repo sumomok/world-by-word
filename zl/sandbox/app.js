@@ -6,6 +6,7 @@ import { pickSite } from './site-picker.js'
 import { boardAction, mentionsBoards, localBoardPlan } from './board-order.js'
 import { gateState } from './gate.js'
 import { manageBoards } from './sluice.js'
+import { loadPanel } from './load-test.js'
 import { openBench } from './workshop.js'
 import { openLibrary } from './library.js'
 import { applyAction, simulate, timeline } from './planner.js'
@@ -334,7 +335,15 @@ function beginSurvey(options = preferences('bridge'), fit) {
     endSurvey()
     if (selected?.parts) {
       remember('选择桥址', stationTitle(i))
-      openBench(modal, state.w, scene, true, (info) => runLocal('按试搭方案建桥', info), selected.parts)
+      openBench(
+        modal,
+        state.w,
+        scene,
+        true,
+        (info) => runLocal('按试搭方案建桥', info),
+        selected.parts,
+        fit?.load,
+      )
     } else if (selected) start('bridge', 'plan-construction', selected.recipe)
     else start('bridge', 'analyze-terrain')
   }
@@ -366,6 +375,15 @@ function shortcuts() {
             (w.bridge.plan.components ? ' · 航道 ' + w.bridge.plan.channel + ' 米' : '') +
             '\n试着让不同的行人、车辆和船只经过河谷。',
         )
+        function tryRoute(mode, label, kg) {
+          const probe = passage(w, mode, kg)
+          dialog.close()
+          remember(label, probe.message)
+          report(probe.ok ? label : '无法通行', probe.message)
+          scene?.cue('test-' + mode, 'bridge', kg)
+        }
+        const updateLoad = loadPanel($('content'), (kg) => tryRoute('load', '试载过桥', kg))
+        updateLoad(w.bridge.plan)
         for (const [mode, label] of [
           ['walk', '行人过桥'],
           ['cart', '货车过桥'],
@@ -373,13 +391,7 @@ function shortcuts() {
         ]) {
           const btn = document.createElement('button')
           btn.textContent = label
-          btn.onclick = () => {
-            dialog.close()
-            const probe = passage(w, mode)
-            remember(label, probe.message)
-            report(probe.ok ? label : '无法通行', probe.message)
-            scene.cue('test-' + mode, 'bridge')
-          }
+          btn.onclick = () => tryRoute(mode, label)
           $('confirm').append(btn)
         }
       })

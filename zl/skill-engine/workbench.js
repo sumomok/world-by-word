@@ -128,3 +128,24 @@ export function movePlank(site, parts, from, to) {
   trial(site, next)
   return next
 }
+
+// Total mass includes the cart. A probe only reads the measured capacity;
+// failure never removes boards or grants a new ability to the bridge.
+export function loadProbe(capacity, kg) {
+  if (!Number.isInteger(kg) || kg < 80 || kg > 2000)
+    throw new Error('试载总重需为 80 至 2000 kg 的整数。')
+  if (!Number.isInteger(capacity) || capacity < 0 || capacity > 1600)
+    throw new Error('桥梁承重数据异常。')
+  const margin = capacity - kg
+  const message = !capacity
+    ? '桥面未合龙，不能试载。'
+    : '总重 ' +
+      kg +
+      ' kg，' +
+      (margin < 0
+        ? '超载 ' + -margin + ' kg，禁止上桥。'
+        : margin
+          ? '可通过，余量 ' + margin + ' kg。'
+          : '恰好达到承重上限，可通过。')
+  return { ok: margin >= 0, margin, message }
+}

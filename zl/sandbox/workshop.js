@@ -1,3 +1,4 @@
+import { loadPanel } from './load-test.js'
 import { freeLayout } from './free-layout.js'
 import { draftsPanel } from './drafts-panel.js'
 import { gateState } from './gate.js'
@@ -55,7 +56,7 @@ function section(p, t) {
     '</svg>'
   )
 }
-export function openBench(modal, world, scene, protect, build, preset) {
+export function openBench(modal, world, scene, protect, build, preset, testMass) {
   const site = benchAt(world)
   let parts = preset ?? firstTrial(site),
     pinned
@@ -209,6 +210,21 @@ export function openBench(modal, world, scene, protect, build, preset) {
     },
     { once: true },
   )
+  const refreshLoad = loadPanel(
+    root,
+    scene
+      ? (kg) => {
+          if (stage.hidden) toggle.click()
+          scene.probe('load', kg)
+          dialog.scrollTop = 0
+        }
+      : null,
+    testMass,
+    () => {
+      if (!stage.hidden) scene.probe(null)
+    },
+  )
+  get('.drafts').before(get('.loadLab'))
   const width = trial(site, parts).width
   get('b').textContent = stationTitle(site.station) + ' · ' + width + ' 米'
   const fields = []
@@ -244,7 +260,7 @@ export function openBench(modal, world, scene, protect, build, preset) {
     return [
       t.flow,
       t.walk ? '行人可过' : '未合龙',
-      t.cart ? '货车可过' : '货车受阻',
+      t.cart ? '标准货车可过' : '标准货车受阻',
       t.boat ? '可通船' : '船只未通过',
     ].join(' · ')
   }
@@ -313,6 +329,8 @@ export function openBench(modal, world, scene, protect, build, preset) {
     }
     status.textContent = (note ? note + '\n' : '') + summary(t) + '\n' + reasons.join(' · ')
     const results = replaySites(site, parts)
+    const base = pinned && trial(site, pinned)
+    refreshLoad(t, base, results)
     get('.replay div').textContent = results.length
       ? results
           .map((result) => {
@@ -335,7 +353,6 @@ export function openBench(modal, world, scene, protect, build, preset) {
     const compare = get('.benchCompare')
     compare.hidden = !pinned
     if (pinned) {
-      const base = trial(site, pinned)
       const diff = t.load - base.load
       compare.textContent =
         '对照 · ' +

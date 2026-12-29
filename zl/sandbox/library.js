@@ -297,6 +297,7 @@ export function openLibrary({ modal, world, protect, run, adapt }) {
       document.querySelector('dialog').close()
       adapt({
         station,
+        load: fit.load,
         find: (n) => (n === station ? chosen : fit.rows[n].variants[0]),
         back(n) {
           modal('按用途改搭', '')

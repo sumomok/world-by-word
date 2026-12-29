@@ -2618,3 +2618,87 @@ dialog:has(.layoutBoard) {
     object-fit: contain;
   }
 }
+
+/* Load probes share the same capacity reading on the bench and completed bridge. */
+.loadLab.drawings {
+  display: block;
+  min-width: 0;
+  color: #36584a;
+  font-size: 13px;
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid #d4e0d1;
+  border-radius: 12px;
+}
+.bench .loadLab {
+  margin: 0;
+}
+.modelView .bench details.loadLab {
+  display: block;
+}
+.loadLab summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.loadLab .loadFields,
+.loadLab .loadFields label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.loadLab .loadFields {
+  margin: 8px 0;
+}
+.loadLab .loadFields input {
+  width: 78px;
+  padding: 6px;
+}
+.loadLab button {
+  font-size: 13px;
+  min-height: 34px;
+  padding: 5px 9px;
+  white-space: nowrap;
+}
+.loadLab .primary {
+  width: 100%;
+  margin-top: 7px;
+}
+.loadLab button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.loadLab .loadTrack {
+  position: relative;
+  margin: 13px 5px;
+  background: #dee5da;
+  height: 7px;
+  border-radius: 6px;
+}
+.loadTrack div {
+  border-radius: 6px;
+  background: #559d74;
+  height: 100%;
+}
+.loadTrack i {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #164f40;
+  border: 2px solid white;
+  box-shadow: 0 0 0 1px #164f40;
+}
+.loadTrack.over i {
+  background: #ba501d;
+  box-shadow: 0 0 0 1px #ba501d;
+}
+.loadLab .loadDiff {
+  white-space: pre-line;
+  font-size: 12px;
+}
+.loadLab .loadDiff:not(:empty) {
+  margin-top: 6px;
+}

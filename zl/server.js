@@ -61,6 +61,7 @@ const files = {
   '/flume-panel.js': 'sandbox/flume-panel.js',
   '/flume.js': 'skill-engine/flume.js',
   '/workbench.js': 'skill-engine/workbench.js',
+  '/load-test.js': 'sandbox/load-test.js',
   '/library.js': 'sandbox/library.js',
   '/sluice.js': 'sandbox/sluice.js',
   '/board-order.js': 'skill-engine/board-order.js',

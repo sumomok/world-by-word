@@ -3,6 +3,7 @@ import { mockup } from './mockup.js'
 import { bend, radius, crossing as riverSection, stations } from './river.js'
 import * as T from 'three'
 import { OrbitControls } from '/orbit.js'
+import { loadProbe } from './workbench.js'
 import { passage } from './engine.js'
 
 const { sin, cos, PI, abs, max, min } = Math
@@ -642,8 +643,15 @@ export function createScene(canvas, markers, select) {
       post('#dc994d', e * 0.54, 0.31, d * 0.67, 0.21, 0.13, 0.21, 0, PI / 2)
     }
   }
-  for (let j = 0; j < 3; j++) box('#f1b557', j * 0.49 - 0.51, 1, 0, 0.43, 0.66, 0.75)
   const cart = flush()
+  // Fill the same cart to different heights, keeping the wheels on the deck.
+  for (let j = 0; j < 3; j++) box('#f1b557', j * 0.49 - 0.51, 0.33, 0, 0.43, 0.66, 0.75)
+  const crates = flush()
+  cart.add(crates)
+  crates.position.y = 0.67
+  function fillCart(kg = 1200) {
+    crates.scale.y = 0.24 + (0.76 * kg) / 1200
+  }
   box('#93592b', 0, 0.14, 0, 1.05, 0.33, 2.2)
   for (const d of [-1, 1]) {
     box('#e7a052', d * 0.49, 0.42, 0, 0.1, 0.26, 2.2)
@@ -668,11 +676,12 @@ export function createScene(canvas, markers, select) {
     if (cargo) cargo.position.set(0, 0, 0)
     overlay = null
   }
-  function cross(mode) {
+  function cross(mode, kg) {
+    if (mode === 'cart') fillCart(kg)
     trialMode = mode
     trial = performance.now()
   }
-  function cue(id, kind) {
+  function cue(id, kind, kg) {
     clearCue()
     if (!id) {
       trial = 0
@@ -786,10 +795,11 @@ export function createScene(canvas, markers, select) {
         const at = sites.gate + (current.opened ? i : -i)
         halo(bend(at), at, 0.44 * i, current.opened ? mint : gold, 0.61)
       }
-    } else if (['test-cart', 'test-walk', 'test-boat'].includes(id)) {
+    } else if (['test-cart', 'test-walk', 'test-boat', 'test-load'].includes(id)) {
       const mode = id.slice(5)
-      if (current.bridge.verified && passage(current, mode).ok) {
-        cross(mode)
+      trial = 0
+      if (current.bridge.verified && passage(current, mode, kg).ok) {
+        cross(mode === 'load' ? 'cart' : mode, kg)
         return
       }
       const blockedAtGate = mode === 'boat' && current.bridge.plan?.boat && gateLevel > 0
@@ -899,11 +909,16 @@ export function createScene(canvas, markers, select) {
     resize()
     controls.update()
   }
-  function probe(mode) {
-    if (preview?.result[mode]) {
-      preview.probe = mode
-      preview.start = performance.now()
-    }
+  function probe(mode, kg) {
+    if (!preview) return
+    preview.probe = null
+    if (mode === 'load') {
+      if (!loadProbe(preview.result.load, kg).ok) return
+      mode = 'cart'
+    } else if (!preview.result[mode]) return
+    if (mode === 'cart') fillCart(kg)
+    preview.probe = mode
+    preview.start = performance.now()
   }
   function animateProbe(t) {
     const { x, z, half, top, lane, probe, start } = preview
