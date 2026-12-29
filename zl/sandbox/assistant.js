@@ -108,7 +108,8 @@ export function initPanel({ mobile, settings, change, world }) {
     $('mode').title = prefs.ai ? '当前使用 dsh，点击切换本地规则' : '当前使用本地规则，点击切换 dsh'
     $('modelName').textContent = !prefs.ai ? '本地规则' : !available ? '未检测到 dsh' : model
     $('modeText').textContent =
-      (prefs.protect ? '护林 · ' : '') + (prefs.ai ? (prefs.auto ? '自动执行' : '先预览') : '离线')
+      (prefs.protect ? '护林 · ' : '') +
+      (prefs.ai ? (prefs.auto ? '自动执行' : '先预览') : prefs.auto ? '离线' : '离线 · 先预览')
     $('statusDot').classList.toggle('on', available && prefs.ai)
     $('command').placeholder = prefs.ai
       ? '告诉助手你的目标，或补充新的要求…'
@@ -159,7 +160,7 @@ export function initPanel({ mobile, settings, change, world }) {
     }
     element(
       'p',
-      '涉及换址或抽插闸板的方案始终需要手动确认。DSH 模式会发送目标、工地和库存、最近 6 条操作与 3 轮对话给 DeepSeek。每个目标最多请求两次模型，使用本机凭据和额度。点击技能库和场景快捷按钮无需模型。更改设置会停止当前任务。',
+      '取消自动执行后，本地施工指令也会先预览。换址或抽插闸板的方案始终需要手动确认。DSH 模式会发送目标、工地和库存、最近 6 条操作与 3 轮对话给 DeepSeek。每个目标最多请求两次模型，使用本机凭据和额度。点击技能库和场景快捷按钮无需模型。更改设置会停止当前任务。',
       $('content'),
     ).className = 'note'
   }

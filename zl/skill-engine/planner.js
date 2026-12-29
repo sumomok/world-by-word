@@ -290,3 +290,29 @@ export function timeline(world, { revision, steps, protect }, lock = false) {
   }
   return frames
 }
+
+// Align common skills in execution order. An unmatched operation advances only
+// its own timeline. The other valley waits without replaying its previous cue.
+export function alignTimelines(a, b) {
+  const valid = (list) =>
+    Array.isArray(list) && list.length >= 2 && list.length <= maxActions * skills.length + 1
+  check(valid(a) && valid(b), '缺少有效的预演步骤')
+  check(JSON.stringify(a[0].world) === JSON.stringify(b[0].world), '对照需要从同一现场开始')
+  const same = (i, j) => a[i].id === b[j].id && a[i].kind === b[j].kind
+  const common = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1))
+  for (let i = a.length - 1; i > 0; i--)
+    for (let j = b.length - 1; j > 0; j--)
+      common[i][j] = same(i, j) ? 1 + common[i + 1][j + 1] : Math.max(common[i + 1][j], common[i][j + 1])
+  const rows = [[0, 0]]
+  let i = 1,
+    j = 1
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && same(i, j)) {
+      i++
+      j++
+    } else if (j === b.length || (i < a.length && common[i + 1][j] >= common[i][j + 1])) i++
+    else j++
+    rows.push([i - 1, j - 1])
+  }
+  return rows
+}

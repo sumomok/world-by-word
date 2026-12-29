@@ -50,7 +50,8 @@ function preferences(kind) {
   return state.pending?.[kind] || state.w[kind].plan || {}
 }
 const dialog = document.querySelector('dialog')
-let requesting = null,
+let reference = null,
+  requesting = null,
   preview = null
 let job = null,
   timer = null,
@@ -400,6 +401,7 @@ function shortcuts() {
 }
 function refresh() {
   const { w, kind } = state
+  if (reference?.world !== w) reference = null
   $('wood').textContent = w.forest
   $('old').textContent = w.salvage
   $('stone').textContent = w.stone
@@ -475,7 +477,8 @@ function edit(goal) {
   $('command').value = goal
   $('command').focus()
 }
-function handleChange() {
+function handleChange(key) {
+  if (key === 'protect') reference = null
   const active = job || preview || requesting
   cancel()
   if (active) report('设置已更改', '当前任务已停止，已完成的步骤保留。')
@@ -528,7 +531,14 @@ function previewScene(plan) {
   } catch (error) {
     return modal('无法预演', error.message)
   }
-  showTimeline(modal, scene, frames)
+  // A reset can produce the same revision number. Keep the actual starting world
+  // as the identity, and never attach the comparison to state or the model prompt.
+  const current = { frames, goal: plan.goal, world: state.w }
+  const pinned =
+    reference?.goal === plan.goal && JSON.stringify(reference.frames) === JSON.stringify(frames)
+  showTimeline(modal, scene, current, pinned ? current : reference, (value) => {
+    reference = value
+  })
 }
 function offerSitePlan(goal, steps, after, protect, summary, local) {
   const snapshot = { goal, steps, revision: state.w.revision, protect, remaining: 0, local }
@@ -648,16 +658,7 @@ async function ask(goal, feedback = '', limit = 2) {
       protect: data.protect,
       remaining: limit - data.attempts,
     }
-    preview = snapshot
-    showPlan(goal, data.attempts > 1 ? '重新规划通过' : '预演通过', summary, [
-      ['执行方案', () => launch(snapshot)],
-      ['三维预演', () => previewScene(snapshot)],
-      ['修改', () => edit(goal)],
-      ['取消', stop],
-    ])
-    showSteps(steps, state.w, world)
-    if (prefs.auto) launch(snapshot)
-    else if (mobile()) $('agentActions').scrollIntoView({ block: 'nearest' })
+    offerPlan(snapshot, world, data.attempts > 1 ? '重新规划通过' : '预演通过')
   } catch (e) {
     if (requesting !== controller) return
     requesting = null
@@ -666,6 +667,40 @@ async function ask(goal, feedback = '', limit = 2) {
   } finally {
     clearTimeout(waitNote)
   }
+}
+function offerPlan(snapshot, world, phase) {
+  const { goal, steps, summary } = snapshot
+  preview = snapshot
+  showPlan(goal, phase, summary, [
+    ['执行方案', () => launch(snapshot)],
+    ['三维预演', () => previewScene(snapshot)],
+    ['修改', () => edit(goal)],
+    ['取消', stop],
+  ])
+  showSteps(steps, state.w, world)
+  if (prefs.auto) return launch(snapshot)
+  shortcuts()
+  if (mobile()) $('agentActions').scrollIntoView({ block: 'nearest' })
+}
+function offerLocal(goal, request) {
+  cancel()
+  const { kind, id, open, options = {} } = request
+  const protect = prefs.protect || !!options.protect
+  const action =
+    open === undefined
+      ? { kind, id, options: { cart: !!options.cart, boat: !!options.boat, protect } }
+      : { kind, id: open ? 'open-gate' : 'close-gate' }
+  const summary = '本地规则 · ' + names[kind] + ' · ' + actionName(action.id)
+  const { steps, world } = simulate(state.w, { summary, actions: [action] }, { goal, protect })
+  if (!steps.length) {
+    report('已完成', '这一步已经完成，材料不会重复扣除。')
+    return refresh()
+  }
+  offerPlan(
+    { goal, steps, summary, revision: state.w.revision, protect, remaining: 0, local: true },
+    world,
+    '本地预演通过',
+  )
 }
 function launch(plan) {
   if (preview !== plan) return
@@ -839,7 +874,9 @@ document.querySelector('form').onsubmit = (e) => {
     }
     const kind = parse(text, state.kind).kind
     const q = parse(text, kind, preferences(kind))
-    if (q.open !== undefined) {
+    if (!prefs.auto && !['observe-world', 'analyze-terrain', 'survey-resources'].includes(q.id))
+      offerLocal(text, q)
+    else if (q.open !== undefined) {
       cancel()
       operate(q.open)
       shortcuts()

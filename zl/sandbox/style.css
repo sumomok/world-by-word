@@ -1866,6 +1866,7 @@ dialog:has(.timeline) {
   flex: none;
 }
 .timeStats strong {
+  font-size: 13px;
   text-align: right;
   font-weight: 500;
 }
@@ -1899,4 +1900,66 @@ dialog:has(.timeline) {
   .timeStats > div {
     padding: 4px 0;
   }
+}
+.timeline section {
+  min-width: 0;
+}
+.timeFooter,
+.timeChoices {
+  display: flex;
+  gap: 7px;
+  margin-top: 12px;
+}
+.timeChoices {
+  margin: 0 0 12px;
+}
+.timeChoices button,
+.timePin {
+  background: #e5efdf;
+  flex: 1;
+}
+.timeFooter .timeBack {
+  margin: 0;
+  flex: 1;
+}
+.timeChoices button {
+  display: grid;
+  justify-content: stretch;
+  gap: 2px;
+  text-align: left;
+  white-space: normal;
+  min-width: 0;
+  font-weight: 400;
+  padding: 8px;
+}
+.timeChoices button[aria-pressed='true'] {
+  background: var(--green);
+  color: white;
+}
+.timeChoices span {
+  overflow-wrap: anywhere;
+  max-height: 55px;
+  overflow: auto;
+}
+.timeline small {
+  background: transparent;
+  padding: 0;
+  line-height: 1.45;
+  font-weight: 400;
+}
+.timeChoices small {
+  font-size: 11px;
+  color: inherit;
+}
+.timeLegend,
+.timeNote {
+  display: block;
+  font-size: 12px;
+  color: #556c60;
+}
+.timeNote {
+  margin-top: 8px;
+}
+.timeLegend {
+  font-weight: 600;
 }
