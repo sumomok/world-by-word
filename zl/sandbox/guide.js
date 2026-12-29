@@ -1,4 +1,5 @@
-import { outcomes, readLesson, loadTarget, targetLabel } from './lessons.js'
+import { loadRequirements, requestedMass } from './load-order.js'
+import { outcomes, readLesson, loadTarget, targetLabel, targetMass } from './lessons.js'
 import { suggest, replayRoute } from './experiment-planner.js'
 import { savedLessons } from './notebook.js'
 
@@ -29,6 +30,17 @@ export function experimentGuide(root, site, current, apply, mass = () => undefin
     ai.disabled = false
     cancel.hidden = true
     output.replaceChildren()
+    try {
+      const value = requestedMass(goal.value)
+      if (value !== undefined) {
+        const targets = loadRequirements(goal.value, mass() === undefined ? [] : [loadTarget(mass())])
+        targetInfo.textContent = '文字条件 · ' + targets.map(targetLabel).join('、')
+        return
+      }
+    } catch (e) {
+      targetInfo.textContent = e.message
+      return
+    }
     const kg = mass()
     targetInfo.textContent =
       kg === undefined
@@ -50,7 +62,10 @@ export function experimentGuide(root, site, current, apply, mass = () => undefin
   const aiBox = el('details', '', 'guideAI')
   aiBox.append(
     el('summary', '用自然语言补充目标'),
-    el('p', '点击 DSH 预演会发送目标、现场和匿名技能摘要，调用一次模型。勾选项必须保留。'),
+    el(
+      'p',
+      '可写「总重 600 kg，还要通船」。本地预演读取明确的重量和附带的通船条件。DSH 预演会发送目标、现场及匿名技能摘要，调用一次模型。',
+    ),
     goal,
     ai,
     cancel,
@@ -100,7 +115,8 @@ export function experimentGuide(root, site, current, apply, mass = () => undefin
         output.replaceChildren(el('div', '技能记录已更改，请重新预演。'))
         return
       }
-      apply(fresh.parts)
+      const kg = targetMass(targets.find(targetMass))
+      apply(fresh.parts, kg, targets.includes('boat'))
       output.append(el('p', '已在实验台试用。点「还原对照」可撤回，也可到「我的实验技能」保存。'))
     }
     card.append(button)
@@ -108,15 +124,13 @@ export function experimentGuide(root, site, current, apply, mass = () => undefin
   }
   function selected() {
     const targets = Array.from(picker.querySelectorAll(':checked'), (node) => node.value)
-    if (mass() !== undefined) {
-      try {
-        targets.push(loadTarget(mass()))
-      } catch (e) {
-        output.append(el('p', e.message, 'lessonWarning'))
-        return null
-      }
+    try {
+      if (mass() !== undefined) targets.push(loadTarget(mass()))
+      return loadRequirements(goal.value, targets)
+    } catch (e) {
+      output.append(el('p', e.message, 'lessonWarning'))
+      return null
     }
-    return targets
   }
   function validRecords() {
     const records = []
@@ -185,6 +199,12 @@ export function experimentGuide(root, site, current, apply, mass = () => undefin
       const data = await response.json()
       if (pending !== controller) return
       if (!response.ok) throw new Error(data.error || '本机规划服务不可用')
+      if (
+        !Array.isArray(data.targets) ||
+        required.some((key) => !data.targets.includes(key)) ||
+        data.targets.some((key) => targetMass(key) && !required.includes(key))
+      )
+        throw new Error('返回方案与所选条件不符。')
       if (JSON.stringify(validRecords()) !== JSON.stringify(records))
         throw new Error('技能记录已更改，请重新预演。')
       clear()
@@ -203,5 +223,11 @@ export function experimentGuide(root, site, current, apply, mass = () => undefin
       output.append(el('p', e.message + ' 可勾选目标，在本地预演。', 'lessonWarning'))
     }
   }
-  return clear
+  function preview(text) {
+    root.open = aiBox.open = true
+    goal.value = text
+    ask.click()
+    root.scrollIntoView({ block: 'start' })
+  }
+  return { clear, preview }
 }

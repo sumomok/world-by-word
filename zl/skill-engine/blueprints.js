@@ -1,4 +1,4 @@
-import { bridgeRecipe, trial, benchAt } from './workbench.js'
+import { bridgeRecipe, trial, benchAt, loadProbe } from './workbench.js'
 // Blueprints are data-only recipes. Do not serialize world state, commands, or model text.
 import { design, title } from './engine.js'
 import { crossing, stationTitle } from './river.js'
@@ -92,9 +92,15 @@ export function estimate(world, input, protect = false) {
   return { ...detail, ...result }
 }
 
-export function commission(world, parts, protect = false) {
+export function commission(world, parts, protect = false, kg, limits) {
   const test = trial(benchAt(world), parts)
   if (!test.walk) return { reason: '先铺满桥面，再预演正式施工。' }
+  if (kg !== undefined) {
+    const result = loadProbe(test.load, kg)
+    if (!result.ok) return { reason: result.message + ' 请调整部件或试载目标。' }
+    if (limits?.boat && !test.boat) return { reason: '当前桥洞不满足本次试载附带的通船条件。' }
+    if (limits?.noPier && parts.pier) return { reason: '本次试载要求不设墩。' }
+  }
   const { beam, pier, raised } = parts
   return estimate(
     world,

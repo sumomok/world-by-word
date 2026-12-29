@@ -6,6 +6,7 @@ import { pickSite } from './site-picker.js'
 import { boardAction, mentionsBoards, localBoardPlan } from './board-order.js'
 import { gateState } from './gate.js'
 import { manageBoards } from './sluice.js'
+import { loadOptions } from './load-options.js'
 import { loadPanel } from './load-test.js'
 import { openBench } from './workshop.js'
 import { openLibrary } from './library.js'
@@ -271,7 +272,7 @@ function beginSurvey(options = preferences('bridge'), fit) {
     bench: !!options.components,
   }
   let selected
-  $('compareSites').textContent = fit ? '调整改搭' : '比较桥址'
+  $('compareSites').textContent = fit?.limits ? '返回试算' : fit ? '调整改搭' : '比较桥址'
   $('compareSites').onclick = fit
     ? () => {
         endSurvey()
@@ -335,15 +336,11 @@ function beginSurvey(options = preferences('bridge'), fit) {
     endSurvey()
     if (selected?.parts) {
       remember('选择桥址', stationTitle(i))
-      openBench(
-        modal,
-        state.w,
-        scene,
-        true,
-        (info) => runLocal('按试搭方案建桥', info),
-        selected.parts,
-        fit?.load,
-      )
+      openBench(modal, state.w, scene, true, (info) => runLocal('按试搭方案建桥', info), {
+        preset: selected.parts,
+        testMass: fit?.load,
+        limits: fit?.limits,
+      })
     } else if (selected) start('bridge', 'plan-construction', selected.recipe)
     else start('bridge', 'analyze-terrain')
   }
@@ -383,7 +380,7 @@ function shortcuts() {
           scene?.cue('test-' + mode, 'bridge', kg)
         }
         const updateLoad = loadPanel($('content'), (kg) => tryRoute('load', '试载过桥', kg))
-        updateLoad(w.bridge.plan)
+        updateLoad.update(w.bridge.plan)
         for (const [mode, label] of [
           ['walk', '行人过桥'],
           ['cart', '货车过桥'],
@@ -892,6 +889,35 @@ $('next').onclick = () => {
     advance()
   }
 }
+function offerLoad(goal, result) {
+  const w = state.w
+  const buttons = []
+  if (requestMode(goal) === 'act') {
+    if (result.canPlan)
+      buttons.push([
+        '组合部件',
+        () => {
+          if (state.w !== w || job || requesting || preview) return
+          finishPanel()
+          openBench(modal, w, scene, true, (info) => runLocal('按试搭方案建桥', info), {
+            testMass: result.kg,
+            goalText: goal,
+          })
+        },
+      ])
+    if (result.survey)
+      buttons.push([
+        '预览桥址与部件',
+        () => {
+          if (state.w !== w || job || requesting || preview) return
+          beginSurvey({}, { ...result.survey, back: () => offerLoad(goal, result) })
+        },
+      ])
+  }
+  buttons.push(['修改目标', () => edit(goal)], ['关闭', finishPanel])
+  showPlan(goal, '本地试载 · 未施工', result.summary, buttons)
+  if (mobile()) $('agentActions').scrollIntoView({ block: 'nearest' })
+}
 document.querySelector('form').onsubmit = (e) => {
   e.preventDefault()
   const input = $('command'),
@@ -911,6 +937,24 @@ document.querySelector('form').onsubmit = (e) => {
     input.value = ''
     input.blur()
     return stop()
+  }
+  try {
+    const result = loadOptions(state.w, text)
+    if (result) {
+      cancel()
+      input.value = ''
+      input.blur()
+      refresh()
+      return offerLoad(text, result)
+    }
+  } catch (e) {
+    cancel()
+    refresh()
+    showPlan(text, '试载条件待确认', e.message, [
+      ['修改目标', () => edit(text)],
+      ['关闭', finishPanel],
+    ])
+    return
   }
   if (prefs.ai) {
     input.value = ''

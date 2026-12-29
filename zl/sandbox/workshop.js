@@ -56,7 +56,14 @@ function section(p, t) {
     '</svg>'
   )
 }
-export function openBench(modal, world, scene, protect, build, preset, testMass) {
+export function openBench(
+  modal,
+  world,
+  scene,
+  protect,
+  build,
+  { preset, testMass, goalText, limits } = {},
+) {
   const site = benchAt(world)
   let parts = preset ?? firstTrial(site),
     pinned,
@@ -101,13 +108,15 @@ export function openBench(modal, world, scene, protect, build, preset, testMass)
     },
     () => ({ parts, ...water.settings() }),
   )
-  const clearGuide = experimentGuide(
+  const guide = experimentGuide(
     get('.guide'),
     site,
     () => parts,
-    (next) => {
+    (next, kg, boat) => {
+      if (kg !== undefined) limits = { boat, noPier: !!limits?.noPier }
       pinned = { ...parts }
       update(next)
+      if (kg !== undefined) load.setGoal(kg)
     },
     () => targetKg,
   )
@@ -217,7 +226,7 @@ export function openBench(modal, world, scene, protect, build, preset, testMass)
     },
     { once: true },
   )
-  const refreshLoad = loadPanel(
+  const load = loadPanel(
     root,
     scene
       ? (kg) => {
@@ -233,7 +242,8 @@ export function openBench(modal, world, scene, protect, build, preset, testMass)
     (kg) => {
       if (Object.is(kg, targetKg)) return
       targetKg = kg
-      clearGuide()
+      budget()
+      guide.clear()
       showLessons(pinned, parts)
     },
   )
@@ -282,13 +292,21 @@ export function openBench(modal, world, scene, protect, build, preset, testMass)
       button = get('.commission button')
     button.hidden = true
     try {
-      const info = commission(world, parts, protect)
+      const info = commission(world, parts, protect, targetKg, limits)
       if (info.reason) {
         text.textContent = info.reason
         return
       }
       const { recipe, steps, world: after } = info
       text.textContent =
+        (targetKg !== undefined
+          ? '试载 ' +
+            targetKg +
+            ' kg' +
+            (limits?.boat ? '、通船' : '') +
+            (limits?.noPier ? '、不设墩' : '') +
+            ' 已通过。'
+          : '') +
         '将按当前桥址建造 ' +
         recipe.wood +
         ' 木 / ' +
@@ -311,7 +329,7 @@ export function openBench(modal, world, scene, protect, build, preset, testMass)
     }
   }
   get('.commission button').onclick = () => {
-    const info = commission(world, parts, protect)
+    const info = commission(world, parts, protect, targetKg, limits)
     if (info.reason) return budget()
     leave()
     dialog.close()
@@ -343,7 +361,7 @@ export function openBench(modal, world, scene, protect, build, preset, testMass)
     status.textContent = (note ? note + '\n' : '') + summary(t) + '\n' + reasons.join(' · ')
     const results = replaySites(site, parts)
     const base = pinned && trial(site, pinned)
-    refreshLoad(t, base, results)
+    load.update(t, base, results)
     get('.replay div').textContent = results.length
       ? results
           .map((result) => {
@@ -360,7 +378,7 @@ export function openBench(modal, world, scene, protect, build, preset, testMass)
       : '先铺满当前桥面，再比较各地的承重和通航结果。'
     if (!note) water.reset(parts)
     budget()
-    clearGuide()
+    guide.clear()
     showLessons(pinned, parts)
     restore.disabled = !pinned
     const compare = get('.benchCompare')
@@ -388,4 +406,6 @@ export function openBench(modal, world, scene, protect, build, preset, testMass)
     update(firstTrial(site))
   }
   update(parts)
+  if (limits) load.setGoal(testMass)
+  if (goalText) guide.preview(goalText)
 }

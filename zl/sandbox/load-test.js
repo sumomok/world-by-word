@@ -109,10 +109,17 @@ export function loadPanel(parent, onTest, initial, onEdit, onGoal) {
     if (input.validity.valid && loadProbe(current.load, input.valueAsNumber).ok)
       onTest(input.valueAsNumber)
   }
-  return (result, pinned, sites) => {
+  function update(result, pinned, sites) {
     current = result
     base = pinned
     rows = sites
     draw()
   }
+  function setGoal(kg) {
+    input.value = kg
+    goal.checked = true
+    card.open = true
+    edit()
+  }
+  return { update, setGoal }
 }
