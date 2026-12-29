@@ -901,7 +901,7 @@ body:has(#survey:not([hidden])) canvas {
     bottom: 225px;
   }
 }
-.actions #drawings {
+.actions :is(#drawings, #workshop) {
   width: auto;
   font-size: 13px;
   padding: 0 8px;
@@ -910,7 +910,7 @@ button:disabled {
   opacity: 0.45;
   cursor: default;
 }
-body:has(#survey:not([hidden])) #drawings {
+body:has(#survey:not([hidden])) :is(#drawings, #workshop) {
   display: none;
 }
 .drawings {
@@ -1002,12 +1002,124 @@ body:has(#survey:not([hidden])) #drawings {
   display: block;
   width: 100%;
 }
-@media (max-width: 810px) {
-  .actions #drawings {
+@media (max-width: 900px) {
+  .actions :is(#drawings, #workshop) {
     width: 34px;
     padding: 0;
   }
-  .actions #drawings span {
+  .actions :is(#drawings, #workshop) span {
     display: none;
   }
+}
+dialog:has(.bench) {
+  width: min(555px, 94vw);
+  max-height: 90dvh;
+}
+.benchHead,
+.benchParts,
+.bench label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.benchHead span {
+  color: var(--green);
+}
+.cut svg {
+  display: block;
+  width: 100%;
+  background: #eef3e9;
+  border-radius: 10px;
+}
+.benchSliders {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 16px;
+}
+.bench label {
+  white-space: nowrap;
+  font-size: 13px;
+  min-height: 32px;
+}
+.bench label span {
+  min-width: 36px;
+  text-align: right;
+}
+.bench input {
+  min-width: 0;
+  accent-color: var(--green);
+  padding: 0;
+  margin: 0;
+}
+.benchParts label {
+  background: #e9efe5;
+  border-radius: 8px;
+  padding: 0 12px;
+  cursor: pointer;
+}
+.benchParts input {
+  width: 17px;
+  height: 17px;
+}
+.benchParts span {
+  display: none;
+}
+.benchStatus,
+.benchCompare {
+  background: #e5eee4;
+  color: #1c5940;
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 13px;
+  white-space: pre-line;
+}
+.benchCompare {
+  background: #f2efe2;
+  color: #735530;
+}
+.benchStatus.warning {
+  color: #9c4118;
+  background: #fff0da;
+}
+.bench details {
+  font-size: 13px;
+  color: #51665a;
+}
+.bench summary {
+  cursor: pointer;
+}
+@media (max-width: 520px) {
+  dialog:has(.bench) {
+    padding: 14px;
+  }
+  .benchSliders {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .bench button {
+    font-size: 12px;
+    padding: 5px;
+  }
+  .benchHead {
+    font-size: 12px;
+  }
+}
+@media (max-width: 355px) {
+  .brand b {
+    display: none;
+  }
+  .actions button {
+    width: 32px;
+  }
+}
+
+.replay div {
+  white-space: pre-line;
+  line-height: 2;
+  color: var(--green);
+  font-variant-numeric: tabular-nums;
+}
+.replay p {
+  margin: 4px 0;
 }

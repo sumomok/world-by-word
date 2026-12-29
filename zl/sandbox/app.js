@@ -1,3 +1,4 @@
+import { openBench } from './workshop.js'
 import { openLibrary } from './library.js'
 import { applyAction, simulate } from './planner.js'
 import {
@@ -118,6 +119,10 @@ function modal(label, body, accept, action) {
   dialog.showModal()
 }
 $('close').onclick = () => dialog.close()
+$('workshop').onclick = () => {
+  if (job || preview || requesting || !$('survey').hidden) return
+  openBench(modal, state.w)
+}
 $('drawings').onclick = () => {
   if (job || preview || requesting || !$('survey').hidden) return
   const w = state.w
@@ -255,7 +260,7 @@ window.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') endSurvey()
 })
 function shortcuts() {
-  $('drawings').disabled = !!(job || preview || requesting)
+  $('workshop').disabled = $('drawings').disabled = !!(job || preview || requesting)
   $('shortcuts').replaceChildren()
   if (!job && !requesting && !preview) {
     const { w, kind } = state

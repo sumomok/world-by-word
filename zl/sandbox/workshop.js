@@ -1,0 +1,181 @@
+import { benchAt, firstTrial, trial, replaySites } from './workbench.js'
+import { stationTitle } from './river.js'
+
+// The two cuts share a stock of one-metre planks. Only validated numbers enter the diagram.
+function section(p, t) {
+  const rect = (x, y, w, h, color) =>
+    '<rect x="' +
+    x +
+    '" y="' +
+    y +
+    '" width="' +
+    w +
+    '" height="' +
+    h +
+    '" rx="1" fill="' +
+    color +
+    '"/>'
+  const water = '#70bdc5',
+    rock = '#657b75',
+    wood = '#ad622a'
+  const row = (n, fn) => Array.from({ length: n }, (_, i) => fn(i)).join('')
+  const y = p.raised ? 40 : 62
+  const unit = 24,
+    left = 335 - (t.width * unit) / 2
+  return (
+    '<svg viewBox="0 0 488 130" role="img" aria-label="挡板和桥面的实时剖面">' +
+    '<g fill="#375c51" font-size="13" text-anchor="middle"><text x="38" y="20">内渠</text><text x="138" y="20">外河</text><text x="335" y="20">桥面 ' +
+    p.deck +
+    ' / ' +
+    t.width +
+    ' 米</text></g>' +
+    (t.flow === '静水'
+      ? ''
+      : '<path transform="translate(88 25) scale(' +
+        (p.inner > p.outer ? 1 : -1) +
+        ' 1)" d="M-17 0H17L10 -6M17 0L10 6" stroke="#177687" stroke-width="3" fill="none"/>') +
+    rect(9, 108 - 12 * p.inner, 77, 12 * p.inner, water) +
+    rect(90, 108 - 12 * p.outer, 77, 12 * p.outer, water) +
+    rect(6, 108, 164, 9, rock) +
+    row(p.boards, (i) => rect(77, 97 - i * 12, 22, 11, wood)) +
+    '<path d="M183 10v110" stroke="#c4d4c7" stroke-dasharray="3 4"/>' +
+    rect(left, 94, t.width * unit, 23, water) +
+    rect(195, y, left - 195, 117 - y, rock) +
+    rect(670 - left, y, left - 193, 117 - y, rock) +
+    (p.pier ? rect(left + Math.floor(t.width / 2) * unit - 12, y, 24, 117 - y, rock) : '') +
+    (p.beam ? rect(left - 3, y + 1, t.width * unit + 6, 7, '#734528') : '') +
+    row(t.width, (i) => rect(left + i * unit, y - 10, 23, 10, i < p.deck ? wood : '#d8ded3')) +
+    '</svg>'
+  )
+}
+export function openBench(modal, world) {
+  const site = benchAt(world)
+  let parts = firstTrial(site),
+    pinned
+  modal('部件实验台', '')
+  const root = document.createElement('section')
+  root.className = 'bench drawings'
+  document.getElementById('content').append(root)
+  root.innerHTML = `
+ <div class="benchHead"><b></b><span></span></div>
+ <div class="cut"></div>
+ <div class="benchSliders"></div>
+ <div class="benchParts"></div>
+ <div class="benchStatus" aria-live="polite"></div>
+ <div class="benchCompare" hidden></div>
+ <div class="drawingButtons"><button>记下对照</button><button>还原对照</button><button>重来</button></div>
+ <details class="replay"><summary>换一处河段，方案还管用吗？</summary>
+ <p>保留挡板、连接方式和总库存，按河宽调整桥面板数量。每处独立复验。</p>
+ <div></div></details>
+ <details><summary>怎么玩 · 仅模拟，不扣库存</summary>
+ 把 1 米长的木板横插在试验渠的石槽里，或平铺在桥面上。两侧水位不同，较高一侧超过挡板时才会漫流。每块板增高 0.5 米。试试先抽板，再把它铺到桥上。<br>
+ 石槽用 2 石，桥台用 4 石。加梁用 2 木，承重翻倍。加墩用 4 石，缩短最长跨度，但占用 1 米航道。垫高用 2 石，净空增加 1 米。<br>
+ 游戏载荷为 2400 除以最长跨度并向下取整，行人需 80 kg，货车需 1200 kg。小船需 3 米宽、1.5 米高的桥洞。本实验只测桥洞，忽略上游水门。关闭后实验结束。
+ </details>`
+  const get = (s) => root.querySelector(s)
+  const [pin, restore, reset] = root.querySelectorAll('button')
+  const width = trial(site, parts).width
+  get('b').textContent = stationTitle(site.station) + ' · ' + width + ' 米'
+  const fields = []
+  for (const [key, label, max] of [
+    ['boards', '挡板', 6],
+    ['deck', '桥面', width],
+    ['inner', '内水', 6],
+    ['outer', '外水', 6],
+    ['beam', '加梁'],
+    ['pier', '加墩'],
+    ['raised', '垫高'],
+  ]) {
+    const wrap = document.createElement('label')
+    const input = document.createElement('input')
+    input.setAttribute('aria-label', label)
+    input.type = max ? 'range' : 'checkbox'
+    if (max) {
+      input.min = 0
+      input.max = max
+    }
+    const out = document.createElement('span')
+    wrap.append(label, input, out)
+    get(max ? '.benchSliders' : '.benchParts').append(wrap)
+    fields.push(() => {
+      if (max) {
+        input.value = parts[key]
+        out.textContent = key === 'inner' || key === 'outer' ? parts[key] / 2 + ' m' : parts[key] + ' 块'
+      } else input.checked = parts[key]
+    })
+    input.oninput = () => update({ ...parts, [key]: max ? input.valueAsNumber : input.checked })
+  }
+  function summary(t) {
+    return [
+      t.flow,
+      t.walk ? '行人可过' : '未合龙',
+      t.cart ? '货车可过' : '货车受阻',
+      t.boat ? '可通船' : '船只未通过',
+    ].join(' · ')
+  }
+  function update(next) {
+    let t,
+      note = ''
+    try {
+      t = trial(site, next)
+      parts = next
+    } catch (e) {
+      note = e.message
+      t = trial(site, parts)
+    }
+    fields.forEach((fn) => fn())
+    get('.benchHead span').textContent = '余 ' + t.wood + ' 木 / ' + t.stone + ' 石'
+    get('.cut').innerHTML = section(parts, t)
+    const status = get('.benchStatus')
+    status.classList.toggle('warning', !!note)
+    const reasons = []
+    if (!t.walk) reasons.push('桥面还差 ' + (width - parts.deck) + ' 块板')
+    else {
+      reasons.push('承重 ' + t.load + ' kg' + (t.cart ? '' : '，货车需 1200 kg'))
+      if (t.clearance < 1.5) reasons.push('净空缺 0.5 米')
+      if (t.channel < 3) reasons.push('航道太窄')
+    }
+    status.textContent = (note ? note + '\n' : '') + summary(t) + '\n' + reasons.join(' · ')
+    const results = replaySites(site, parts)
+    get('.replay div').textContent = results.length
+      ? results
+          .map((result) => {
+            const effect = result.missing
+              ? '缺 ' + result.missing + ' 块板'
+              : result.load +
+                ' kg · ' +
+                (result.cart ? '可通车' : '限行人') +
+                ' · ' +
+                (result.boat ? '可通船' : '船受阻')
+            return stationTitle(result.station) + ' · ' + result.width + ' 米　' + effect
+          })
+          .join('\n')
+      : '先铺满当前桥面，再比较各地的承重和通航结果。'
+    restore.disabled = !pinned
+    const compare = get('.benchCompare')
+    compare.hidden = !pinned
+    if (pinned) {
+      const base = trial(site, pinned)
+      const diff = t.load - base.load
+      compare.textContent =
+        '对照 · ' +
+        summary(base) +
+        '\n原承重 ' +
+        base.load +
+        ' kg，本次 ' +
+        (diff > 0 ? '+' : '') +
+        diff +
+        ' kg'
+    }
+  }
+  pin.onclick = () => {
+    pinned = { ...parts }
+    update(parts)
+  }
+  restore.onclick = () => update(pinned)
+  reset.onclick = () => {
+    pinned = null
+    update(firstTrial(site))
+  }
+  update(parts)
+}

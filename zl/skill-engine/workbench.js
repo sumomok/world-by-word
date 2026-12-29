@@ -1,0 +1,78 @@
+// Small, reversible experiments with a copy of the available loose materials.
+// Water levels are in half-metre increments. These are game rules, not engineering formulae.
+import { crossing, stations } from './river.js'
+
+export function benchAt(world) {
+  return { station: world.station, wood: world.salvage, stone: world.stone }
+}
+export function firstTrial(site) {
+  const boards = site.stone >= 2 ? Math.min(4, site.wood) : 0
+  return {
+    boards,
+    deck:
+      site.stone >= (boards ? 6 : 4) ? Math.min(crossing(site.station).width, site.wood - boards) : 0,
+    inner: 2,
+    outer: 4,
+    pier: false,
+    beam: false,
+    raised: false,
+  }
+}
+function count(n, max) {
+  if (!Number.isInteger(n) || n < 0 || n > max) throw new Error('实验参数超出范围')
+  return n
+}
+export function trial(site, parts) {
+  const { width } = crossing(site.station)
+  const { boards, deck, inner, outer, pier, beam, raised } = parts
+  count(boards, 6)
+  count(deck, width)
+  count(inner, 6)
+  count(outer, 6)
+  if (![pier, beam, raised].every((v) => typeof v === 'boolean')) throw new Error('请检查连接方式')
+  const wood = count(site.wood, 32) - boards - deck - (beam ? 2 : 0)
+  const stone =
+    count(site.stone, 16) -
+    (boards ? 2 : 0) -
+    (deck || beam || pier || raised ? 4 : 0) -
+    (pier ? 4 : 0) -
+    (raised ? 2 : 0)
+  if (wood < 0 || stone < 0)
+    throw new Error(wood < 0 ? '没有多余木板，先抽板或拆梁' : '石料不足，先回收支座')
+  const flow =
+    inner === outer || Math.max(inner, outer) <= boards
+      ? '静水'
+      : inner > outer
+        ? '向外排水'
+        : '外水倒灌'
+  const span = pier ? Math.ceil(width / 2) : width
+  const clearance = raised ? 2 : 1
+  const complete = deck === width
+  const load = complete ? Math.floor((beam ? 4800 : 2400) / span) : 0
+  const channel = pier ? span - 0.5 : width
+  return {
+    wood,
+    stone,
+    width,
+    flow,
+    span,
+    load,
+    clearance,
+    channel,
+    walk: load >= 80,
+    cart: load >= 1200,
+    boat: complete && clearance >= 1.5 && channel >= 3,
+  }
+}
+
+// Try the same connections with a full deck at every crossing. No materials are carried
+// from one trial to the next, including when the current build is incomplete.
+export function replaySites(site, parts) {
+  const base = trial(site, parts)
+  if (!base.walk) return []
+  return stations.map(({ station, width }) => {
+    const missing = width - parts.deck - base.wood
+    if (missing > 0) return { station, width, missing }
+    return { station, ...trial({ ...site, station }, { ...parts, deck: width }) }
+  })
+}
