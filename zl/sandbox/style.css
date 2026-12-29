@@ -2234,3 +2234,121 @@ dialog:has(.layoutBoard) {
     grid-template-rows: auto 1fr;
   }
 }
+.layoutLevels {
+  grid-column: 1/-1;
+  border-top: 1px solid #dee6dc;
+  padding-top: 8px;
+  font-size: 13px;
+}
+.layoutLevels summary {
+  cursor: pointer;
+  color: #185d4b;
+  font-weight: 600;
+  padding: 7px 8px;
+  background: #e4eee1;
+  border-radius: 8px;
+}
+.levelBody {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  padding-top: 12px;
+}
+.levelToolbar,
+.levelToolbar label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+}
+.levelToolbar select {
+  border: 1px solid #c3d4c3;
+  border-radius: 7px;
+  padding: 6px;
+  font: inherit;
+  color: inherit;
+  background: white;
+}
+.levelToolbar input {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--green);
+}
+.levelBody p {
+  font-size: 12px;
+  color: #596e60;
+  margin: 8px 0;
+}
+.levelGrid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
+  text-align: center;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.levelGrid button {
+  min-height: 34px;
+  border-radius: 6px;
+  padding: 0;
+  font-size: 18px;
+}
+.levelGrid button[aria-pressed='true'] {
+  outline: 2px solid #19433d;
+  outline-offset: -2px;
+}
+.levelGrid button:focus-visible {
+  box-shadow: 0 0 0 3px #e7aa56;
+}
+.levelCounts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  margin: 9px 0;
+}
+.levelCounts span {
+  padding: 5px 8px;
+  border-radius: 6px;
+}
+.layoutLevels .lower {
+  background: #cdeadd;
+  color: #155c48;
+}
+.layoutLevels .higher {
+  background: #fbdac1;
+  color: #943b1a;
+}
+.layoutLevels .blocked {
+  background: #e4e4de;
+  color: #707469;
+}
+.layoutLevels .same {
+  background: #e5edf3;
+  color: #365465;
+}
+.levelDetail {
+  background: white;
+  border-radius: 9px;
+  padding: 12px;
+  line-height: 1.7;
+}
+.levelDetail > div {
+  white-space: pre-line;
+}
+.levelDetail:empty {
+  display: none;
+}
+@media (max-width: 730px) {
+  .levelBody {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .levelGrid {
+    gap: 3px;
+    font-size: 12px;
+  }
+  .levelGrid button {
+    min-height: 30px;
+  }
+}

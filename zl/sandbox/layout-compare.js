@@ -1,3 +1,4 @@
+import { levelPanel } from './layout-levels.js'
 import { layoutActions, replayLayout, compareLayouts } from './layout-run.js'
 
 const weather = { tick: '走一秒', rise: '涨水 500 L', fall: '退水 500 L' }
@@ -35,7 +36,9 @@ export function layoutCompare(root, site, original, leaky, pause, change) {
     follow = get('[data-follow]'),
     verdict = get('.layoutVerdict'),
     result = get('.layoutResult')
-  root.closest('.layoutBoard').append(result)
+  const panel = root.closest('.layoutBoard')
+  panel.append(result)
+  const levels = levelPanel(panel, site, original, leaky, pause, curves)
   let left = null,
     next,
     tail
@@ -61,6 +64,7 @@ export function layoutCompare(root, site, original, leaky, pause, change) {
     if (next) change(next, weather[next])
   }
   function render(log) {
+    if (tail !== log || !left) levels.clear()
     tail = log
     next = undefined
     follow.hidden = result.hidden = true
@@ -96,6 +100,7 @@ export function layoutCompare(root, site, original, leaky, pause, change) {
       }
       verdict.textContent = '水情和时长一致，见「同场试摆」。可继续调整部件，或回到起点再试。'
       result.hidden = false
+      levels.offer(left, log)
       result.querySelector('tbody').innerHTML = rows
         .map(
           ([key, name, unit]) =>

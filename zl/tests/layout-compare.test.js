@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { firstTrial } from '../skill-engine/workbench.js'
 import {
+  layoutLevels,
   appendLayoutAction,
   layoutActions,
   layoutLimit,
@@ -74,4 +75,35 @@ test('重放逐步验证，不接受空洞记录、伪造状态、越界外水�
   ])
     assert.throws(() => replayLayout(site, parts, false, bad))
   assert.throws(() => compare(a, ['tick', 'tick', 'deck>deck']), /第 3 步/)
+})
+
+test('49 种起点分开统计峰值与最终水量，替换板缝后出现反例，源记录不变', () => {
+  const before = structuredClone({ a, b, parts, site })
+  for (const leaky of [false, true]) {
+    const cases = [...layoutLevels(site, parts, false, a, b, leaky)]
+    assert.equal(new Set(cases.map((t) => 7 * t.inner + t.outer)).size, 49)
+    const valid = cases.filter((t) => !t.reason)
+    assert.equal(valid.length, 25)
+    assert.equal(valid.filter((t) => t.b.peak < t.a.peak).length, 14)
+    assert.equal(valid.filter((t) => t.b.peak > t.a.peak).length, leaky ? 1 : 0)
+    assert.match(cases[0].reason, /试摆第.*边界/)
+    const example = cases[40]
+    if (leaky) {
+      assert.equal(example.a.peak, 2718)
+      assert.equal(example.b.peak, 2725)
+      assert.equal(example.b.inner - example.a.inner, 7)
+    }
+    for (const { inner, outer, a: x, b: y } of valid) {
+      const expected = compareLayouts(site, { ...parts, inner, outer }, leaky, a, b)
+      assert.deepEqual(x, expected.a)
+      assert.deepEqual(y, expected.b)
+    }
+  }
+  assert.deepEqual({ a, b, parts, site }, before)
+})
+test('复验首先核对原始试摆与环境，不会把无效输入或错误操作解释为越界', () => {
+  for (const right of [[], ['tick'], ['beam'], [...b, 'unknown']])
+    assert.throws(() => [...layoutLevels(site, parts, false, a, right)])
+  assert.throws(() => [...layoutLevels(site, parts, false, [], [])], /时长/)
+  assert.throws(() => [...layoutLevels(site, parts, false, a, b, 1)], /板缝/)
 })

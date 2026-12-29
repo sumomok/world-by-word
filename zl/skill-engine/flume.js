@@ -56,7 +56,7 @@ export function adjustFlume(site, parts, state, action) {
     const delta = action === 'rise' ? 500 : -500
     // Give both experiments exactly the same external water exchange.
     if ([actual, reference].some((p) => p.outer + delta < 0 || p.outer + delta > capacity))
-      throw new Error('试验或对照的外河水量已到边界，无法同时调节 500 升。')
+      throw new RangeError('试验或对照的外河水量已到边界，无法同时调节 500 升。')
     return {
       ...state,
       exchange: state.exchange + delta,

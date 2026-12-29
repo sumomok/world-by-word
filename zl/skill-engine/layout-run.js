@@ -64,7 +64,7 @@ export function replayLayout(site, original, leaky, actions) {
     try {
       run = stepLayout(site, run, action)
     } catch (error) {
-      throw new Error('试摆第 ' + (index + 1) + ' 步 · ' + error.message)
+      throw new Error('试摆第 ' + (index + 1) + ' 步 · ' + error.message, { cause: error })
     }
     if (external.has(action)) schedule.push(action)
     if (action === 'tick') {
@@ -98,4 +98,26 @@ export function compareLayouts(site, original, leaky, left, right) {
   const next = mismatch < 0 ? a.schedule[b.schedule.length] : undefined
   const matched = mismatch < 0 && !next
   return { a, b, matched, next, mismatch }
+}
+
+// Validate the recorded experiment before changing any boundary conditions.
+// Yield one case at a time so that a long test can be cancelled between cells.
+export function* layoutLevels(site, original, leaky, left, right, testLeaky = leaky) {
+  const baseline = compareLayouts(site, original, leaky, left, right)
+  if (!baseline.matched || !baseline.a.seconds) throw new Error('请先完成两次相同水情和时长的试摆。')
+  for (let inner = 0; inner <= 6; inner++) {
+    for (let outer = 0; outer <= 6; outer++) {
+      const parts = { ...original, inner, outer }
+      let branch = 'A'
+      try {
+        const a = replayLayout(site, parts, testLeaky, left)
+        branch = 'B'
+        const b = replayLayout(site, parts, testLeaky, right)
+        yield { inner, outer, a, b }
+      } catch (error) {
+        if (!(error.cause instanceof RangeError)) throw error
+        yield { inner, outer, reason: branch + ' · ' + error.message }
+      }
+    }
+  }
 }
