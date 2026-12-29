@@ -1338,3 +1338,66 @@ dialog.modelView:has(.bench) {
 .commission button[hidden] {
   display: none;
 }
+.bench .flume {
+  background: #e5f1ef;
+  padding: 10px;
+  border-radius: 11px;
+}
+.flume summary {
+  color: #195d5d;
+  font-weight: 650;
+}
+.waterBox {
+  display: grid;
+  gap: 7px;
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 5px;
+}
+.waterLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.waterLine input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+}
+.waterChart svg {
+  background: #f9faf2;
+  width: 100%;
+  display: block;
+  border-radius: 9px;
+}
+.waterReadout {
+  font-variant-numeric: tabular-nums;
+  color: #164e51;
+  white-space: pre-line;
+}
+.waterNote {
+  color: #954e16;
+}
+.waterNote:empty {
+  display: none;
+}
+.waterBox button {
+  background: #fff;
+}
+@media (max-width: 400px) {
+  .waterBox .drawingButtons {
+    gap: 4px;
+  }
+  .waterBox {
+    font-size: 12px;
+  }
+}
+.waterForecast {
+  background: #fffefa;
+  border-radius: 9px;
+  padding: 7px 10px;
+}
+.waterForecast div {
+  white-space: pre-line;
+  line-height: 1.85;
+}

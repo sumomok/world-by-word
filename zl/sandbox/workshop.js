@@ -1,3 +1,4 @@
+import { flumePanel } from './flume-panel.js'
 import { commission } from './blueprints.js'
 import { experimentGuide } from './guide.js'
 import { notebook } from './notebook.js'
@@ -67,6 +68,7 @@ export function openBench(modal, world, scene, protect, build) {
  <div class="benchStatus" aria-live="polite"></div>
  <div class="benchCompare" hidden></div>
  <div class="drawingButtons"><button>记下对照</button><button>还原对照</button><button>重来</button></div>
+ <details class="flume"></details>
  <details class="commission"><summary>把试搭方案建到河谷</summary><div></div><button class="primary">确认建桥</button></details>
  <details class="guide"></details>
  <details class="notebook"></details>
@@ -80,6 +82,7 @@ export function openBench(modal, world, scene, protect, build) {
  </details>`
   const get = (s) => root.querySelector(s)
   const [pin, restore, reset] = get('.drawingButtons').querySelectorAll('button')
+  const water = flumePanel(get('.flume'), site, update)
   const clearGuide = experimentGuide(
     get('.guide'),
     site,
@@ -143,6 +146,7 @@ export function openBench(modal, world, scene, protect, build) {
   }
   toggle.onclick = () => {
     if (!stage.hidden) return leave()
+    water.stop()
     dialog.classList.add('modelView')
     stage.hidden = controls.hidden = false
     stage.prepend(canvas)
@@ -284,6 +288,7 @@ export function openBench(modal, world, scene, protect, build) {
           })
           .join('\n')
       : '先铺满当前桥面，再比较各地的承重和通航结果。'
+    if (!note) water.reset(parts)
     budget()
     clearGuide()
     showLessons(pinned, parts)

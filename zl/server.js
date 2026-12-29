@@ -19,6 +19,8 @@ const files = {
   '/lessons.js': 'skill-engine/lessons.js',
   '/notebook.js': 'sandbox/notebook.js',
   '/workshop.js': 'sandbox/workshop.js',
+  '/flume-panel.js': 'sandbox/flume-panel.js',
+  '/flume.js': 'skill-engine/flume.js',
   '/workbench.js': 'skill-engine/workbench.js',
   '/library.js': 'sandbox/library.js',
   '/engine.js': 'skill-engine/engine.js',
