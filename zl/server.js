@@ -1,3 +1,4 @@
+import { waterTurn } from './ai/water.js'
 import { experimentTurn } from './ai/experiment.js'
 import http from 'node:http'
 import { readFile } from 'node:fs/promises'
@@ -13,6 +14,7 @@ const files = {
   '/mockup.js': 'sandbox/mockup.js',
   '/scene.js': 'sandbox/scene.js',
   '/saves.js': 'sandbox/saves.js',
+  '/water-advice.js': 'skill-engine/water-advice.js',
   '/water-planner.js': 'skill-engine/water-planner.js',
   '/water-guide.js': 'sandbox/water-guide.js',
   '/water-skills.js': 'skill-engine/water-skills.js',
@@ -79,7 +81,14 @@ export function createServer({ ask } = {}) {
     if (!['127.0.0.1:' + port, 'localhost:' + port].includes(host))
       return reply(403, { error: '仅支持本机访问' })
     try {
-      const handler = url === '/api/plan' ? planTurn : url === '/api/experiment' ? experimentTurn : null
+      const handler =
+        url === '/api/plan'
+          ? planTurn
+          : url === '/api/experiment'
+            ? experimentTurn
+            : url === '/api/water'
+              ? waterTurn
+              : null
       if (handler && req.method === 'POST') {
         if (req.headers.origin !== 'http://' + host || req.headers['x-wbw'] !== 'valley')
           return reply(403, { error: '仅接受沙盘内的指令' })

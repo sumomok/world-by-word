@@ -7,7 +7,7 @@ const move = (a) => a === 'remove' || a === 'insert'
 const score = (goal, entry) =>
   goal === 'peak' ? -entry.peak : goal === 'store' ? entry.final : -entry.final
 
-function validate({ goal, seconds, tide, at }) {
+export function validateWaterOptions({ goal, seconds, tide, at }) {
   if (typeof goal !== 'string' || !Object.hasOwn(waterGoals, goal)) throw new Error('请选择水渠目标')
   if (![5, 10, 20].includes(seconds)) throw new Error('试验时长无效')
   if (!['none', 'rise', 'fall'].includes(tide) || !Number.isInteger(at) || at < 0 || at >= seconds)
@@ -16,7 +16,7 @@ function validate({ goal, seconds, tide, at }) {
 
 // Interventions happen immediately before each tick. Every trial receives
 // exactly the same tide, including the independent no-action baseline.
-function predict(site, parts, start, water, options, sequence) {
+export function predictWater(site, parts, start, water, options, sequence) {
   const { tide, at, seconds } = options
   const actions = []
   let state = start
@@ -51,11 +51,11 @@ function predict(site, parts, start, water, options, sequence) {
 }
 
 export function planWater(site, parts, water, options, records = []) {
-  validate(options)
+  validateWaterOptions(options)
   const { goal, seconds } = options
   const { state } = replayWater(site, parts, water)
   const idle = Array(seconds).fill('tick')
-  const baseline = predict(site, parts, state, water, options, idle)
+  const baseline = predictWater(site, parts, state, water, options, idle)
   const result = []
   const reasons = new Set()
   const best = new Map()
@@ -64,7 +64,7 @@ export function planWater(site, parts, water, options, records = []) {
   function consider(sequence, source) {
     let option
     try {
-      option = predict(site, parts, state, water, options, sequence)
+      option = predictWater(site, parts, state, water, options, sequence)
     } catch (e) {
       reasons.add(e.message)
       return null

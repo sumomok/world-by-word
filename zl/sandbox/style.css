@@ -1771,3 +1771,19 @@ dialog:has(.sitePicker) {
   height: 26px;
   cursor: ew-resize;
 }
+.waterAI > div {
+  margin-top: 8px;
+}
+.waterAI input {
+  padding: 9px;
+}
+.waterAI [role='status'] {
+  color: #1d5c40;
+  overflow-wrap: anywhere;
+}
+.waterAI [role='status']:empty {
+  display: none;
+}
+.waterAI .drawingButtons button {
+  background: #deeee4;
+}

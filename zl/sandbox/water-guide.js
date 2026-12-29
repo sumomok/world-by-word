@@ -1,3 +1,4 @@
+import { readAdvice, waterRequest } from './water-advice.js'
 import { waterGoals, describeSequence } from './water-skills.js'
 import { planWater, applyWaterPlan } from './water-planner.js'
 import { savedWaterSkills } from './water-notebook.js'
@@ -71,12 +72,54 @@ export function waterGuide(root, site, current, stop, apply) {
     <label hidden>时刻<select aria-label="外河变化时刻"></select></label>
     <div>从当前水位开始，比较不动挡板、最多两次抽插和已学技能。只在试验渠内推演。</div>
     <button class="primary">本地预演水渠</button>
+    <details class="waterAI" hidden>
+      <summary>请 DSH 帮我选方案</summary>
+      <div class="drawings">
+        <div>每次推荐请求一次模型，会使用本机额度。只发送偏好、当前水渠数值、条件和匿名候选，不发送笔记和技能名。</div>
+        <input aria-label="水渠方案偏好" maxlength="240" placeholder="例如，尽量多蓄水，但最多只抽一块"/>
+        <div class="drawingButtons"><button>DSH 推荐</button><button hidden>取消推荐</button></div>
+        <div role="status"></div>
+      </div>
+    </details>
     <div class="drawings waterResults" aria-live="polite"></div>
   </div>`
   const [goal, duration, tide, at] = root.querySelectorAll('select')
   const output = root.querySelector('.waterResults')
   for (const [k, v] of Object.entries(waterGoals)) node(goal, 'option', v).value = k
+  const ai = root.querySelector('.waterAI')
+  const preference = ai.querySelector('input'),
+    response = ai.querySelector('[role=status]')
+  const [ask, cancel] = ai.querySelectorAll('button')
+  let pending
+  function busy(on) {
+    ask.disabled = on
+    cancel.hidden = !on
+    const confirmation = output.querySelector('.waterChoice button')
+    if (confirmation) confirmation.disabled = on
+  }
+  function cancelAdvice() {
+    pending?.abort()
+    pending = null
+    busy(false)
+    response.textContent = ''
+  }
+  cancel.onclick = cancelAdvice
+  preference.oninput = cancelAdvice
+  root.closest('dialog').addEventListener('close', cancelAdvice, { once: true })
+  const channel = root.closest('.flume')
+  channel.addEventListener('toggle', () => {
+    if (!channel.open) cancelAdvice()
+  })
+  ai.ontoggle = () => {
+    if (!ai.open) cancelAdvice()
+  }
+  root.ontoggle = () => {
+    if (!root.open) cancelAdvice()
+  }
   function clear() {
+    cancelAdvice()
+    ask.onclick = null
+    ai.hidden = true
     output.replaceChildren()
   }
   function fields() {
@@ -139,8 +182,16 @@ export function waterGuide(root, site, current, stop, apply) {
           ).value = i),
       )
       const detail = node(output, 'div', '', 'waterChoice')
+      function stillCurrent() {
+        const fresh = current()
+        return (
+          JSON.stringify([fresh.parts, fresh.water, settings(), savedWaterSkills()]) ===
+          JSON.stringify([parts, water, options, records])
+        )
+      }
       function show() {
         detail.replaceChildren()
+        if (select.value === '') return
         const choice = rows[Number(select.value)]
         if (choice.source)
           node(
@@ -165,14 +216,8 @@ export function waterGuide(root, site, current, stop, apply) {
         node(detail, 'button', '确认推演 ' + options.seconds + ' 秒', 'primary').onclick = () => {
           try {
             stop()
-            const fresh = current(),
-              items = savedWaterSkills()
-            if (
-              JSON.stringify([fresh.parts, fresh.water, settings(), items]) !==
-              JSON.stringify([parts, water, options, records])
-            )
-              throw new Error('实验条件或技能已变，请重新预演。')
-            const next = applyWaterPlan(site, parts, water, options, items, choice)
+            if (!stillCurrent()) throw new Error('实验条件或技能已变，请重新预演。')
+            const next = applyWaterPlan(site, parts, water, options, records, choice)
             apply(next.water, next.flow)
             node(output, 'div', '已推进 ' + options.seconds + ' 秒。可在试验渠逐步撤回，河谷未改变。')
           } catch (e) {
@@ -180,8 +225,62 @@ export function waterGuide(root, site, current, stop, apply) {
           }
         }
       }
-      select.onchange = show
+      select.onchange = () => {
+        cancelAdvice()
+        show()
+      }
       show()
+      if (choices.length) {
+        ai.hidden = false
+        ask.onclick = async () => {
+          cancelAdvice()
+          const text = preference.value.trim()
+          if (!text) {
+            response.textContent = '请先写下你的取舍。'
+            preference.focus()
+            return
+          }
+          stop()
+          const controller = new AbortController()
+          pending = controller
+          busy(true)
+          response.textContent = '正在比较本地方案…'
+          try {
+            if (!stillCurrent()) return fail(new Error('实验条件或技能已变，请重新预演。'))
+            const res = await fetch('/api/water', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'X-WBW': 'valley' },
+              signal: controller.signal,
+              body: JSON.stringify(waterRequest(site, parts, water, options, rows, text)),
+            })
+            const data = await res.json()
+            if (pending !== controller) return
+            if (!stillCurrent()) return fail(new Error('实验条件或技能已变，请重新预演。'))
+            if (!res.ok) throw new Error(data.error || '规划服务暂不可用。')
+            const { index, reason } = readAdvice(data, rows.length)
+            for (const option of select.querySelectorAll('[value=""]')) option.remove()
+            if (index === null) {
+              const empty = node(select, 'option', '请手动选择方案')
+              empty.value = ''
+              empty.disabled = true
+              select.value = ''
+              response.textContent = '需要确认 · ' + reason
+            } else {
+              select.value = index
+              response.textContent = 'DSH 推荐 · ' + reason + ' 请核对下方方案再确认。'
+            }
+            show()
+          } catch (error) {
+            if (pending === controller)
+              response.textContent = '推荐未完成。' + error.message + ' 仍可手动选择。'
+          } finally {
+            if (pending === controller) {
+              pending = null
+              busy(false)
+            }
+          }
+        }
+      }
       if (learned.length) {
         const box = node(output, 'details', '')
         node(box, 'summary', '查看已学技能的表现')
