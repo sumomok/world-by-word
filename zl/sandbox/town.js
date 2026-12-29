@@ -1,0 +1,588 @@
+import * as T from 'three'
+import { towns, metrics, evaluateTown } from './towns.js'
+import { readPlan, mergePlan, examplePlan, townPrompt, arrangeLink } from './town-plan.js'
+import { modelFor, placedModels, exportGLB } from './town-kit.js'
+import { createTownScene } from './town-scene.js'
+
+const $ = (id) => document.getElementById(id)
+const el = (tag, text, cls = '') => {
+  const node = document.createElement(tag)
+  node.className = cls
+  if (text !== undefined) node.textContent = text
+  return node
+}
+function button(text, fn, cls = '') {
+  const b = el('button', text, cls)
+  b.onclick = fn
+  return b
+}
+function icon(name) {
+  const node = el('i')
+  node.dataset.lucide = name
+  return node
+}
+const icons = () => window.lucide?.createIcons()
+const same = (a, b) => a && b && a.x === b.x && a.z === b.z
+const address = (b) => 'ABCDEFG'[b.x] + (b.z + 1)
+const building = (id) => town.buildings.find((b) => b.id === id)
+const nameOf = (id) => building(id).name
+const scene = createTownScene($('board'), modelFor, choose)
+const key = () => 'wbw-town-1-' + town.id
+const histories = new Map()
+const cache = new Map()
+let town,
+  plan,
+  focus,
+  pick,
+  tab = 'catalog',
+  category,
+  preview,
+  controller,
+  trace = false
+function saved(t) {
+  town = t
+  if (cache.has(t.id)) return cache.get(t.id)
+  const starter = { version: 1, theme: t.id, buildings: t.starter }
+  try {
+    const raw = localStorage.getItem(key())
+    return readPlan(raw ?? starter, t.id)
+  } catch {
+    $('saveState').textContent = '已用示范布局，原存档未覆盖'
+    return readPlan(starter)
+  }
+}
+function setTown(t) {
+  controller?.abort()
+  controller = null
+  resetAsk()
+  plan = saved(t)
+  cache.set(t.id, plan)
+  if (!histories.has(t.id)) histories.set(t.id, [])
+  focus = pick = preview = null
+  trace = false
+  category = t.buildings[0].category
+  document.body.dataset.theme = t.id
+  document.querySelector('h1').textContent = t.name
+  $('subtitle').textContent = t.subtitle + ' · ' + t.buildings.length + ' 种建筑'
+  for (const b of $('themes').children) b.setAttribute('aria-pressed', String(b.dataset.id === t.id))
+  $('oasis').hidden = t.id !== 'dune'
+  $('code').value = ''
+  $('replace').checked = false
+  feedback('')
+  history.replaceState(null, '', '#' + t.id)
+  openTab('catalog')
+}
+function commit(value, remember = true) {
+  const next = readPlan(value, town.id)
+  if (remember) {
+    const stack = histories.get(town.id)
+    stack.push(plan)
+    if (stack.length > 32) stack.shift()
+  }
+  plan = next
+  cache.set(town.id, plan)
+  try {
+    localStorage.setItem(key(), JSON.stringify(plan))
+    $('saveState').textContent = '已保存到本机'
+  } catch {
+    $('saveState').textContent = '仅本页保留'
+  }
+  focus = pick = preview = null
+  feedback('')
+  render()
+}
+function showDialog(title, ...nodes) {
+  $('dialog').querySelector('h2').textContent = title
+  $('body').replaceChildren(...nodes)
+  $('dialog').showModal()
+}
+$('close').onclick = () => $('dialog').close()
+function options() {
+  const action = (name, list) =>
+    button(name, () => {
+      $('dialog').close()
+      commit({ ...plan, buildings: list })
+    })
+  showDialog(
+    town.name,
+    el('p', town.description),
+    el('p', '每个场景独立保存。替换后可撤销。'),
+    action('恢复示范聚落', town.starter),
+    action('清空地块，自由建造', []),
+  )
+}
+$('options').onclick = options
+$('mobileOptions').onclick = options
+$('undo').onclick = () => {
+  const prev = histories.get(town.id).pop()
+  if (prev) commit(prev, false)
+}
+$('home').onclick = () => scene.home()
+$('plus').onclick = () => scene.zoom(1.22)
+$('minus').onclick = () => scene.zoom(1 / 1.22)
+$('locate').onclick = () => {
+  const grid = el('div', undefined, 'grid')
+  for (let z = 0; z < 7; z++)
+    for (let x = 0; x < 7; x++) {
+      const p = { x, z }
+      const existing = plan.buildings.find((b) => same(b, p))
+      const b = button(
+        address(p),
+        () => {
+          $('dialog').close()
+          choose(x, z)
+        },
+        existing ? 'primary' : '',
+      )
+      b.title = existing ? nameOf(existing.id) : '空地'
+      grid.append(b)
+    }
+  showDialog('按坐标选址', el('p', '深色为已有建筑。列 A 至 G，行 1 至 7。'), grid)
+}
+const themes = ['waves', 'sun', 'mountain-snow', 'cloud']
+towns.forEach((t, i) => {
+  const b = button(t.name, () => setTown(t))
+  b.dataset.id = t.id
+  b.prepend(icon(themes[i]))
+  $('themes').append(b)
+})
+function openTab(next) {
+  tab = next
+  for (const b of document.querySelectorAll('[data-tab]')) {
+    const on = b.dataset.tab === tab
+    b.setAttribute('aria-pressed', String(on))
+    $(b.dataset.tab).hidden = !on
+  }
+  $('panel').scrollTop = 0
+  render()
+}
+for (const b of document.querySelectorAll('[data-tab]'))
+  b.onclick = () => {
+    preview = null
+    pick = null
+    openTab(b.dataset.tab)
+  }
+$('effects').onclick = () => {
+  trace = !trace
+  render()
+}
+function choose(x, z) {
+  if (preview) return
+  focus = { x, z }
+  const prev = plan.buildings.find((b) => same(b, focus))
+  if (prev && !pick && tab !== 'ai') {
+    category = building(prev.id).category
+    openTab('catalog')
+  } else render()
+}
+function stats(result) {
+  $('stats').replaceChildren()
+  metrics.forEach((k, i) => {
+    const div = el('div')
+    div.append(icon(['wheat', 'hammer', 'store', 'trees'][i]), el('small', k), el('b', result.total[k]))
+    const n = result.bonus[k]
+    if (n) div.append(el('em', (n > 0 ? '+' : '') + n))
+    div.title = '独立 ' + result.base[k] + '，联动 ' + n + '，合计 ' + result.total[k]
+    $('stats').append(div)
+  })
+  $('effects').querySelector('span').textContent = result.active.length + ' 联动'
+  $('effects').classList.toggle('active', trace)
+  $('effects').title = '切换联动连线'
+}
+function pills(values) {
+  const box = el('div', undefined, 'pill')
+  for (const [k, v] of Object.entries(values))
+    if (v) box.append(el('span', k + ' ' + (v > 0 ? '+' : '') + v, v < 0 ? 'negative' : ''))
+  return box
+}
+const thumbs = new Map()
+let studio
+function thumbnail(b) {
+  if (thumbs.has(b.id)) return thumbs.get(b.id)
+  if (!studio) {
+    const renderer = new T.WebGLRenderer({ alpha: true, antialias: true })
+    renderer.setSize(216, 182)
+    const world = new T.Scene()
+    const key = new T.DirectionalLight(0xffefd5, 2.15)
+    key.position.set(-3, 7, 4)
+    world.add(key, new T.HemisphereLight(0xfffcf4, 0xedd8c8, 1.85))
+    const cam = new T.OrthographicCamera(-1.19, 1.19, 1, -1, 0.1, 100)
+    studio = { renderer, world, cam }
+  }
+  const { renderer, world, cam } = studio
+  const model = modelFor(town.id, b)
+  world.add(model)
+  const bounds = new T.Box3().setFromObject(model)
+  const center = bounds.getCenter(new T.Vector3())
+  cam.position.copy(center).add(new T.Vector3(4, 3.3, 6))
+  cam.lookAt(center)
+  cam.updateMatrixWorld()
+  const size = bounds.applyMatrix4(cam.matrixWorldInverse).getSize(new T.Vector3())
+  cam.zoom = 2.04 / Math.max(size.y, size.x / 1.19)
+  cam.updateProjectionMatrix()
+  renderer.render(world, cam)
+  const data = renderer.domElement.toDataURL()
+  world.remove(model)
+  model.traverse((node) => {
+    node.geometry?.dispose()
+    node.material?.dispose()
+  })
+  thumbs.set(b.id, data)
+  return data
+}
+function linkCard(link, result) {
+  const active = result.active.find((a) => a.link === link)
+  const card = el('div', undefined, 'link' + (active ? '' : ' inactive'))
+  const head = el('div', undefined, 'detail')
+  head.append(el('h3', link.name), el('small', active ? '已联动' : '未联动'))
+  const detail = el('div', undefined, 'detail')
+  detail.append(
+    pills(link.bonus),
+    button(active ? '定位' : '试排', () => {
+      if (active) {
+        trace = true
+        focus = active.cells[0]
+        pick = preview = null
+        render()
+      } else {
+        try {
+          review(arrangeLink(plan, link.name, focus), link.name)
+        } catch (e) {
+          showDialog('无法试排', el('p', e.message))
+        }
+      }
+    }),
+  )
+  card.append(head, el('p', link.ids.map(nameOf).join(' + ')), el('p', link.effect), detail)
+  return card
+}
+function catalog(result) {
+  const filters = document.querySelector('.filters')
+  filters.replaceChildren()
+  for (const k of new Set(town.buildings.map((b) => b.category))) {
+    filters.append(
+      button(
+        k,
+        () => {
+          category = k
+          pick = preview = null
+          render()
+        },
+        category === k ? 'primary' : '',
+      ),
+    )
+  }
+  $('tiles').replaceChildren()
+  const shown = town.buildings.filter((b) => b.category === category)
+  const item = plan.buildings.find((b) => same(b, focus))
+  const selected = building(pick?.id ?? item?.id)
+  for (const b of shown) {
+    const node = button(b.name, () => {
+      preview = null
+      pick = pick?.id === b.id ? null : { id: b.id }
+      render()
+    })
+    const img = el('img')
+    img.alt = ''
+    img.src = thumbnail(b)
+    node.prepend(img)
+    node.setAttribute('aria-pressed', String(selected?.id === b.id))
+    $('tiles').append(node)
+  }
+  const info = $('info')
+  info.replaceChildren()
+  if (!selected || selected.category !== category) {
+    info.append(
+      el('h2', town.subtitle),
+      el('p', town.description),
+      el('p', '挑选建筑后点击地块预览。相邻八格内的建筑可以联动，三座可依次相连。'),
+    )
+    return
+  }
+  const title = el('div', undefined, 'detail')
+  title.append(el('h2', selected.name), pills(selected.base))
+  info.append(title, el('p', selected.effect))
+  for (const link of town.links.filter((l) => l.ids.includes(selected.id)))
+    info.append(linkCard(link, result))
+}
+function review(value, label) {
+  const checked = readPlan(value, town.id)
+  const result = evaluateTown(town, checked.buildings)
+  const before = evaluateTown(town, plan.buildings)
+  focus = pick = null
+  const changed = plan.buildings.filter(
+    (b) => !checked.buildings.some((c) => same(b, c) && JSON.stringify(b) === JSON.stringify(c)),
+  ).length
+  preview = {
+    plan: checked,
+    spot: checked.buildings.find(
+      (b) => !plan.buildings.some((c) => same(b, c) && JSON.stringify(c) === JSON.stringify(b)),
+    ),
+    label: label + ' · ' + checked.buildings.length + ' 座',
+    note: '替换或移除 ' + changed + ' 座 · 联动 ' + before.active.length + ' → ' + result.active.length,
+  }
+  render()
+}
+function place() {
+  return { ...pick, ...focus }
+}
+function render() {
+  const here = plan.buildings.find((b) => same(b, focus))
+  const target = focus && pick ? place() : null
+  const shape = target ? { ...building(pick.id), ...target } : null
+  const base = preview?.plan ?? plan
+  const visible = target ? mergePlan(plan, { ...plan, buildings: [target] }) : base
+  const result = evaluateTown(town, visible.buildings)
+  const lines = []
+  for (const { cells } of result.active) {
+    if (!trace && !cells.some((p) => same(p, focus) || same(p, preview?.spot))) continue
+    for (const [i, a] of cells.entries())
+      for (const b of cells.slice(i + 1))
+        if (Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z)) === 1) lines.push([a, b])
+  }
+  scene.update(town.id, placedModels(town, base), focus && { ...focus, preview: shape }, lines)
+  stats(result)
+  $('single').disabled = !here || !!preview
+  if ($('single').disabled) $('single').checked = false
+  $('undo').disabled = !histories.get(town.id).length || !!preview
+  $('locate').disabled = !!preview
+  actions(here, visible, result)
+  if (tab === 'catalog') catalog(result)
+  if (tab === 'links') {
+    const root = $('links')
+    root.replaceChildren(
+      el('h2', '联动 ' + result.active.length + ' / ' + town.links.length),
+      el('p', '相邻八格可连通，同一种效果只算一次。试排优先利用现有建筑，保留已有布局。'),
+    )
+    for (const link of town.links) root.append(linkCard(link, result))
+  }
+  icons()
+}
+function actions(here, visible, result) {
+  const bar = $('action')
+  bar.replaceChildren()
+  const describe = (title, note) => {
+    const box = el('div')
+    box.append(el('b', title))
+    if (note) box.append(el('small', note))
+    bar.append(box)
+  }
+  const clear = button('取消', () => {
+    pick = focus = preview = null
+    render()
+  })
+  bar.classList.toggle('idle', !preview && !pick && !focus)
+  if (preview) {
+    describe(preview.label, preview.note)
+    if (preview.spot) bar.append(button('近看', () => scene.inspect(preview.spot)))
+    bar.append(
+      clear,
+      button('应用图纸', () => commit(preview.plan), 'primary'),
+    )
+  } else if (pick && focus) {
+    const before = evaluateTown(town, plan.buildings)
+    const delta = metrics
+      .map((k) => [k, result.total[k] - before.total[k]])
+      .filter(([, v]) => v)
+      .map(([k, v]) => k + (v > 0 ? '+' : '') + v)
+    describe(address(focus) + ' · ' + nameOf(pick.id), delta.join(' ') || '效果不变')
+    bar.append(
+      clear,
+      button('旋转', () => {
+        pick.turn = ((pick.turn ?? 0) + 1) % 4
+        render()
+      }),
+      button(here ? '确认替换' : '确认建造', () => commit(visible), 'primary'),
+    )
+  } else if (pick) {
+    describe(nameOf(pick.id), '点选地块预览位置与收益')
+    bar.append(clear)
+  } else if (focus) {
+    const effects = result.active.filter((e) => e.cells.some((c) => same(c, focus)))
+    describe(
+      address(focus) + ' · ' + (here ? nameOf(here.id) : '空地'),
+      here ? effects.map((a) => a.link.name).join(' · ') || '未产生联动' : '选择建筑或用 AI 建模',
+    )
+    bar.append(clear)
+    if (here)
+      bar.append(
+        button('近看', () => scene.inspect(focus)),
+        button('旋转', () => {
+          pick = { ...here, turn: ((here.turn ?? 0) + 1) % 4 }
+          render()
+        }),
+        button('拆除', () =>
+          commit({ ...plan, buildings: plan.buildings.filter((b) => !same(b, focus)) }),
+        ),
+      )
+  } else {
+    describe(town.name + ' · ' + plan.buildings.length + ' 座', '点地块选址 · 拖动旋转 · 缩放查看细节')
+  }
+}
+function feedback(message, error = false) {
+  $('feedback').textContent = message
+  $('feedback').classList.toggle('error', error)
+  if (message) $('feedback').scrollIntoView({ block: 'nearest' })
+}
+function resetAsk() {
+  $('ask').textContent = $('provider').value === 'compatible' ? '接口生成' : 'dsh 生成'
+  $('provider').disabled = false
+}
+$('provider').onchange = resetAsk
+fetch('/api/town-provider')
+  .then((r) => r.json())
+  .then((config) => {
+    if (!config) return
+    const option = el('option', config.model + ' · ' + config.host)
+    option.value = 'compatible'
+    $('provider').append(option)
+    $('provider').hidden = false
+  })
+  .catch(() => {})
+function goalPrompt() {
+  return townPrompt(plan, $('goal').value, focus)
+}
+$('copy').onclick = async () => {
+  try {
+    const text = goalPrompt()
+    try {
+      await navigator.clipboard.writeText(text)
+      feedback('建模指令已复制。粘贴给其他模型，再把返回图纸填入上方。')
+    } catch {
+      const area = el('textarea')
+      area.rows = 10
+      area.value = text
+      showDialog('复制建模指令', area)
+      area.select()
+    }
+  } catch (e) {
+    feedback(e.message, true)
+  }
+}
+function dropPreview() {
+  if (preview) {
+    preview = null
+    render()
+  }
+  feedback('')
+}
+$('code').oninput = $('replace').onchange = dropPreview
+$('oasis').onclick = async () => {
+  try {
+    const data = await (await fetch('/oasis.json')).json()
+    if (town.id !== 'dune') return
+    $('code').value = JSON.stringify(data)
+    $('replace').checked = false
+    $('preview').click()
+  } catch {
+    feedback('示例读取失败。', true)
+  }
+}
+$('example').onclick = () => {
+  dropPreview()
+  const free = Array.from({ length: 49 }, (_, i) => ({ x: i % 7, z: Math.floor(i / 7) })).find(
+    (p) => !plan.buildings.some((b) => same(p, b)),
+  )
+  const p = focus ?? free ?? { x: 3, z: 3 }
+  $('code').value = JSON.stringify(examplePlan(town, p.x, p.z))
+  $('replace').checked = false
+  $('preview').click()
+}
+$('open').onclick = () => $('file').click()
+$('file').onchange = async () => {
+  const f = $('file').files[0]
+  $('file').value = ''
+  if (!f) return
+  dropPreview()
+  if (f.size > 131072) return feedback('文件太大，请使用街区图纸 JSON。', true)
+  try {
+    $('code').value = await f.text()
+    $('preview').click()
+  } catch {
+    feedback('读取文件失败。', true)
+  }
+}
+$('preview').onclick = () => {
+  dropPreview()
+  try {
+    const patch = readPlan($('code').value, town.id)
+    review(mergePlan(plan, patch, $('replace').checked), '图纸预览')
+    feedback('校验通过，预览未保存。' + preview.note + '。确认后再应用。')
+  } catch (e) {
+    feedback(e.message, true)
+  }
+}
+$('ask').onclick = async () => {
+  if (controller) {
+    controller.abort()
+    return
+  }
+  const stop = new AbortController()
+  const origin = plan
+  const query = $('goal').value
+  const cell = focus
+  const code = $('code').value
+  try {
+    goalPrompt()
+    dropPreview()
+    controller = stop
+    $('ask').textContent = '取消生成'
+    $('provider').disabled = true
+    feedback('模型正在设计…')
+    // Only the occupied sites and their catalogue IDs are needed by the model.
+    const layout = { ...plan, buildings: plan.buildings.map(({ id, x, z }) => ({ id, x, z })) }
+    const res = await fetch('/api/town', {
+      method: 'POST',
+      signal: stop.signal,
+      headers: { 'Content-Type': 'application/json', 'X-WBW': 'valley' },
+      body: JSON.stringify({ goal: query, plan: layout, focus: cell, provider: $('provider').value }),
+    })
+    const data = await res.json()
+    if (controller !== stop) return
+    if (!res.ok) throw Error(data.error || '生成失败。')
+    if (
+      plan !== origin ||
+      query !== $('goal').value ||
+      focus !== cell ||
+      code !== $('code').value ||
+      tab !== 'ai'
+    )
+      throw Error('设计条件已变化，已放弃旧方案。')
+    $('code').value = JSON.stringify(readPlan(data, town.id))
+    $('replace').checked = false
+    $('preview').click()
+  } catch (e) {
+    if (!stop.signal.aborted || controller === stop)
+      feedback(stop.signal.aborted ? '已取消生成。' : e.message, true)
+  } finally {
+    if (controller === stop) {
+      controller = null
+      resetAsk()
+    }
+  }
+}
+function download(data, type, name) {
+  const a = el('a')
+  a.href = URL.createObjectURL(new Blob([data], { type }))
+  a.download = name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000)
+}
+function selection() {
+  const item = plan.buildings.find((b) => same(b, focus))
+  return $('single').checked && item ? { ...plan, buildings: [item] } : plan
+}
+$('json').onclick = () => download(JSON.stringify(selection()), 'application/json', town.id + '.json')
+$('glb').onclick = async () => {
+  if (!plan.buildings.length) return feedback('请先建造或应用图纸。', true)
+  $('glb').disabled = true
+  const name = town.id
+  try {
+    download(await exportGLB(town, selection()), 'model/gltf-binary', name + '.glb')
+  } catch (e) {
+    feedback('导出失败。' + e.message, true)
+  } finally {
+    $('glb').disabled = false
+  }
+}
+setTown(towns.find((t) => t.id === location.hash.slice(1)) ?? towns[0])

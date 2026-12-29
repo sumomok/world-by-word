@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover" />
+    <title>四境营造 · 万言界</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/town.css" />
+    <script type="importmap">
+      { "imports": { "three": "/three.js" } }
+    </script>
+    <script src="/icons.js"></script>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/" title="返回河谷沙盘"
+        ><i data-lucide="landmark"></i><strong>四境营造</strong></a
+      >
+      <nav id="themes" aria-label="场景"></nav>
+      <div class="save">
+        <button id="mobileOptions" title="场景选项">场景选项</button
+        ><small id="saveState">本机保存</small
+        ><a href="/">返回河谷 <i data-lucide="arrow-up-right"></i></a>
+      </div>
+    </header>
+    <main>
+      <section class="map">
+        <canvas id="board" aria-label="三维聚落，点击空地选址，点击建筑查看详情"></canvas>
+        <div class="top">
+          <div id="stats"></div>
+          <button id="effects"><i data-lucide="network"></i><span></span></button>
+        </div>
+        <div class="tools">
+          <button id="undo" title="撤销"><i data-lucide="undo-2"></i></button>
+          <button id="home" title="重置视角"><i data-lucide="scan"></i></button>
+          <button id="plus" title="放大"><i data-lucide="plus"></i></button>
+          <button id="minus" title="缩小"><i data-lucide="minus"></i></button>
+          <button id="locate" title="按坐标选址"><i data-lucide="grid-3x3"></i></button>
+        </div>
+        <div id="action" aria-live="polite"></div>
+      </section>
+      <aside>
+        <div class="sectionHead">
+          <div>
+            <h1></h1>
+            <small id="subtitle"></small>
+          </div>
+          <button id="options" title="场景选项"><i data-lucide="ellipsis"></i></button>
+        </div>
+        <div class="tabs">
+          <button data-tab="catalog">建筑</button><button data-tab="links">联动</button
+          ><button data-tab="ai"><i data-lucide="sparkles"></i>AI 建模</button>
+        </div>
+        <div id="panel">
+          <section id="catalog">
+            <div class="filters"></div>
+            <div id="tiles"></div>
+            <article id="info"></article>
+          </section>
+          <section id="links" hidden></section>
+          <section id="ai" hidden>
+            <h2>用任意模型设计</h2>
+            <p>写下需求，复制包含现场和规则的指令，交给 Codex 或其他模型。也可直接用本机 dsh。</p>
+            <textarea
+              id="goal"
+              rows="3"
+              aria-label="建模需求"
+              maxlength="320"
+              placeholder="例如，设计一座双层亭，再配两座能产生联动的建筑。"
+            ></textarea>
+            <select hidden id="provider" aria-label="建模接口">
+              <option value="dsh">dsh</option>
+            </select>
+            <div class="row">
+              <button id="copy" class="primary"><i data-lucide="copy"></i>复制建模指令</button
+              ><button id="ask">dsh 生成</button>
+            </div>
+            <small>点击生成会将需求和布局发送给所选模型，可能计费。每次只请求一次。</small>
+            <h2>导入三维图纸</h2>
+            <textarea
+              id="code"
+              aria-label="图纸 JSON"
+              rows="4"
+              spellcheck="false"
+              placeholder="粘贴模型返回的 JSON，或载入示例"
+            ></textarea>
+            <div class="row compact">
+              <button id="oasis" hidden>穹顶商街</button><button id="example">双层亭示例</button
+              ><button id="open">打开文件</button
+              ><input hidden type="file" id="file" accept="application/json,.json" />
+            </div>
+            <label><input id="replace" type="checkbox" />替换整张地图，默认只改同坐标地块</label>
+            <button id="preview" class="primary full">校验并预览</button>
+            <div id="feedback" role="status"></div>
+            <h2>导出已保存的建筑</h2>
+            <label><input type="checkbox" id="single" disabled />只导出选中的一座建筑</label>
+            <div class="row"><button id="json">图纸 JSON</button><button id="glb">模型 GLB</button></div>
+          </section>
+        </div>
+      </aside>
+    </main>
+    <dialog id="dialog">
+      <div class="sectionHead">
+        <h2></h2>
+        <button id="close" title="关闭"><i data-lucide="x"></i></button>
+      </div>
+      <div id="body"></div>
+    </dialog>
+    <script type="module" src="/town.js"></script>
+  </body>
+</html>

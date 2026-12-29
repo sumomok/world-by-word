@@ -1,3 +1,5 @@
+import { townProvider } from './ai/town-provider.js'
+import { townTurn } from './ai/town.js'
 import { layoutTurn } from './ai/layout.js'
 import { waterTurn } from './ai/water.js'
 import { experimentTurn } from './ai/experiment.js'
@@ -8,6 +10,7 @@ import { HarnessError, status } from './ai/dsh.js'
 import { RequestError, planTurn } from './ai/agent.js'
 
 const handlers = new Map([
+  ['/api/town', townTurn],
   ['/api/plan', planTurn],
   ['/api/experiment', experimentTurn],
   ['/api/water', waterTurn],
@@ -15,6 +18,16 @@ const handlers = new Map([
 ])
 const files = {
   '/': 'sandbox/index.html',
+  '/oasis.json': 'skills/model-town/assets/oasis.json',
+  '/town': 'sandbox/town.html',
+  '/town.css': 'sandbox/town.css',
+  '/town.js': 'sandbox/town.js',
+  '/town-kit.js': 'sandbox/town-kit.js',
+  '/town-models.js': 'sandbox/town-models.js',
+  '/town-scene.js': 'sandbox/town-scene.js',
+  '/towns.js': 'skill-engine/towns.js',
+  '/town-plan.js': 'skill-engine/town-plan.js',
+  '/glb.js': 'node_modules/three/examples/jsm/exporters/GLTFExporter.js',
   '/style.css': 'sandbox/style.css',
   '/app.js': 'sandbox/app.js',
   '/assistant.js': 'sandbox/assistant.js',
@@ -136,15 +149,18 @@ export function createServer({ ask } = {}) {
         return
       }
       if (req.method !== 'GET' || handler) return reply(405, { error: '方法不支持' })
+      if (url === '/api/town-provider') return reply(200, townProvider())
       if (url === '/api/status') return reply(200, await status())
       const file = files[url]
       if (typeof file !== 'string') return res.writeHead(404).end()
       const data = await readFile(new URL(file, import.meta.url))
-      const type = file.endsWith('.html')
-        ? 'text/html'
-        : file.endsWith('.css')
-          ? 'text/css'
-          : 'text/javascript'
+      const type = file.endsWith('.json')
+        ? 'application/json'
+        : file.endsWith('.html')
+          ? 'text/html'
+          : file.endsWith('.css')
+            ? 'text/css'
+            : 'text/javascript'
       res.writeHead(200, { 'Content-Type': type + '; charset=utf-8' }).end(data)
     } catch (e) {
       if (res.destroyed) return

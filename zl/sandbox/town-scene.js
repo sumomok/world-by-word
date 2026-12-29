@@ -1,0 +1,743 @@
+import * as T from 'three'
+import { OrbitControls } from './orbit.js'
+
+// Each plot is three world units wide. The ground, overlays and picking plane
+// share this transform, even after resizing, rotating and zooming.
+const unit = 3
+const centre = (i) => (i - 3) * unit
+const key = (x, z) => x + z * 7
+const { PI, sin, cos } = Math
+const V = (...xyz) => new T.Vector3(...xyz)
+const palettes = {
+  river: {
+    sky: ['#fff4d2', '#c7e8d7', '#87cacc'],
+    sun: '#ffedc8',
+    bounce: '#a3cbb6',
+    plots: ['#b0cd79', '#b6d582', '#bfd985', '#b8d47c'],
+    road: '#e3cf96',
+    turf: '#95ba62',
+    cliff: '#97725b',
+    stratum: '#c09964',
+    rock: '#879280',
+    water: '#36b5b2',
+  },
+  dune: {
+    sky: ['#ffedc5', '#ffd19b', '#df936e'],
+    sun: '#ffe3b0',
+    bounce: '#edb090',
+    plots: ['#f2cc83', '#f5d28d', '#f2ce8f', '#efc581'],
+    road: '#dfac69',
+    turf: '#ecc070',
+    cliff: '#a55439',
+    stratum: '#d78146',
+    rock: '#c66c3d',
+    water: '#19bbbd',
+  },
+  snow: {
+    sky: ['#eaf7ff', '#c3e1ef', '#81a9ce'],
+    sun: '#fff0d8',
+    bounce: '#94b1ed',
+    plots: ['#e1f0fa', '#d5eaf6', '#e6f3fd', '#dcebf4'],
+    road: '#a9c4d8',
+    turf: '#bfdced',
+    cliff: '#536887',
+    stratum: '#7894ad',
+    rock: '#7384a0',
+    water: '#68c8e0',
+  },
+  sky: {
+    sky: ['#ffe5cc', '#e1d4eb', '#9188bf'],
+    sun: '#fff1e3',
+    bounce: '#c5a8e1',
+    plots: ['#acd9ab', '#c0e2b0', '#b1d8aa', '#b7dca6'],
+    road: '#f0d7b0',
+    turf: '#83bb91',
+    cliff: '#64628a',
+    stratum: '#9488a6',
+    rock: '#9287b1',
+    water: '#68daeb',
+  },
+}
+
+function backdrop(palette) {
+  const c = document.createElement('canvas')
+  c.width = 2
+  c.height = 512
+  const context = c.getContext('2d')
+  const gradient = context.createLinearGradient(0, 0, 0, c.height)
+  palette.sky.forEach((color, i) => gradient.addColorStop(i / 2, color))
+  context.fillStyle = gradient
+  context.fillRect(0, 0, c.width, c.height)
+  const texture = new T.CanvasTexture(c)
+  texture.colorSpace = T.SRGBColorSpace
+  return texture
+}
+
+function landscape(theme) {
+  const p = palettes[theme]
+  const snow = theme === 'snow',
+    river = theme === 'river',
+    sky = theme === 'sky',
+    dune = theme === 'dune'
+  const group = new T.Group()
+  // Deterministic scenery. A saved blueprint always has the same surroundings.
+  let seed = 4737
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  const pick = (values) => values[Math.floor(random() * values.length)]
+  const batches = new Map()
+  function shape(type) {
+    const rows = []
+    batches.set(type, rows)
+    return function add(color, x, y, z, w, h, d, ry = 0, rz = 0, rx = 0) {
+      const matrix = new T.Matrix4().compose(
+        V(x, y, z),
+        new T.Quaternion().setFromEuler(new T.Euler(rx, ry, rz, 'YXZ')),
+        V(w, h, d),
+      )
+      rows.push({ matrix, color })
+    }
+  }
+  const box = shape('box'),
+    stone = shape('stone'),
+    point = shape('point'),
+    pillar = shape('pillar')
+  const channel = shape('water')
+  const ground = shape('ground')
+  const dock = '#956041'
+  const pale = '#fffaf0'
+
+  // A cutaway with mineral seams and a narrow shoulder outside the build area.
+  ground(p.cliff, 0, -1.37, 0, 21.6, 1.55, 21.6)
+  ground(p.stratum, 0, -0.78, 0, 22.05, 0.68, 22.05)
+  ground(p.turf, 0, -0.41, 0, 22.35, 0.45, 22.35)
+  ground(p.road, 0, -0.177, 0, 21.02, 0.24, 21.02)
+  for (let i = 0; i < 7; i++)
+    for (let j = 0; j < 7; j++) {
+      const x = centre(i),
+        z = centre(j)
+      const left = river && i === 2,
+        right = river && i === 1,
+        front = river && j === 4,
+        back = river && j === 5
+      const w = left || right ? 2.6 : 2.83
+      const d = front || back ? 2.6 : 2.83
+      ground(pick(p.plots), x + (left - right) * 0.115, -0.063, z + (back - front) * 0.115, w, 0.126, d)
+      // Flecks of blossom, sand and cut stone give vacant sites a sense of scale.
+      for (let n = 0; n < 4; n++) {
+        const size = 0.07 + random() * 0.16
+        ground(
+          n === 0 ? p.turf : p.road,
+          x + random() * 2.25 - 1.125,
+          0.003,
+          z + random() * 2.25 - 1.125,
+          size,
+          0.006,
+          0.065,
+        )
+      }
+    }
+  function tree(x, z, size) {
+    const trunk = snow ? '#705444' : dock
+    pillar(trunk, x, 0.37 * size, z, 0.17 * size, 1.4 * size, 0.17 * size)
+    if (dune) {
+      for (let i = 0; i < 8; i++) {
+        const a = (i * PI) / 4
+        const r = 0.42 * size
+        stone(
+          i % 2 ? '#5ba555' : '#3d945f',
+          x + sin(a) * r,
+          1.12 * size,
+          z + cos(a) * r,
+          0.38 * size,
+          0.19 * size,
+          1.11 * size,
+          a,
+          0,
+          i % 2 ? 0.49 : -0.16,
+        )
+      }
+      stone(
+        '#a9592f',
+        x + 0.14 * size,
+        0.87 * size,
+        z + 0.08 * size,
+        0.25 * size,
+        0.33 * size,
+        0.25 * size,
+      )
+    } else if (snow) {
+      for (let n = 0; n < 3; n++) {
+        const r = size * (1.22 - 0.28 * n)
+        point(n === 1 ? '#227379' : '#1a606b', x, (0.56 + n * 0.39) * size, z, r, 0.99 * size, r)
+        point('#f1f8ff', x, (0.73 + n * 0.39) * size, z, r * 0.82, 0.85 * size, r * 0.82)
+      }
+    } else {
+      const tone = sky ? ['#fa8ea5', '#ffb1bc', '#fff1d5'] : ['#41956b', '#83b849', '#73a834']
+      for (let i = -1; i < 2; i++) {
+        const r = size * (i === 0 ? 1.14 : 0.83)
+        stone(
+          tone[i + 1],
+          x + i * size * 0.34,
+          (i === 0 ? 1.16 : 0.87) * size,
+          z + i * 0.11,
+          r,
+          r * (sky ? 0.71 : 1.09),
+          r,
+          random(),
+        )
+      }
+    }
+  }
+  function cloud(x, y, z, s) {
+    for (let i = -2; i <= 2; i++) {
+      const size = (1 - 0.21 * Math.abs(i)) * s
+      stone(
+        i % 2 ? '#fff8fd' : '#f6f6ff',
+        x + i * s * 0.45,
+        y + (i === 0 ? 0.35 : 0) * s,
+        z + random() * 0.42,
+        size * 1.4,
+        size,
+        size * 1.31,
+        i,
+      )
+    }
+  }
+  function peak(x, z, h) {
+    const tone = snow ? '#6b829e' : river ? '#649780' : p.rock
+    point(tone, x, h * 0.39 - 0.52, z, h * 0.85, h * 1.22, h * 0.82, 0.43)
+    if (snow) point('#f5fbff', x, h * 0.76 - 0.535, z, h * 0.37, h * 0.5, h * 0.36, 0.43)
+    if (river) stone('#639046', x, h * 0.59 - 0.52, z, h * 0.37, h * 0.45, h * 0.42)
+  }
+  for (const side of [-1, 1])
+    for (let i = -10; i <= 10; i++) {
+      for (const across of [false, true]) {
+        const a = side * (10.86 + random() * 0.44),
+          b = i + random() * 0.3
+        const [x, z] = across ? [a, b] : [b, a]
+        const n = 0.58 + random() * 0.82
+        const sink = random() * 1.11
+        if (sky) {
+          point(
+            i % 2 ? p.stratum : p.cliff,
+            x * 0.95,
+            -1.36 - sink,
+            z * 0.95,
+            n * 1.72,
+            2.4 + sink * 1.5,
+            n * 1.72,
+            0.25,
+            PI,
+          )
+        } else {
+          stone(pick([p.cliff, p.stratum, p.rock]), x, -0.85 - sink, z, n, n + sink, n, i)
+        }
+        if (i % 4 === 0 && Math.abs(i) < 10) {
+          tree(x, z, 0.7 + random() * (side === 1 ? 0.44 : 1.3))
+        } else if (random() < 0.73) {
+          const size = 0.5 + random() * 0.7
+          const color = river
+            ? pick(['#599450', '#93ba47', '#759751'])
+            : sky
+              ? pick(['#4f9675', '#b7bf77'])
+              : snow
+                ? '#f4faff'
+                : p.rock
+          stone(color, x, -0.18, z, size, size * 0.85, size)
+        }
+      }
+    }
+  if (river || snow) {
+    for (const [x, z, h] of [
+      [-10.8, -11, 3.3],
+      [-9.6, -11.25, 4.8],
+      [-8.3, -11, 2.7],
+      [9, -11.2, 2.7],
+      [10.6, -11.6, 4.1],
+      [11.6, -10.6, 2.8],
+    ])
+      peak(x, z, h)
+  }
+  if (snow) {
+    // A short ore railway runs along the ledge below the south face.
+    const iron = '#48576b'
+    for (let i = -20; i <= 20; i++) {
+      box('#82523d', i * 0.49, -0.84, 11.75, 0.205, 0.12, 1.42)
+      if (i % 4 === 0) {
+        box('#674533', i * 0.49, -1.47, 12.1, 0.24, 1.36, 0.24)
+        box(dock, i * 0.49, -1.34, 11.55, 0.16, 0.18, 1.55, 0, 0, 0.63)
+      }
+    }
+    for (const side of [-1, 1]) box(iron, 0, -0.755, 11.75 + side * 0.37, 20, 0.11, 0.095)
+    for (const x of [-7.7, -6.04, 5.42]) {
+      for (const side of [-1, 1])
+        for (const sign of [-1, 1])
+          pillar('#2f3642', x + 0.43 * side, -0.513, 11.75 + 0.38 * sign, 0.42, 0.13, 0.42, 0, 0, PI / 2)
+      box(iron, x, -0.182, 11.75, 1.47, 0.55, 0.99)
+      box('#bb5133', x, -0.162, 11.75, 1.48, 0.31, 1.04)
+      for (let i = 0; i < 5; i++)
+        stone(
+          i % 2 ? '#71829e' : '#394a61',
+          x + i * 0.225 - 0.43,
+          0.115,
+          11.75,
+          0.48,
+          0.34 + random() * 0.38,
+          0.68,
+          i,
+        )
+    }
+  }
+  if (river) {
+    // Two canals and cantilevered plank crossings on the pedestrian grid.
+    for (const horizontal of [true, false]) {
+      const coord = (along, offset = 0) => (horizontal ? [along, 4.5 + offset] : [-4.5 + offset, along])
+      const [x, z] = coord(0)
+      channel(p.water, x, -0.027, z, horizontal ? 22.4 : 0.65, 0.036, horizontal ? 0.65 : 22.4)
+      for (let i = 0; i < 7; i++) {
+        const t = centre(i)
+        if (i % 2 === 0) {
+          for (let n = -2; n <= 2; n++) {
+            const [u, v] = coord(t, n * 0.188)
+            box(
+              n % 2 ? '#bd8750' : '#d6a66c',
+              u,
+              0.077 - Math.abs(n) * 0.024,
+              v,
+              horizontal ? 0.81 : 0.17,
+              0.07,
+              horizontal ? 0.17 : 0.81,
+            )
+          }
+        }
+        const [u, v] = coord(t + 0.73, random() * 0.39 - 0.19)
+        channel('#bcf4e7', u, -0.005, v, horizontal ? 0.39 : 0.045, 0.01, horizontal ? 0.045 : 0.39)
+      }
+    }
+    channel(p.water, 0, -2.39, 0, 24.9, 0.52, 24.9)
+    for (let i = 0; i < 95; i++) {
+      const a = (random() - 0.5) * 23.6,
+        b = (random() > 0.5 ? -1 : 1) * (11.65 + random() * 0.65)
+      channel('#a0e2d0', i % 2 ? a : b, -2.12, i % 2 ? b : a, 0.11 + random() * 0.55, 0.018, 0.07)
+    }
+    for (const [x, z] of [
+      [-4.5, 11.17],
+      [11.17, 4.5],
+      [-4.5, -11.17],
+      [-11.17, 4.5],
+    ]) {
+      channel('#6ee0d8', x, -1.06, z, Math.abs(x) > 11 ? 0.5 : 0.69, 2.12, Math.abs(z) > 11 ? 0.5 : 0.69)
+      stone(pale, x * 1.03, -2.09, z * 1.03, 1.08, 0.48, 1.15)
+    }
+    // Moored sampans outside the play area.
+    for (const x of [-7.8, 5.65]) {
+      const z = 11.84
+      stone('#7e4b35', x, -2.04, z, 2.45, 0.56, 0.92)
+      box('#c78247', x, -1.84, z, 1.82, 0.07, 0.68)
+      pillar(dock, x, -1.07, z, 0.056, 1.48, 0.056)
+      for (let i = 0; i < 5; i++)
+        box(
+          i % 2 ? '#ffe0ab' : '#d45238',
+          x + 0.35 - i * 0.042,
+          -1.51 + 0.241 * i,
+          z,
+          0.83 - 0.098 * i,
+          0.238,
+          0.065,
+        )
+    }
+  }
+  if (dune) {
+    for (const x of [-9.7, 8.7]) {
+      for (let i = 0; i < 4; i++) {
+        const h = 1.2 + random() * 2.9
+        const u = x + i * 0.71
+        pillar(i % 2 ? p.rock : p.stratum, u, h * 0.5 - 1, -11.5, 1.63, h, 1.51, 0.46)
+        pillar('#f4b76b', u, h - 1, -11.5, 1.63, 0.15, 1.51, 0.46)
+      }
+    }
+    // Shallow oasis beyond the rim, edged by half-buried sandstone.
+    for (const [x, z] of [
+      [-11.25, 5.2],
+      [6.5, -11.25],
+      [11.46, 1.7],
+    ]) {
+      const horizontal = z < 0
+      pillar('#ebaf66', x, -1.18, z, horizontal ? 7 : 3, 1.95, horizontal ? 3 : 7)
+      pillar(p.water, x, -0.235, z, horizontal ? 6.2 : 2.42, 0.2, horizontal ? 2.42 : 6.2)
+      for (const side of [-1, 1])
+        tree(x + (horizontal ? 2.42 * side : -0.84), z + (horizontal ? -0.78 : 2.42 * side), 1.72)
+    }
+  }
+  if (sky) {
+    // A gold inlay around the floating terrace and hanging jade prisms.
+    for (const side of [-1, 1]) {
+      box('#eabe69', 0, -0.61, side * 11.1, 22.27, 0.108, 0.14)
+      box('#eabe69', side * 11.1, -0.61, 0, 0.14, 0.108, 22.27)
+      for (let i = -9; i <= 9; i += 3) {
+        const y = -1.41 + 0.24 * sin(i)
+        box('#edcd8a', i, y * 0.5 - 0.27, side * 11.28, 0.052, -y - 0.41, 0.05)
+        stone('#fbce7b', i, y + 0.08, side * 11.28, 0.36, 0.25, 0.36)
+        point('#52d7cb', i, y - 0.31, side * 11.28, 0.35, 0.84, 0.35, 0, PI)
+      }
+    }
+    for (const [x, y, z, s] of [
+      [-13, -0.3, 4, 1.7],
+      [10, 1, -12, 1.7],
+      [12.7, -1, 0, 2.2],
+      [-7, 2, -11.7, 2],
+      [-3, -2.6, 11.1, 2.1],
+      [7, -2, 10.8, 1.2],
+      [2, -2.8, 7, 3.4],
+    ])
+      cloud(x, y, z, s)
+    for (const [x, y, z] of [
+      [-12.8, 2, -3.5],
+      [12.15, 1.1, -6],
+    ]) {
+      point('#7b7fa6', x, y - 1, z, 3.1, 2.4, 3.1, 0.25, PI)
+      pillar('#a5cb87', x, y + 0.22, z, 2.66, 0.26, 2.66)
+      stone('#ffabb3', x, y + 1.33, z, 1.84, 1.24, 1.75)
+      pillar(dock, x, y + 0.74, z, 0.18, 1, 0.18)
+      for (let i = 0; i < 3; i++)
+        channel(i === 1 ? '#adffff' : p.water, x + i * 0.2 - 0.2, y - 2.06, z + 1.15, 0.19, 4.62, 0.22)
+      cloud(x, y - 4.47, z + 1, 1.18)
+    }
+  }
+  const shapes = {
+    box: () => new T.BoxGeometry(),
+    ground: () => new T.BoxGeometry(),
+    stone: () => new T.DodecahedronGeometry(0.5),
+    pillar: () => new T.CylinderGeometry(0.5, 0.5, 1, 8),
+    point: () => new T.ConeGeometry(0.5, 1, 7),
+    water: () => new T.BoxGeometry(),
+  }
+  const mat = new T.MeshStandardMaterial({ flatShading: true, roughness: 0.91 })
+  batches.forEach((rows, type) => {
+    if (!rows.length) return
+    const mesh = new T.InstancedMesh(shapes[type](), mat, rows.length)
+    rows.forEach(({ matrix, color }, i) => {
+      mesh.setMatrixAt(i, matrix)
+      mesh.setColorAt(i, new T.Color(color))
+    })
+    mesh.receiveShadow = true
+    mesh.castShadow = type !== 'ground' && type !== 'water'
+    group.add(mesh)
+  })
+  return group
+}
+
+// Only dispose resources owned by this tree. The landscape shares a material
+// across its instanced batches, while each plot owns its generated model.
+function release(tree) {
+  if (!tree) return
+  tree.removeFromParent()
+  const objects = new Set()
+  tree.traverse((o) => {
+    if (o.isInstancedMesh) objects.add(o)
+    if (o.geometry) objects.add(o.geometry)
+    if (o.material) for (const m of [o.material].flat()) objects.add(m)
+  })
+  for (const o of objects) o.dispose()
+}
+function marker(color, opacity) {
+  const group = new T.Group()
+  const face = new T.Mesh(
+    new T.PlaneGeometry(2.85, 2.85),
+    new T.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }),
+  )
+  face.rotation.x = -PI / 2
+  face.position.y = 0.105
+  group.add(face)
+  const edge = new T.MeshBasicMaterial({
+    color,
+    depthTest: false,
+    depthWrite: false,
+    transparent: true,
+    opacity: 0.94,
+  })
+  const rim = edge.clone()
+  rim.color.set('#12564c')
+  const geometry = new T.BoxGeometry(0.62, 0.055, 0.11)
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1]) {
+      for (const vertical of [true, false]) {
+        const arm = new T.Mesh(geometry, edge)
+        arm.rotation.y = vertical ? PI / 2 : 0
+        arm.position.set(sx * (vertical ? 1.39 : 1.14), 0.135, sz * (vertical ? 1.14 : 1.39))
+        arm.renderOrder = 6
+        const base = arm.clone()
+        base.material = rim
+        base.scale.set(1.15, 1.25, 2)
+        base.renderOrder = 5
+        group.add(base, arm)
+      }
+    }
+  group.visible = false
+  return group
+}
+
+// Show only the gap between neighbouring plots. Links are independent of the
+// model geometry and do not change the raycast target or obscure its roof.
+function linkPaths(lines) {
+  const group = new T.Group()
+  const seen = new Set()
+  const mat = (color, opacity) =>
+    new T.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false })
+  const ink = mat('#095348', 0.95),
+    glow = mat('#ffef9a', 1)
+  const line = new T.BoxGeometry(1, 1, 1)
+  const node = new T.SphereGeometry(0.113, 10, 6)
+  for (const [a, b] of lines) {
+    const signature = [key(a.x, a.z), key(b.x, b.z)].sort().join(':')
+    if (seen.has(signature)) continue
+    seen.add(signature)
+    const x = (centre(a.x) + centre(b.x)) / 2,
+      z = (centre(a.z) + centre(b.z)) / 2
+    const dx = a.x - b.x,
+      dz = a.z - b.z
+    const angle = Math.atan2(dz, dx)
+    const span = 0.95 * Math.hypot(dx, dz)
+    for (const m of [ink, glow]) {
+      const mesh = new T.Mesh(line, m)
+      mesh.scale.set(span, 0.04, m === ink ? 0.255 : 0.105)
+      mesh.position.set(x, 0.26, z)
+      mesh.rotation.y = -angle
+      mesh.renderOrder = m === ink ? 2 : 3
+      group.add(mesh)
+    }
+    for (const side of [-1, 1]) {
+      const dot = new T.Mesh(node, glow)
+      dot.position.set(x + side * 0.475 * dx, 0.26, z + side * 0.475 * dz)
+      dot.renderOrder = 4
+      const ring = dot.clone()
+      ring.material = ink
+      ring.scale.setScalar(1.55)
+      ring.renderOrder = 2
+      group.add(ring, dot)
+    }
+  }
+  return group
+}
+
+export function createTownScene(canvas, makeModel, onCell) {
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false })
+  const scene = new T.Scene()
+  const camera = new T.OrthographicCamera(-18, 18, 14, -14, 0.1, 128)
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = T.PCFSoftShadowMap
+  renderer.shadowMap.autoUpdate = false
+  const sun = new T.DirectionalLight(0xffedca, 2.18)
+  sun.castShadow = true
+  sun.position.set(-13, 25, 11)
+  sun.shadow.mapSize.set(2048, 2048)
+  sun.shadow.bias = -0.00026
+  sun.shadow.normalBias = 0.019
+  Object.assign(sun.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18, near: 1, far: 64 })
+  sun.shadow.camera.updateProjectionMatrix()
+  const ambient = new T.HemisphereLight(0xfffbf5, 0xcae0c3, 1.65)
+  const focusMark = marker('#ffdd65', 0.32),
+    hoverMark = marker('#fffbec', 0.2)
+  scene.add(sun, ambient, focusMark, hoverMark)
+  const controls = new OrbitControls(camera, canvas)
+  controls.minPolarAngle = 0.08
+  controls.maxPolarAngle = 1.31
+  controls.minZoom = 0.76
+  controls.maxZoom = 5
+  controls.maxTargetRadius = 13
+  controls.screenSpacePanning = false
+  controls.zoomToCursor = true
+  controls.zoomSpeed = 1.17
+
+  let frame = 0,
+    disposed = false
+  // With static lighting and no idle loop the board costs no frames while a
+  // player reads the skill text or edits a blueprint.
+  function draw() {
+    if (disposed || frame) return
+    frame = requestAnimationFrame(() => {
+      frame = 0
+      renderer.render(scene, camera)
+    })
+  }
+  function home() {
+    controls.target.set(0, -0.65, 0)
+    camera.position.set(21, 36, 35)
+    camera.zoom = 1
+    camera.updateProjectionMatrix()
+    controls.update()
+    draw()
+  }
+  function inspect({ x, z }) {
+    const target = plots.get(key(x, z))?.model
+    const h = target ? new T.Box3().setFromObject(target).max.y : 2
+    controls.target.set(centre(x), h * 0.45, centre(z))
+    camera.position.copy(controls.target).add(V(18, 19, 37))
+    camera.zoom = 4.5
+    camera.updateProjectionMatrix()
+    controls.update()
+    draw()
+  }
+  function zoom(factor) {
+    camera.zoom = T.MathUtils.clamp(camera.zoom * factor, controls.minZoom, controls.maxZoom)
+    camera.updateProjectionMatrix()
+    controls.update()
+    draw()
+  }
+  function resize() {
+    const { clientWidth: w, clientHeight: h } = canvas
+    if (!w || !h) return
+    // Leave headroom for the readings above the board and the action bar below.
+    const height = Math.max(h < 480 ? 35 : 31.6, ((w < 520 ? 39 : 36.8) * h) / w)
+    const width = (height * w) / h
+    Object.assign(camera, { top: height / 2, bottom: -height / 2, left: -width / 2, right: width / 2 })
+    camera.updateProjectionMatrix()
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2, Math.sqrt(3200000 / (w * h))))
+    renderer.setSize(w, h, false)
+    draw()
+  }
+  const observer = new ResizeObserver(resize)
+  observer.observe(canvas)
+  controls.addEventListener('change', draw)
+  resize()
+  home()
+
+  let theme, terrain, links, ghost
+  const plots = new Map()
+  function place(x, z, building, preview = false) {
+    const model = makeModel(theme, building)
+    model.position.set(centre(x), 0, centre(z))
+    model.userData.plot = { x, z }
+    model.traverse((o) => {
+      if (!o.isMesh) return
+      o.castShadow = !preview
+      o.receiveShadow = true
+      if (preview)
+        for (const m of [o.material].flat()) {
+          m.transparent = true
+          m.opacity = 0.55
+          m.depthWrite = false
+        }
+    })
+    scene.add(model)
+    return model
+  }
+  function update(themeId, items, focus, lines = []) {
+    if (disposed) return
+    const changed = themeId !== theme
+    if (changed) {
+      theme = themeId
+      const palette = palettes[theme]
+      release(terrain)
+      scene.background?.dispose()
+      scene.background = backdrop(palette)
+      sun.color.set(palette.sun)
+      ambient.groundColor.set(palette.bounce)
+      terrain = landscape(theme)
+      scene.add(terrain)
+      home()
+    }
+    const live = new Set()
+    for (const { x, z, building } of items) {
+      const id = key(x, z)
+      live.add(id)
+      const signature = JSON.stringify(building)
+      let entry = plots.get(id)
+      if (changed || entry?.signature !== signature) {
+        release(entry?.model)
+        entry = { signature, model: place(x, z, building) }
+        plots.set(id, entry)
+      }
+      entry.model.visible = !(focus?.preview && focus.x === x && focus.z === z)
+    }
+    for (const [id, entry] of plots)
+      if (!live.has(id)) {
+        release(entry.model)
+        plots.delete(id)
+      }
+    release(links)
+    links = linkPaths(lines)
+    scene.add(links)
+    release(ghost)
+    ghost = null
+    hoverMark.visible = false
+    focusMark.visible = !!focus
+    if (focus) {
+      focusMark.position.set(centre(focus.x), 0, centre(focus.z))
+      if (focus.preview) ghost = place(focus.x, focus.z, focus.preview, true)
+    }
+    renderer.shadowMap.needsUpdate = true
+    draw()
+  }
+
+  const ray = new T.Raycaster(),
+    plane = new T.Plane(V(0, 1, 0), 0)
+  function hit(e) {
+    const r = canvas.getBoundingClientRect()
+    if (!r.width || !r.height) return
+    camera.updateMatrixWorld()
+    ray.setFromCamera(
+      new T.Vector2((2 * (e.clientX - r.left)) / r.width - 1, 1 - (2 * (e.clientY - r.top)) / r.height),
+      camera,
+    )
+    const candidates = []
+    for (const { model } of plots.values()) if (model.visible) candidates.push(model)
+    if (ghost) candidates.push(ghost)
+    let obj = ray.intersectObjects(candidates, true)[0]?.object
+    while (obj) {
+      if (obj.userData.plot) return obj.userData.plot
+      obj = obj.parent
+    }
+    const point = ray.ray.intersectPlane(plane, V())
+    if (point && Math.abs(point.x) < 10.5 && Math.abs(point.z) < 10.5)
+      return { x: Math.round(point.x / unit) + 3, z: Math.round(point.z / unit) + 3 }
+  }
+  let start = null
+  const abort = new AbortController()
+  const listen = (type, func) => canvas.addEventListener(type, func, { signal: abort.signal })
+  function clearHover() {
+    hoverMark.visible = false
+    canvas.style.cursor = start ? 'grabbing' : 'grab'
+    draw()
+  }
+  listen('pointerdown', (e) => {
+    start = e.isPrimary && e.button === 0 ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null
+    clearHover()
+  })
+  listen('pointercancel', () => {
+    start = null
+    clearHover()
+  })
+  listen('pointerleave', clearHover)
+  listen('pointermove', (e) => {
+    if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 6) start = null
+    if (e.buttons || e.pointerType === 'touch') return
+    const p = hit(e)
+    hoverMark.visible = !!p
+    if (p) hoverMark.position.set(centre(p.x), 0, centre(p.z))
+    canvas.style.cursor = p ? 'pointer' : 'grab'
+    draw()
+  })
+  listen('pointerup', (e) => {
+    const tap = start?.id === e.pointerId && Math.hypot(e.clientX - start.x, e.clientY - start.y) <= 6
+    start = null
+    clearHover()
+    if (!tap) return
+    const p = hit(e)
+    if (p) onCell(p.x, p.z)
+  })
+  function dispose() {
+    disposed = true
+    if (frame) cancelAnimationFrame(frame)
+    observer.disconnect()
+    abort.abort()
+    controls.removeEventListener('change', draw)
+    controls.dispose()
+    scene.background?.dispose()
+    sun.shadow.dispose()
+    release(scene)
+    plots.clear()
+    renderer.dispose()
+  }
+  return { update, home, zoom, inspect, dispose }
+}

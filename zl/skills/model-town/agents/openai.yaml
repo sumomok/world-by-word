@@ -1,0 +1,4 @@
+interface:
+  display_name: "万言界建筑建模"
+  short_description: "为四种聚落设计可复用的三维建筑图纸，验证构件尺寸与相邻联动"
+  default_prompt: "使用 $model-town 设计一组带联动的水乡建筑并验证图纸。"
