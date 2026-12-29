@@ -9,6 +9,10 @@ export function reviseBuilding(original, index, action) {
   let selected = index
   if (action.kind !== 'add' && !current) throw Error('请选择已有构件。')
   switch (action.kind) {
+    case 'land':
+      if (action.building.parts.length !== parts.length) throw Error('构件组已变化，请重新检查。')
+      updated.parts = action.building.parts
+      break
     case 'set':
       parts[index] = [...action.row]
       break

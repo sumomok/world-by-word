@@ -67,6 +67,7 @@ const files = {
   '/towns.js': 'skill-engine/towns.js',
   '/town-design.js': 'skill-engine/town-design.js',
   '/town-revision.js': 'sandbox/town-revision.js',
+  '/town-landing.js': 'sandbox/town-landing.js',
   '/town-editor.js': 'sandbox/town-editor.js',
   '/town-selection.js': 'sandbox/town-selection.js',
   '/town-designer.js': 'sandbox/town-designer.js',

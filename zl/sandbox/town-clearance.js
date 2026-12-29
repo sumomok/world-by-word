@@ -1,5 +1,7 @@
 import * as T from 'three'
 import { modelFor } from './town-kit.js'
+import { hasMotion } from './town-motion.js'
+import { landing } from './town-landing.js'
 
 // A sampled crossing of two surface meshes is evidence to inspect. A shaft
 // seated in its bearing or a paddle entering water may be intentional.
@@ -321,19 +323,21 @@ function nearestSupport(group, fixed, objects, budget) {
 
 // This check measures geometric contact. Each row acts
 // as one assembly. Intentional levitation and fully enclosed parts need review.
-export function* assemblyScan(plan, report, town) {
+export function* assemblyScan(plan, report, town, { drops = false } = {}) {
+  const sweepBudget = { nodes: 1800000, pairs: 250000 }
   const budget = { remaining: 5000000 }
   const style = plan.style ?? 'storybook'
   for (const [index, b] of plan.buildings.entries()) {
     if (!b.parts?.length) continue
+    let moving = !!b.rotors
     const objects = [null],
       groups = []
     if (!b.replace) {
       const base = town?.buildings.find((x) => x.id === b.id)
       if (!base || town.id !== plan.theme) throw Error('装配检查需要匹配当前场景的建筑清单。')
-      objects[0] = modelTree(
-        modelFor(plan.theme, { ...base, style, variant: b.variant, accent: b.accent }),
-      )
+      const model = modelFor(plan.theme, { ...base, style, variant: b.variant, accent: b.accent })
+      if (drops && hasMotion(model)) moving = true
+      objects[0] = modelTree(model)
     }
     const support = new Set(objects[0] ? [0] : [])
     const count = b.parts.length
@@ -364,14 +368,17 @@ export function* assemblyScan(plan, report, town) {
       loose.delete(i)
       const group = new Set([i])
       yield* grow(group)
-      groups.push(
-        nearestSupport(
-          [...group].sort((a, b) => a - b),
-          support,
-          objects,
-          budget,
-        ),
+      const issue = nearestSupport(
+        [...group].sort((a, b) => a - b),
+        support,
+        objects,
+        budget,
       )
+      if (drops)
+        issue.drop = moving
+          ? { reason: '含有运动机构，请手动调整并复核运转。' }
+          : landing(issue.parts, support, objects, sweepBudget)
+      groups.push(issue)
     }
     report.push({
       building: index + 1,
@@ -381,4 +388,27 @@ export function* assemblyScan(plan, report, town) {
       groups,
     })
   }
+}
+
+// Run the ordinary contact check on the proposed position too. A triangle
+// may just graze a slanted surface between integer centimetres. Expose a
+// draft only when every moved part has a path to an anchored surface.
+export function landedBuilding(plan, site, issue, town) {
+  const building = plan.buildings[site]
+  const cm = issue.drop?.cm
+  if (!Number.isInteger(cm) || cm <= 0) throw Error(issue.drop?.reason ?? '此组无法整厘米落位。')
+  const parts = building.parts.map((row, i) => {
+    if (!issue.parts.includes(i + 1)) return row
+    const moved = [...row]
+    moved[3] -= cm
+    if (moved[3] < 0) throw Error('落位后底高越界。')
+    return moved
+  })
+  const next = { ...building, parts }
+  const report = []
+  for (const _ of assemblyScan({ ...plan, buildings: [next] }, report, town)) {
+  }
+  if (report[0].groups.some((g) => g.parts.some((n) => issue.parts.includes(n))))
+    throw Error('复检未接上支撑面，请手动调整。')
+  return next
 }

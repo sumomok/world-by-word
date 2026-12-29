@@ -95,19 +95,43 @@ try {
     const { assemblyScan } = await import('../../../sandbox/town-clearance.js')
     const buildings = []
     const town = towns.find((t) => t.id === plan.theme)
-    for (const _ of assemblyScan(plan, buildings, town)) {
+    for (const _ of assemblyScan(plan, buildings, town, { drops: true })) {
     }
     console.log(
       JSON.stringify(
         {
           style: plan.style ?? 'storybook',
           buildings,
-          note: '按静止姿态检查网格表面与地面的连接，容差 0.01 厘米。同一构件作为整体。groups 为未连到地面的构件组。from 和 to 指最近的两个构件序号，ground 为地面，base 为默认模型。pointsCm 是整栋旋转前的局部坐标，gapCm 为表面间距。完全内嵌和悬浮装饰需人工判断。不判断承重或运动间隙。',
+          note: '按静止姿态检查网格表面与地面的连接，容差 0.01 厘米。同一构件作为整体。groups 为未连到地面的构件组。from 和 to 指最近的两个构件序号，ground 为地面，base 为默认模型。pointsCm 是整栋旋转前的局部坐标，gapCm 为表面间距。drop.cm 是可试落的竖直距离，drop.reason 说明无法试落的原因。完全内嵌和悬浮装饰需人工判断。不判断承重或运动间隙。',
         },
         null,
         2,
       ),
     )
+  } else if (mode === 'drop') {
+    const [look, ...extra] = process.argv.slice(6)
+    if (!/^[A-G][1-7]$/i.test(option ?? '') || !/^[1-9]\d?$/.test(style ?? '') || extra.length)
+      throw Error('请指定地块和构件序号，例如 drop draft.json A1 2 real。')
+    const source = load(file)
+    const plan = readPlan(look ? { ...source, style: look } : source)
+    const site = plan.buildings.findIndex((b) => 'ABCDEFG'[b.x] + (b.z + 1) === option.toUpperCase())
+    if (site < 0 || !plan.buildings[site].parts?.[Number(style) - 1])
+      throw Error('地块或构件序号不存在。')
+    const { assemblyScan, landedBuilding } = await import('../../../sandbox/town-clearance.js')
+    const town = towns.find((t) => t.id === plan.theme)
+    const report = []
+    for (const _ of assemblyScan({ ...plan, buildings: [plan.buildings[site]] }, report, town, {
+      drops: true,
+    })) {
+    }
+    const issue = report[0].groups.find((g) => g.parts.includes(Number(style)))
+    if (!issue) throw Error('此构件已接地。')
+    const moved = landedBuilding(plan, site, issue, town)
+    const result = readPlan({
+      ...plan,
+      buildings: plan.buildings.map((b, i) => (i === site ? moved : b)),
+    })
+    console.log(JSON.stringify(result))
   } else if (mode === 'sweep') {
     const plan = load(file)
     if (option) plan.style = option
@@ -157,7 +181,7 @@ try {
     )
   } else
     throw Error(
-      'prompt <river|dune|snow|sky|existing.json> [goal] [storybook|tech|real] 或 exhibit <river|dune|snow|sky> [storybook|tech|real] 或 parts [形状] 或 check proposed.json [existing.json] 或 expand proposed.json 或 fit proposed.json [storybook|tech|real] 或 sweep proposed.json [storybook|tech|real] 或 glb proposed.json new.glb [storybook|tech|real] [--base original.json] [--plot A1] [--animated]',
+      'prompt <river|dune|snow|sky|existing.json> [goal] [storybook|tech|real] 或 exhibit <river|dune|snow|sky> [storybook|tech|real] 或 parts [形状] 或 check proposed.json [existing.json] 或 expand proposed.json 或 fit proposed.json [storybook|tech|real] 或 drop proposed.json A1 2 [storybook|tech|real] 或 sweep proposed.json [storybook|tech|real] 或 glb proposed.json new.glb [storybook|tech|real] [--base original.json] [--plot A1] [--animated]',
     )
 } catch (e) {
   console.error(e.message)

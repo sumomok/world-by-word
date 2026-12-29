@@ -1944,3 +1944,24 @@ body[data-phase='night'] #photoSize[aria-pressed='true']{
 #peMore:not([hidden]) ~ #pePreview {
   margin-left: auto;
 }
+
+#body .fitIssue {
+  align-items: center;
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--border);
+}
+#body .fitIssue .pairJump {
+  flex: 1 0 100%;
+  width: 100%;
+}
+#body .fitIssue small {
+  flex-basis: 100%;
+  color: #744522;
+}
+#body .fitIssue .trialDrop {
+  background: var(--green);
+  color: white;
+}
+#body .fitIssue .trialDrop:hover:not(:disabled) {
+  background: #124d41;
+}

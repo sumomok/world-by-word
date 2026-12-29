@@ -66,7 +66,19 @@ const layout = `
   </div>
 </footer>`
 
-export function openEditor({ town, style, phase, plan, source, site, index, check, showDialog, apply }) {
+export function openEditor({
+  town,
+  style,
+  phase,
+  plan,
+  source,
+  site,
+  index,
+  trial,
+  check,
+  showDialog,
+  apply,
+}) {
   const root = document.createElement('div')
   root.className = 'partEditor'
   root.innerHTML = layout
@@ -74,6 +86,8 @@ export function openEditor({ town, style, phase, plan, source, site, index, chec
   const history = revisions(plan, check)
   const getBuilding = () => history.current.plan.buildings[history.current.site]
   if (site >= 0) history.select(site, plan.buildings[site].parts ? (index ?? 0) : -1)
+  if (trial) history.revise({ kind: 'land', building: trial.building })
+  const landed = trial ? history.current.plan : null
   let isolate = false,
     lighting = phase,
     invalid = false,
@@ -188,6 +202,16 @@ export function openEditor({ town, style, phase, plan, source, site, index, chec
       : full
         ? '已达构件上限，移除后可新增。'
         : '正面朝 +Z，转角绕 Y 轴。'
+    if (landed && history.current.plan === landed && site === history.current.site) {
+      $('Summary').textContent =
+        '已接地 · ' + trial.issue.parts.length + ' 件 ↓' + trial.issue.drop.cm + ' cm'
+      $('Binding').textContent =
+        '第 ' +
+        trial.issue.parts.join('、') +
+        ' 件已下移 ' +
+        trial.issue.drop.cm +
+        ' cm，复检已接地。可撤销。'
+    }
     $('Hint').textContent = invalid
       ? '预览保留最后一次有效结果'
       : row
@@ -313,7 +337,7 @@ export function openEditor({ town, style, phase, plan, source, site, index, chec
       fail(e, false)
     }
   }
-  showDialog('构件编辑', root)
+  showDialog(trial ? '构件编辑 · 试落位' : '构件编辑', root)
   const dialog = root.closest('dialog')
   const scrolling = new ResizeObserver(showScroll)
   scrolling.observe(panel)

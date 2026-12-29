@@ -871,7 +871,7 @@ $('designHouse').onclick = () => {
   })
 }
 $('editParts').onclick = () => editDraft()
-function editDraft(site, index) {
+function editDraft(site, index, trial) {
   const draft = preview
   const saved = plan.buildings.find((b) => same(b, focus))
   if (draft ? !draft.patch : !saved) return
@@ -889,6 +889,7 @@ function editDraft(site, index) {
     plan: patch,
     source,
     site: active,
+    trial,
     index: index ?? (same(draft?.editing, draft?.spot) ? draft.editing.index : undefined),
     showDialog,
     check,
@@ -994,7 +995,7 @@ $('preview').onclick = () => {
 }
 // Do not start the geometric audit automatically. Large charts can take
 // several frames and closing the dialog should interrupt the work.
-function showFittings(report, plan, message) {
+function showFittings(report, plan, message, landedBuilding) {
   const missing = report.flatMap((b) => b.groups.map((g) => ({ ...g, building: b.building })))
   const count = report.reduce((n, b) => n + b.count, 0)
   const supported = report.reduce((n, b) => n + b.connected, 0)
@@ -1010,7 +1011,10 @@ function showFittings(report, plan, message) {
   const root = $('body')
   if (missing.length)
     root.append(
-      el('small', '点击记录，在展厅里看红色构件到最近支撑面的距离。黄色线段是两表面间的最短连线。'),
+      el(
+        'small',
+        '点击记录查看最短间隙。试落会把一组构件竖直下移到首次接触处，复检通过后可编辑、撤销。',
+      ),
     )
   for (const issue of missing) {
     const building = plan.buildings[issue.building - 1]
@@ -1038,8 +1042,32 @@ function showFittings(report, plan, message) {
       '。局部坐标（厘米） ' +
       issue.pointsCm.map((p) => p.join(', ')).join(' → ')
     const row = el('div', undefined, 'fitIssue')
+    row.append(action)
+    if (issue.drop?.cm) {
+      const drop = button(
+        '试落 ' + issue.drop.cm + ' cm',
+        () => {
+          try {
+            const site = issue.building - 1
+            const building = landedBuilding(plan, site, issue, town)
+            editDraft(site, issue.drop.from - 1, { building, issue })
+          } catch (e) {
+            drop.disabled = true
+            row.append(el('small', e.message))
+          }
+        },
+        'trialDrop',
+      )
+      drop.title = '第 ' + issue.parts.join('、') + ' 件一起下移，复检后在编辑器中预览'
+      const target =
+        issue.drop.to === 'ground'
+          ? '地面'
+          : issue.drop.to === 'base'
+            ? '原建筑'
+            : '第 ' + issue.drop.to + ' 件'
+      row.append(el('small', '竖直下方 · 第 ' + issue.drop.from + ' 件 → ' + target), drop)
+    } else if (issue.drop?.reason) row.append(el('small', issue.drop.reason))
     row.append(
-      action,
       button('编辑第 ' + issue.from + ' 件', () => editDraft(issue.building - 1, issue.from - 1)),
     )
     root.append(row)
@@ -1067,9 +1095,9 @@ async function audit(motion) {
   const current = () =>
     token === auditToken && preview === draft && $('dialog').open && message.isConnected && !app.hidden
   try {
-    const { motionSweep, assemblyScan } = await import('./town-clearance.js')
+    const { motionSweep, assemblyScan, landedBuilding } = await import('./town-clearance.js')
     const report = []
-    const steps = motion ? motionSweep(plan, report) : assemblyScan(plan, report, town)
+    const steps = motion ? motionSweep(plan, report) : assemblyScan(plan, report, town, { drops: true })
     const total = motion ? 0 : entries.reduce((sum, b) => sum + 2 * b.parts.length, 0)
     let at = performance.now(),
       n = 0
@@ -1085,7 +1113,7 @@ async function audit(motion) {
     }
     if (!current()) return
     progress.remove()
-    if (!motion) return showFittings(report, plan, message)
+    if (!motion) return showFittings(report, plan, message, landedBuilding)
     const solid = report.filter((r) => r.type !== 'water')
     const water = report.filter((r) => r.type === 'water')
     message.textContent =

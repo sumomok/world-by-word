@@ -205,3 +205,37 @@ test('独立建模包能展开其他模型的参数简写并直接导出 GLB', a
   assert.ok(detail.textures > 0)
   assert.equal(doc.nodes.filter((n) => n.extras?.id === 'snow-house').length, 1)
 })
+
+test('无外部依赖的独立包也能按地块试落成组构件，重新校验并拒绝错误选址', async (t) => {
+  const { dir, cli, run } = await isolated(t)
+  const file = join(dir, '落位测试.json')
+  const box = (x, y) => ['box', '#669944', x, y, 0, 10, 10, 10, 'wood']
+  const plan = {
+    version: 1,
+    theme: 'river',
+    buildings: [
+      { id: 'river-shop', x: 0, z: 0 },
+      { id: 'river-house', x: 4, z: 2, replace: true, parts: [box(0, 0), box(0, 47), box(0, 57)] },
+    ],
+  }
+  await writeFile(file, JSON.stringify(plan))
+  const fit = cli('fit', file, 'real')
+  assert.equal(fit.buildings[0].groups[0].drop.cm, 37)
+  const moved = cli('drop', file, 'E3', '3', 'real')
+  assert.deepEqual(moved.buildings[1].parts, [box(0, 0), box(0, 10), box(0, 20)])
+  assert.deepEqual(moved.buildings[0], plan.buildings[0])
+  assert.equal(moved.style, 'real')
+  assert.equal(await readFile(file, 'utf8'), JSON.stringify(plan))
+  for (const args of [
+    ['A1', '1'],
+    ['A0', '2'],
+    ['E3', '1'],
+    ['E3', '2x'],
+    ['E3', '3', 'fish'],
+    ['E3', '3', 'real', 'extra'],
+  ]) {
+    const fail = run('drop', file, ...args)
+    assert.notEqual(fail.status, 0)
+    assert.equal(fail.stdout, '')
+  }
+})
