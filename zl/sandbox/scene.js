@@ -1,0 +1,538 @@
+import * as T from 'three'
+import { OrbitControls } from '/orbit.js'
+
+const { sin, cos, PI, abs, max, min } = Math
+const V = (...a) => new T.Vector3(...a)
+const bend = (z) => 0.88 * cos(z * 0.36) - 0.11 * z + 1
+const radius = (z) =>
+  z < -6
+    ? 3.25 + 0.48 * sin((z + 6) * 0.55)
+    : z < 3
+      ? 3.25 + (z + 6) / 9
+      : 4.25 + 0.36 * sin((z - 3) * 0.54)
+const bank = (z, sign) => bend(z) + sign * radius(z)
+const sites = { bridge: 3, gate: -6 }
+const ground = 0.76
+export function createScene(canvas, markers, select) {
+  const scene = new T.Scene()
+  const camera = new T.PerspectiveCamera(34, 1, 0.2, 150)
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false })
+  renderer.setPixelRatio(Math.min(1.8, devicePixelRatio))
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = T.PCFSoftShadowMap
+  scene.background = new T.Color(0xfff2ce)
+  scene.fog = new T.FogExp2(0xfff3d9, 0.0085)
+  const controls = new OrbitControls(camera, canvas)
+  controls.enableDamping = true
+  controls.minPolarAngle = 0.36
+  controls.maxPolarAngle = 1.37
+  controls.minDistance = 10
+  controls.maxDistance = 66
+  controls.maxTargetRadius = 24
+  controls.screenSpacePanning = false
+  function home() {
+    const far = innerWidth < 690 ? 1.47 : 1
+    camera.position.set(16 * far, 23 * far, 31 * far)
+    controls.target.set(innerWidth < 690 ? 1 : -1.6, 0, 1.5)
+    controls.update()
+  }
+  home()
+  function resize() {
+    camera.aspect = canvas.clientWidth / canvas.clientHeight
+    camera.updateProjectionMatrix()
+    renderer.setSize(canvas.clientWidth, canvas.clientHeight, false)
+  }
+  resize()
+  window.addEventListener('resize', resize)
+  const sun = new T.DirectionalLight(0xffebc6, 2.12)
+  sun.position.set(-19, 31, 13)
+  sun.castShadow = true
+  Object.assign(sun.shadow.camera, { left: -31, right: 31, top: 29, bottom: -29, near: 1, far: 88 })
+  sun.shadow.mapSize.set(2048, 2048)
+  sun.shadow.bias = -0.00024
+  sun.shadow.normalBias = 0.025
+  scene.add(sun, new T.HemisphereLight(0xfff9ea, 0xffdfbf, 1.47))
+  const cube = new T.BoxGeometry(),
+    ball = new T.DodecahedronGeometry(0.5, 0),
+    cone = new T.ConeGeometry(0.5, 1, 7),
+    cyl = new T.CylinderGeometry(0.5, 0.5, 1, 9)
+  const mat = new T.MeshStandardMaterial({ flatShading: true, roughness: 0.95 })
+  const dummy = new T.Object3D()
+  let seed = 407
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  const pick = (a) => a[Math.floor(rnd() * a.length)]
+  let group = new T.Group(),
+    batches = new Map()
+  function put(g, c, x, y, z, w, h, d, ry = 0, rx = 0, rz = 0) {
+    dummy.position.set(x, y, z)
+    dummy.rotation.set(rx, ry, rz)
+    dummy.scale.set(w, h, d)
+    dummy.updateMatrix()
+    if (!batches.has(g)) batches.set(g, [])
+    batches.get(g).push([dummy.matrix.clone(), new T.Color(c)])
+  }
+  const box = (...a) => put(cube, ...a),
+    orb = (...a) => put(ball, ...a),
+    post = (...a) => put(cyl, ...a)
+  function flush() {
+    for (const [g, items] of batches) {
+      const mesh = new T.InstancedMesh(g, mat, items.length)
+      items.forEach(([m, c], i) => {
+        mesh.setMatrixAt(i, m)
+        mesh.setColorAt(i, c)
+      })
+      mesh.castShadow = mesh.receiveShadow = true
+      group.add(mesh)
+    }
+    batches.clear()
+    const packed = group
+    scene.add(packed)
+    group = new T.Group()
+    return packed
+  }
+  // Quad strips follow both banks exactly, including the shallow water shelves.
+  function strip(a, b, color, variation = 0) {
+    const pts = [],
+      cols = []
+    for (let i = -144; i < 128; i++) {
+      const z = i * 0.5,
+        next = z + 0.5
+      const v = [a(z), b(z), b(next), a(z), b(next), a(next)]
+      for (let k = 0; k < 2; k++) {
+        const C = new T.Color(color).multiplyScalar(1 - variation * rnd())
+        for (let j = 0; j < 3; j++) {
+          pts.push(...v[3 * k + j])
+          cols.push(C.r, C.g, C.b)
+        }
+      }
+    }
+    const geo = new T.BufferGeometry()
+    geo.setAttribute('position', new T.Float32BufferAttribute(pts, 3))
+    geo.setAttribute('color', new T.Float32BufferAttribute(cols, 3))
+    geo.computeVertexNormals()
+    const m = new T.Mesh(
+      geo,
+      new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, flatShading: true }),
+    )
+    m.receiveShadow = true
+    scene.add(m)
+    return m
+  }
+  strip(
+    (z) => [bank(z, -1) - 1, -0.04, z],
+    (z) => [bank(z, 1) + 1, -0.04, z],
+    0x36acc0,
+    0.045,
+  )
+  const pines = ['#33765a', '#2b6956', '#558744', '#437d49', '#286958']
+  const rocks = ['#929692', '#a9a698', '#b9b4a1', '#808b84']
+  for (const sign of [-1, 1]) {
+    const edge = (off, h) => (z) => [bank(z, sign) + sign * off, h, z]
+    strip(edge(-0.96, -0.016), edge(0.2, -0.016), 0x6ed1c9, 0.06)
+    strip(edge(-0.15, 0), edge(0.08, 0.51), 0xb0986d, 0.16)
+    strip(edge(0.08, 0.51), edge(0.34, 0.76), 0xa8bd55, 0.11)
+    strip(edge(0.34, 0.76), edge(1.2, 0.76), 0xa9c961, 0.05)
+    strip(edge(1.2, 0.76), edge(72, 0.76), 0x9dc15b)
+    for (let i = 0; i < 250; i++) {
+      const z = rnd() * 68 - 39,
+        x = bank(z, sign)
+      if (abs(z - 3) < 1.6 || abs(z + 6) < 1.4) continue
+      const r = 0.15 + rnd() ** 3 * 1.2
+      orb(pick(rocks), x + sign * (rnd() - 0.65), 0.18, z, r * 1.5, r, r * 1.5, rnd() * 3, rnd())
+      if (i % 4 === 0) box('#cbf6e4', x - sign * (0.38 + rnd() * 0.5), 0.005, z, 0.07, 0.01, 1.3, 0.12)
+    }
+  }
+  function pine(x, z, h, y = ground) {
+    post('#74462b', x, y + h * 0.19, z, h * 0.095, h * 0.39, h * 0.095)
+    const C = new T.Color(pick(pines))
+    for (let i = 0; i < 3; i++) {
+      const w = h * (0.57 - 0.103 * i)
+      put(
+        cone,
+        C.clone().multiplyScalar(1 + 0.17 * i),
+        x,
+        y + h * (0.44 + i * 0.18),
+        z,
+        w,
+        h * (0.48 - i * 0.037),
+        w,
+        rnd(),
+      )
+    }
+  }
+  function broad(x, z, h, y = ground) {
+    post('#77512f', x, y + h * 0.25, z, h * 0.115, h * 0.5, h * 0.115)
+    const c = pick(['#9db83a', '#709e37', '#e7a433', '#b6c63d', '#91b449'])
+    for (let k = 0; k < 5; k++)
+      orb(
+        c,
+        x + sin(k * 2) * h * 0.17,
+        y + h * (k === 4 ? 0.86 : 0.64),
+        z + cos(k * 2) * h * 0.17,
+        h * 0.53,
+        h * 0.55,
+        h * 0.51,
+        rnd(),
+        rnd(),
+      )
+  }
+  // Broken stone terraces with grass caps and distant fir forests.
+  for (let i = 0; i < 440; i++) {
+    let x = rnd() * 93 - 46,
+      z = rnd() * 78 - 56
+    const dist = abs(x - bend(z)) - radius(z)
+    if (dist < 1.8 || (z > -13 + sin(x) * 2 && abs(x) < 21 && z < 16)) continue
+    const h = max(1, min(16, (abs(x) * 0.55 - z - 10) * 0.4)) * (0.4 + rnd() * 0.74)
+    const r = min(dist * 1.15, 4 + rnd() * 6)
+    const angle = rnd() * 3
+    post(pick(['#838979', '#697e72', '#8f9284', '#a3a394']), x, h / 2, z, r, h + 1, r, angle)
+    post(pick(['#8fad57', '#82a650', '#779947']), x, h + 0.57, z, r * 1.02, 0.32, r * 1.02, angle)
+    for (let n = 0; n < 4; n++)
+      pine(x + r * (rnd() - 0.5) * 0.6, z + r * (rnd() - 0.5) * 0.6, 1.6 + rnd() * 4, h + 0.73)
+  }
+  // A beaten road broken at the river.
+  function roadZ(x) {
+    return 3 + Math.sin(x * 0.34) * 0.74 * Math.min(1, max(0, abs(x) - 5) / 4)
+  }
+  for (let i = 0; i < 230; i++) {
+    const x = i * 0.2 - 23,
+      z = roadZ(x)
+    if (abs(x - bend(z)) < radius(z) + 0.29) continue
+    post('#dfbf7b', x, 0.766, z, 1.72 + rnd() * 0.4, 0.016, 1.73 + rnd() * 0.34, rnd())
+    if (rnd() < 0.6) orb('#eed098', x, 0.783, z + rnd() * 1.7 - 0.85, 0.17, 0.023, 0.11)
+  }
+  for (let i = 0; i < 1800; i++) {
+    const x = rnd() * 49 - 24,
+      z = rnd() * 34 - 16
+    if (abs(x - bend(z)) < radius(z) + 0.5 || abs(z - roadZ(x)) < 1.2) continue
+    post(
+      pick(['#a7c95f', '#94b855', '#afca60', '#8eb65e']),
+      x,
+      0.762,
+      z,
+      rnd() * 1.4,
+      0.007,
+      rnd() * 0.96,
+      rnd() * 3,
+    )
+    if (i % 3 === 0) {
+      for (let j = 0; j < 3; j++)
+        put(
+          cone,
+          pick(['#699640', '#78a037', '#bfcf43']),
+          x + j * 0.073,
+          0.88,
+          z,
+          0.097,
+          rnd() * 0.29 + 0.1,
+          0.08,
+          rnd(),
+          0,
+          j * 0.4 - 0.4,
+        )
+      if (i % 4 === 0) orb(pick(['#fff2cc', '#ffca47', '#fffcec']), x, 0.99, z, 0.15, 0.13, 0.15)
+    }
+  }
+  for (let i = 0; i < 255; i++) {
+    const x = rnd() * 51 - 25,
+      z = rnd() * 34 - 16
+    if (abs(x - bend(z)) < radius(z) + 1 || abs(z - roadZ(x)) < 1.65 || abs(z + 6) < 1.5) continue
+    if ((x < 0 && x > -17 && z > -12 && z < 11) || (x > 0 && x < 16 && z > -10 && z < 11)) continue
+    ;(i % 6 ? pine : broad)(x, z, 1.5 + rnd() * 3.7)
+  }
+  // Timber village. Individual tiled roof ridges and turned-up eaves.
+  function house(x, z, s, roof) {
+    const block = (c, a, b, d, w, h, l, ry = 0, rx = 0, rz = 0) =>
+      box(c, x + s * a, ground + s * b, z + s * d, w * s, h * s, l * s, ry, rx, rz)
+    block('#9d9077', 0, 0.19, 0, 3.6, 0.38, 2.9)
+    block('#ffdda4', 0, 1.3, 0, 3.3, 2, 2.54)
+    for (const a of [-1.58, -0.55, 0.55, 1.58]) {
+      block('#834330', a, 1.34, 1.3, 0.13, 2.17, 0.14)
+      if (abs(a) > 1) {
+        block('#603a2a', a * 0.66, 1.44, 1.29, 0.68, 0.88, 0.1)
+        for (let j = -1; j < 2; j++)
+          block('#ffd082', a * 0.66 + j * 0.17, 1.44, 1.36, 0.098, 0.63, 0.035)
+      }
+    }
+    block('#75351f', 0, 1.17, 1.31, 0.91, 1.74, 0.12)
+    for (const b of [0.52, 2.13]) block('#8a4c30', 0, b, 1.33, 3.5, 0.15, 0.14)
+    for (const dir of [-1, 1]) {
+      block(roof, 0, 2.65, dir * 0.9, 4.18, 0.23, 2.18, 0, dir * 0.49)
+      for (let j = -10; j <= 10; j++)
+        block('#733b2d', j * 0.2, 2.758, dir * 0.91, 0.04, 0.047, 2.14, 0, dir * 0.49)
+      block('#ffb345', dir * 1.67, 1.78, 1.69, 0.27, 0.48, 0.27)
+      block('#bd3420', dir * 1.67, 1.48, 1.69, 0.08, 0.23, 0.08)
+      block(roof, dir * 2, 3.27, 0, 0.67, 0.24, 0.35, 0, 0, dir * 0.32)
+    }
+    block('#733826', 0, 3.17, 0, 4.25, 0.29, 0.39)
+    block('#aa7453', -1.14, 2.91, -0.62, 0.47, 1.3, 0.48)
+  }
+  house(-8, -3.7, 1.04, '#b64b29')
+  house(-12, -8, 0.85, '#b65832')
+  house(-6.3, -9, 0.68, '#415966')
+  house(13, -7, 1.09, '#a7472d')
+  for (const [x, z, h] of [
+    [-5, -4, 3],
+    [-10, -6, 4],
+    [-12, -2, 3],
+    [-13, -4, 5],
+    [-6, -7, 3.2],
+    [10, -8, 4.3],
+    [9, -9, 3],
+    [-6, 7, 4],
+    [8, 7.5, 3.5],
+    [13, 6, 4],
+    [-14, 7, 5],
+    [11, -3, 3],
+  ]) {
+    broad(x, z, h)
+  }
+  const grove = []
+  for (let i = 0; i < 24; i++) {
+    let x = i < 12 ? 9 + (i % 4) * 1.72 : -13 + (i % 4) * 1.78,
+      z = (i < 12 ? 6.7 : 6.5) + Math.floor((i % 12) / 4) * 1.82 + rnd() * 0.68
+    grove.push({ x, z, h: 2.35 + rnd() * 2.4 })
+  }
+  function farm(x, z) {
+    box('#a0763b', x, 0.8, z, 4.6, 0.1, 3.6)
+    for (let j = 0; j < 8; j++)
+      for (let n = 0; n < 12; n++) {
+        const h = 0.24 + rnd() * 0.3
+        box(
+          pick(['#f9c34b', '#f8d454', '#e9ad29', '#ffd757']),
+          x - 2 + j * 0.565,
+          0.84 + h / 2,
+          z - 1.6 + n * 0.28,
+          0.43,
+          h,
+          0.24,
+          0.05,
+          0,
+          0.1,
+        )
+      }
+    for (let i = -2; i <= 2; i++) box('#996038', x + i, 0.99, z + 1.89, 0.12, 0.75, 0.12)
+    box('#c38746', x, 1.17, z + 1.89, 4.6, 0.12, 0.08)
+  }
+  farm(10, -0.92)
+  farm(-10, 7.3)
+  for (const [x, z] of [
+    [-4.35, 2],
+    [6.85, 4.5],
+    [-3.9, -6],
+    [7, -5],
+  ]) {
+    box('#673b21', x, 1.92, z, 0.115, 2.34, 0.115)
+    box('#eabf74', x, 3.12, z, 0.76, 0.09, 0.1)
+    box('#d65824', x, 2.63, z, 0.59, 0.87, 0.08)
+    box('#ffe2a4', x, 2.68, z, 0.26, 0.26, 0.098, 0, 0, 0.78)
+  }
+  flush()
+  const ripples = new T.InstancedMesh(
+    cube,
+    new T.MeshBasicMaterial({ color: 0xe1ffff, transparent: true, opacity: 0.64 }),
+    180,
+  )
+  const seeds = Array.from({ length: ripples.count }, () => [
+    rnd() * 52,
+    rnd() * 1.8 - 0.9,
+    rnd() * 0.62 + 0.23,
+  ])
+  scene.add(ripples)
+  const reservoir = strip(
+    (z) => [bank(z, -1), 0.01, z],
+    (z) => [bank(z, 1), 0.01, z],
+    0x409fb4,
+    0.025,
+  )
+  // Keep only the upstream part (-72 .. -6).
+  reservoir.geometry.setDrawRange(0, 132 * 6)
+  let build = null,
+    gateLeaf = null,
+    current,
+    trial = 0,
+    traveler,
+    trialMode
+  function clear(g) {
+    if (!g) return
+    scene.remove(g)
+    g.traverse((o) => {
+      if (o.isInstancedMesh) o.dispose()
+    })
+  }
+  function update(w) {
+    const previous = current
+    current = w
+    clear(build)
+    clear(gateLeaf)
+    gateLeaf = null
+    for (const [kind, z] of Object.entries(sites)) {
+      const s = w[kind],
+        x = bend(z),
+        r = radius(z),
+        p = s.plan
+      const bridge = kind === 'bridge',
+        width = p?.cart ? 3.2 : 2.05
+      for (const d of [-1, 1]) {
+        const a = x + d * (r + 0.43)
+        if (s.dug) box('#825334', a, 0.78, z, 1.35, 0.043, bridge ? width + 0.54 : 1.85)
+        if (s.placed) {
+          for (let i = 0; i < 3; i++)
+            box(
+              i % 2 ? '#8d897d' : '#aca591',
+              a - d * 0.38,
+              0.18 + i * 0.34,
+              z,
+              1.31,
+              0.325,
+              bridge ? width + 0.34 : 1.52,
+            )
+          if (!s.joined)
+            for (let j = 0; j < 4; j++) box('#b26232', a, 1.18 + 0.145 * j, z, 0.83, 0.138, 1.4)
+        }
+        if (s.joined && !bridge) {
+          box('#7a4224', a - d * 0.57, 2.53, z, 0.48, 3.84, 0.66)
+          box('#e0aa4f', a - d * 0.57, 3.53, z, 0.56, 0.26, 0.76)
+        }
+      }
+      for (let i = 0; i < s.stock + s.delivered; i++) {
+        const a = s.stock ? -7.2 : x - r - 1.2
+        post(
+          '#ae652e',
+          a + (i % 3) * 0.28,
+          0.93 + Math.floor(i / 3) * 0.29,
+          s.stock ? 0.1 : z + 2.65,
+          0.29,
+          1.9,
+          0.29,
+          0,
+          PI / 2,
+        )
+      }
+      if (!s.joined) continue
+      if (bridge) {
+        const span = 2 * r + 1.62
+        const arc = (t) => 0.99 + (p.boat ? 2.41 : 0.46) * (1 - t * t)
+        for (let i = 0; i < 30; i++) {
+          const t = (i + 0.5) / 15 - 1,
+            a = x + t * span * 0.5,
+            y = arc(t),
+            angle = Math.atan((-4 * t * (p.boat ? 2.41 : 0.46)) / span)
+          for (const d of [-1, 1]) {
+            box('#723d25', a, y - 0.19, z + d * width * 0.38, span / 27, 0.3, 0.2, 0, 0, angle)
+            if (s.built) {
+              if (i % 3 === 0 || i === 29) {
+                box('#83371f', a, y + 0.42, z + d * width * 0.46, 0.145, 1.2, 0.145)
+                box('#ffcc67', a, y + 1.05, z + d * width * 0.46, 0.19, 0.12, 0.19)
+              }
+              box('#ad4724', a, y + 0.81, z + d * width * 0.46, span / 26, 0.126, 0.144, 0, 0, angle)
+            }
+          }
+          if (s.built)
+            box(i % 2 ? '#e19549' : '#d6843c', a, y, z, span / 30 - 0.013, 0.16, width, 0, 0, angle)
+        }
+      } else {
+        box('#70321c', x, 4.05, z, 2 * r + 1, 0.48, 0.76)
+        if (s.built) {
+          for (let i = -2; i <= 2; i++) post('#69341d', x + i * 1.25, 3.13, z, 0.124, 2.03, 0.124)
+          box('#c54d27', x, 4.51, z, 2 * r + 1.5, 0.33, 1.1)
+        }
+      }
+    }
+    seed = 8432
+    grove.forEach(({ x, z, h }, i) => {
+      if (i < w.forest) pine(x, z, h)
+      else post('#78532e', x, 0.94, z, 0.38, 0.4, 0.38)
+    })
+    build = flush()
+    if (w.gate.built) {
+      const z = sites.gate,
+        x = bend(z)
+      for (let i = 0; i < 7; i++)
+        box(i % 2 ? '#a46132' : '#c27a3a', x, 0.15 + i * 0.302, z, 6.4, 0.29, 0.22)
+      for (let i = -1; i <= 1; i++) box('#6d371e', x + i * 2.4, 1.06, z + 0.14, 0.16, 2.21, 0.13)
+      gateLeaf = flush()
+      gateLeaf.position.y = previous?.opened ? 1.85 : 0
+    }
+    if (!w.bridge.verified || (trialMode === 'boat' && w.gate.built && !w.opened)) trial = 0
+  }
+  box('#1a5a57', 0, 0.38, 0, 0.38, 0.63, 0.33)
+  orb('#ffd292', 0, 0.86, 0, 0.38, 0.41, 0.38)
+  put(cone, '#e38326', 0, 1.08, 0, 0.76, 0.31, 0.76)
+  traveler = flush()
+  for (const [key, m] of Object.entries(markers)) m.onclick = () => select(key)
+  box('#854721', 0, 0.46, 0, 1.68, 0.2, 1.02)
+  for (const d of [-1, 1]) {
+    box('#b36a30', 0, 0.72, d * 0.48, 1.7, 0.44, 0.11)
+    for (const e of [-1, 1]) {
+      post('#4a3426', e * 0.54, 0.31, d * 0.6, 0.62, 0.13, 0.62, 0, PI / 2)
+      post('#dc994d', e * 0.54, 0.31, d * 0.67, 0.21, 0.13, 0.21, 0, PI / 2)
+    }
+  }
+  for (let j = 0; j < 3; j++) box('#f1b557', j * 0.49 - 0.51, 1, 0, 0.43, 0.66, 0.75)
+  const cart = flush()
+  box('#93592b', 0, 0.14, 0, 1.05, 0.33, 2.2)
+  for (const d of [-1, 1]) {
+    box('#e7a052', d * 0.49, 0.42, 0, 0.1, 0.26, 2.2)
+    box('#69371e', 0, 0.34, d * 1.18, 1.04, 0.3, 0.44, 0, -d * 0.38)
+  }
+  post('#68442f', 0, 0.91, -0.14, 0.076, 1.2, 0.076)
+  box('#fff2c7', 0, 1.05, -0.14, 0.91, 0.77, 0.061, -0.23)
+  box('#df5a34', 0, 1.12, -0.14, 0.94, 0.12, 0.087, -0.23)
+  const boat = flush()
+  function render(t) {
+    controls.update()
+    const hold = current?.gate.built && !current.opened
+    if (gateLeaf) gateLeaf.position.y += ((current.opened ? 1.85 : 0) - gateLeaf.position.y) * 0.068
+    reservoir.position.y += (Number(hold) * 0.46 - reservoir.position.y) * 0.03
+    for (const [i, [off, u, l]] of seeds.entries()) {
+      const z = ((off + t * 0.001) % 52) - 27
+      dummy.position.set(bend(z) + radius(z) * u, 0.036 + (z < -6 ? reservoir.position.y : 0), z)
+      dummy.rotation.set(0, -0.11 - 0.31 * sin(z * 0.36), 0)
+      dummy.scale.set(0.045, 0.012, l * (0.75 + 0.25 * sin(t * 0.003 + i)) * (hold && z < -6 ? 0.24 : 1))
+      dummy.updateMatrix()
+      ripples.setMatrixAt(i, dummy.matrix)
+    }
+    ripples.instanceMatrix.needsUpdate = true
+    const crossing = !!trial && t - trial < 7600
+    traveler.visible = crossing && trialMode === 'walk'
+    cart.visible = crossing && trialMode === 'cart'
+    boat.visible = crossing && trialMode === 'boat'
+    if (crossing) {
+      const v = (t - trial) / 3800 - 1
+      const height = current.bridge.plan.boat ? 2.41 : 0.46
+      const y = 1.1 + height * (1 - v * v)
+      traveler.position.set(bend(3) + 5.1 * v, y + abs(sin(t * 0.009)) * 0.11, 3)
+      cart.position.set(bend(3) + 5.1 * v, y, 3)
+      cart.rotation.z = Math.atan((-height * 2 * v) / 5.1)
+      const z = -v * 10
+      boat.position.set(bend(z), 0.06 + sin(t * 0.004) * 0.033, z)
+      boat.rotation.y = Math.atan(-0.11 - 0.3168 * sin(z * 0.36))
+    }
+    for (const [key, m] of Object.entries(markers)) {
+      const z = sites[key],
+        pt = V(
+          bend(z),
+          current?.[key].built ? (key === 'gate' ? 5.1 : current.bridge.plan.boat ? 4.8 : 2.9) : 0.36,
+          z,
+        ).project(camera)
+      m.hidden = pt.z > 1 || pt.z < 0 || abs(pt.x) > 0.98 || abs(pt.y) > 0.96
+      m.style.left = (pt.x + 1) * 50 + '%'
+      m.style.top = (1 - pt.y) * 50 + '%'
+    }
+    renderer.render(scene, camera)
+  }
+  renderer.setAnimationLoop(render)
+  return {
+    update,
+    home,
+    zoom: (f) => {
+      camera.position.sub(controls.target).multiplyScalar(f).add(controls.target)
+      controls.update()
+    },
+    cross: (mode) => {
+      trialMode = mode
+      trial = performance.now()
+    },
+  }
+}

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>万言界 · 河谷沙盘</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="importmap">
+      { "imports": { "three": "/three.js" } }
+    </script>
+    <script src="/icons.js"></script>
+  </head>
+  <body>
+    <main id="world" aria-label="河谷三维沙盘">
+      <canvas id="valley"></canvas>
+      <button class="marker" id="bridge"><i data-lucide="waypoints"></i><span>桥梁工地</span></button>
+      <button class="marker" id="gate"><i data-lucide="waves"></i><span>水门工地</span></button>
+    </main>
+    <header>
+      <div class="brand panel">
+        <svg width="36" height="36" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+          <rect width="40" height="40" rx="11" fill="#19604c" />
+          <path d="m5 24 9-14 6 9 5-7 10 15H6Z" fill="#d5edae" />
+          <path d="M5 26 14 15l6 10 6-8 9 10-14 7Z" fill="#76ac7e" />
+          <path
+            d="M6 26c10-4 15 5 28 0M21 22c-9 2 8 5-3 10"
+            stroke="#fffee1"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+          <circle cx="21" cy="9" r="2.7" fill="#ffd772" />
+        </svg>
+        <b>万言界</b><em></em><span>河谷沙盘</span>
+      </div>
+      <div class="right">
+        <div class="panel resources">
+          <span title="剩余林木"><i data-lucide="trees"></i>林木 <b id="wood">24</b></span>
+          <span title="可回收木料"><i data-lucide="logs"></i>旧木 <b id="old">8</b></span>
+          <span title="可用石料"><i data-lucide="mountain"></i>石料 <b id="stone">16</b></span>
+        </div>
+        <div class="panel actions">
+          <button id="history" aria-label="执行记录" title="执行记录">
+            <i data-lucide="scroll-text"></i>
+          </button>
+          <button id="reset" aria-label="重置沙盘" title="重置沙盘">
+            <i data-lucide="rotate-ccw"></i>
+          </button>
+          <button id="help" aria-label="操作指南" title="操作指南">
+            <i data-lucide="circle-help"></i>
+          </button>
+        </div>
+      </div>
+    </header>
+    <aside class="panel" id="library">
+      <button id="collapse" aria-expanded="true">
+        <i data-lucide="layers-3"></i><strong>技能库</strong><small>12</small
+        ><i data-lucide="chevron-up"></i>
+      </button>
+      <div id="groups"></div>
+    </aside>
+    <div class="view">
+      <div class="panel">
+        <button id="home" title="复位视角" aria-label="复位视角"><i data-lucide="scan"></i></button>
+        <button id="plus" title="放大" aria-label="放大"><i data-lucide="plus"></i></button>
+        <button id="minus" title="缩小" aria-label="缩小"><i data-lucide="minus"></i></button>
+      </div>
+    </div>
+    <section id="dock">
+      <div class="panel" id="report" hidden aria-live="polite">
+        <div class="line">
+          <strong id="headline"></strong><small id="step"></small
+          ><button id="dismiss" aria-label="收起结果"><i data-lucide="x"></i></button>
+        </div>
+        <div id="message"></div>
+        <div id="track"><div></div></div>
+        <div class="row" id="playback">
+          <button id="pause">暂停</button><button id="next">下一步</button
+          ><button id="stop">停止任务</button>
+        </div>
+      </div>
+      <div class="row" id="shortcuts"></div>
+      <form class="panel">
+        <i data-lucide="sparkles"></i>
+        <input
+          id="command"
+          autocomplete="off"
+          maxlength="180"
+          placeholder="说出你的想法，比如「帮我建一座桥」"
+          aria-label="输入河谷指令"
+        />
+        <button type="submit" aria-label="执行指令"><i data-lucide="arrow-up"></i></button>
+      </form>
+    </section>
+    <dialog>
+      <div class="line">
+        <strong id="dialogTitle"></strong
+        ><button id="close" aria-label="关闭"><i data-lucide="x"></i></button>
+      </div>
+      <div id="content"></div>
+      <div id="confirm"></div>
+    </dialog>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
