@@ -519,7 +519,7 @@ dialog::backdrop {
     padding: 7px 9px;
   }
 }
-@media (max-width: 610px) {
+@media (max-width: 630px) {
   .resources {
     position: absolute;
     right: 0;
@@ -829,7 +829,7 @@ form #mode svg {
     max-height: 18vh;
   }
 }
-@media (max-width: 610px) {
+@media (max-width: 630px) {
   #assistant {
     top: 112px;
     max-height: calc(100dvh - 340px);
@@ -901,7 +901,7 @@ body:has(#survey:not([hidden])) canvas {
     bottom: 225px;
   }
 }
-.actions :is(#drawings, #workshop) {
+.actions :is(#drawings, #workshop, #saves) {
   width: auto;
   font-size: 13px;
   padding: 0 8px;
@@ -910,7 +910,7 @@ button:disabled {
   opacity: 0.45;
   cursor: default;
 }
-body:has(#survey:not([hidden])) :is(#drawings, #workshop) {
+body:has(#survey:not([hidden])) :is(#drawings, #workshop, #saves) {
   display: none;
 }
 .drawings {
@@ -1003,11 +1003,11 @@ body:has(#survey:not([hidden])) :is(#drawings, #workshop) {
   width: 100%;
 }
 @media (max-width: 900px) {
-  .actions :is(#drawings, #workshop) {
+  .actions :is(#drawings, #workshop, #saves) {
     width: 34px;
     padding: 0;
   }
-  .actions :is(#drawings, #workshop) span {
+  .actions :is(#drawings, #workshop, #saves) span {
     display: none;
   }
 }
@@ -1105,7 +1105,7 @@ dialog:has(.bench) {
     font-size: 12px;
   }
 }
-@media (max-width: 355px) {
+@media (max-width: 390px) {
   .brand b {
     display: none;
   }
@@ -1564,5 +1564,67 @@ dialog:has(.sitePicker) {
   .siteRows span:first-child {
     flex-shrink: 0;
     max-width: 50%;
+  }
+}
+
+.saves .saveRow {
+  display: grid;
+  justify-content: stretch;
+  text-align: left;
+  gap: 3px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.saveInfo {
+  border-left: 3px solid var(--green);
+  padding-left: 10px;
+}
+.saveInfo div,
+.saves small {
+  color: #556c60;
+  font-size: 13px;
+}
+.saveName {
+  overflow-wrap: anywhere;
+}
+.saves table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+  text-align: left;
+  table-layout: fixed;
+}
+.saves th:first-child {
+  width: 21%;
+}
+.saves td,
+.saves th {
+  padding: 6px;
+  border-bottom: 1px solid #dce2d8;
+}
+.saves .different {
+  background: #e6efdf;
+  color: #175038;
+}
+.saves .drawingButtons {
+  flex-wrap: wrap;
+}
+@media (max-width: 420px) {
+  dialog:has(.saves) {
+    padding: 14px;
+    max-height: 90dvh;
+  }
+  .saves th:first-child {
+    width: 23%;
+  }
+  .saves td,
+  .saves th {
+    padding: 5px 3px;
+  }
+  .saves .drawingButtons {
+    gap: 5px;
+  }
+  .saves .drawingButtons button {
+    padding: 5px;
   }
 }

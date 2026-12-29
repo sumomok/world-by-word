@@ -1,3 +1,4 @@
+import { openSaves } from './saves.js'
 import { chooseSite, localSitePlan, siteIntent } from './site-order.js'
 import { pickSite } from './site-picker.js'
 import { boardAction, mentionsBoards, localBoardPlan } from './board-order.js'
@@ -154,6 +155,31 @@ $('drawings').onclick = () => {
     run: (item, info) => runLocal('按图复建 · ' + item.name, info),
   })
 }
+function canSave() {
+  return (!job || job.paused) && !preview && !requesting && $('survey').hidden
+}
+$('saves').onclick = () => {
+  if (!canSave()) return
+  const original = state.w
+  let saved
+  try {
+    saved = localStorage.getItem(storageKey)
+  } catch {
+    return modal('存档不可用', '无法访问浏览器存储，当前现场未改变。')
+  }
+  openSaves(modal, state, (next) => {
+    if (original !== state.w || !canSave() || localStorage.getItem(storageKey) !== saved)
+      throw new Error('当前进度已变化，请重新检查存档。')
+    // Persist the return point together with the restored valley before switching the view.
+    localStorage.setItem(storageKey, JSON.stringify(next))
+    cancel()
+    state = next
+    $('command').value = ''
+    scene?.home()
+    refresh()
+    report('已恢复河谷', locationNote(state.w) + ' 可从存档中回到上次切换前。')
+  })
+}
 $('history').onclick = () =>
   modal('执行记录', state.history.join('\n\n') || '还没有操作。选择左侧技能或输入指令开始。')
 $('help').onclick = () =>
@@ -177,16 +203,21 @@ function cancel() {
   $('report').hidden = true
 }
 $('reset').onclick = () =>
-  modal('重置河谷？', '两处工程、库存和执行记录将重置，图纸保留。', '确认重置', () => {
-    cancel()
-    state = { w: initial(), kind: 'bridge', history: [] }
-    try {
-      localStorage.removeItem(storageKey)
-    } catch {}
-    $('report').hidden = true
-    scene.home()
-    refresh()
-  })
+  modal(
+    '重置河谷？',
+    '两处工程、库存、执行记录和临时回退点将重置。命名存档、图纸和已学技能保留。',
+    '确认重置',
+    () => {
+      cancel()
+      state = { w: initial(), kind: 'bridge', history: [] }
+      try {
+        localStorage.removeItem(storageKey)
+      } catch {}
+      $('report').hidden = true
+      scene.home()
+      refresh()
+    },
+  )
 function report(label, msg) {
   $('report').hidden = false
   $('headline').textContent = label
@@ -291,6 +322,7 @@ window.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && !dialog.open) endSurvey()
 })
 function shortcuts() {
+  $('saves').disabled = !canSave()
   $('workshop').disabled = $('drawings').disabled = !!(job || preview || requesting)
   $('shortcuts').replaceChildren()
   if (!job && !requesting && !preview) {
@@ -744,6 +776,7 @@ $('pause').onclick = () => {
   if (job.paused) {
     clearTimeout(timer)
     $('pause').textContent = '继续'
+    $('saves').disabled = !canSave()
     if (job.goal) progress(job.done, '已暂停')
   } else advance()
 }
