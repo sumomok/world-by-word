@@ -1,3 +1,4 @@
+import { waterNotebook } from './water-notebook.js'
 import { draftActionLimit } from './drafts.js'
 import { beginFlume, adjustFlume, flux, forecast } from './flume.js'
 import { trial } from './workbench.js'
@@ -53,8 +54,9 @@ export function flumePanel(root, site, apply) {
  <div class="drawingButtons"><button data-act="remove">抽一块</button><button data-act="insert">插一块</button><button data-act="tick">走一秒</button></div>
  <div class="drawingButtons"><button data-act="rise">涨水 500 L</button><button data-act="fall">退水 500 L</button></div>
  <div class="drawingButtons"><button class="primary" data-act="run">连续推演</button><button data-act="undo">退一步</button><button data-act="reset">重置水槽</button></div>
+ <details class="waterSkills"></details>
  <button data-act="adopt">只采用挡板布置</button>
- <div>两侧水池各 1 平方米。对照组保留起始挡板，涨退水同时作用于两组外河。切换渗漏或调整上方部件会重新计时。采用布置只更新挡板数量，推演水位不会带入学习或施工。</div>
+ <div>两侧水池各 1 平方米。对照组保留起始挡板，涨退水同时作用于两组外河。切换渗漏或调整上方部件会重新计时。采用布置只更新挡板数量，推演水位不会带入上方剖面或施工。</div>
  </div>`
   const get = (q) => root.querySelector(q)
   const run = get('[data-act=run]'),
@@ -67,6 +69,7 @@ export function flumePanel(root, site, apply) {
     run.textContent = '连续推演'
   }
   function draw() {
+    invalidate()
     const { actual, reference, boards, seconds } = s
     const next = flux(actual, boards, s.leaky)
     const diff = actual.inner - reference.inner
@@ -202,5 +205,12 @@ export function flumePanel(root, site, apply) {
     if (overflow) throw new Error('水渠记录超过 4096 步，请重置水槽再保存新试验。')
     return { leaky: s.leaky, actions: [...actions] }
   }
+  const invalidate = waterNotebook(
+    get('.waterSkills'),
+    site,
+    () => ({ parts: original, water: record() }),
+    stop,
+    restore,
+  )
   return { reset, stop, restore, record, settings: () => ({ boards: s.boards, leaky: s.leaky }) }
 }

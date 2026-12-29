@@ -13,6 +13,8 @@ const files = {
   '/mockup.js': 'sandbox/mockup.js',
   '/scene.js': 'sandbox/scene.js',
   '/saves.js': 'sandbox/saves.js',
+  '/water-skills.js': 'skill-engine/water-skills.js',
+  '/water-notebook.js': 'sandbox/water-notebook.js',
   '/drafts.js': 'skill-engine/drafts.js',
   '/drafts-panel.js': 'sandbox/drafts-panel.js',
   '/checkpoints.js': 'skill-engine/checkpoints.js',
