@@ -1,3 +1,4 @@
+import { layoutLesson } from './layout-lesson.js'
 import { readLayoutRecord, revisitLayout, layoutHistory } from './layout-records.js'
 import { stationTitle } from './river.js'
 
@@ -54,6 +55,7 @@ export function layoutShelf(panel, site, parts, leaky, pause, collect, restore) 
     use = get('[data-revisit]'),
     remove = get('[data-delete]'),
     save = get('[data-store]')
+  const lesson = layoutLesson(library, site, parts, leaky, pause, check, restore)
   let items = [],
     snapshot
   function say(text) {
@@ -63,6 +65,7 @@ export function layoutShelf(panel, site, parts, leaky, pause, collect, restore) 
     pause()
     remove.textContent = '删除记录'
     use.disabled = true
+    lesson(null)
     memo.hidden = true
     evidence.textContent = conclusion.textContent = ''
     if (!items.length) return
@@ -77,6 +80,7 @@ export function layoutShelf(panel, site, parts, leaky, pause, collect, restore) 
         result = readLayoutRecord(raw)
       }
       const { record, source, target } = result
+      lesson(record)
       memo.hidden = !record.note
       memo.textContent = record.note
       evidence.textContent =

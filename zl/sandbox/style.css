@@ -2371,3 +2371,43 @@ dialog:has(.layoutBoard) {
   white-space: pre-line;
   line-height: 1.65;
 }
+.layoutLesson {
+  border-top: 1px solid #cbdccb;
+  padding-top: 9px;
+}
+.layoutLesson .lessonOptions,
+.layoutLesson .lessonPlan {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: 12px;
+  line-height: 1.6;
+}
+.lessonOptions label {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.lessonSteps {
+  padding: 10px 12px;
+  background: #edf4e9;
+  border-radius: 10px;
+  color: #195941;
+  white-space: pre-line;
+}
+.lessonPlan p {
+  margin: 4px 0;
+}
+.lessonFinding {
+  color: #195941;
+  font-weight: 600;
+}
+.lessonFinding.drawingWarning {
+  color: #9b4b1d;
+}
+@media (max-width: 600px) {
+  .layoutLesson .lessonOptions,
+  .layoutLesson .lessonPlan {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+}

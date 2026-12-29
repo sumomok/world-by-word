@@ -50,10 +50,11 @@ export function layoutCompare(root, site, original, leaky, pause, change, restor
     leaky,
     pause,
     () => ({ a: left, b: layoutActions(tail) }),
-    (a, entries) => {
+    (a, entries, notice) => {
       left = a
       levels.clear()
       restore(entries)
+      if (notice) verdict.textContent = notice + verdict.textContent
     },
   )
   pin.onclick = () => {

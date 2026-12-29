@@ -32,8 +32,7 @@ export function readLayoutRecord(raw) {
   return { record, source }
 }
 
-export function revisitLayout(raw, site, parts, leaky) {
-  const { record, source } = readLayoutRecord(raw)
+export function checkSwitches(record, parts) {
   for (const key of ['beam', 'pier', 'raised']) {
     // Replaying a switch from the opposite state would dismantle what the
     // player installed, or vice versa. Never silently invert the intent.
@@ -42,6 +41,11 @@ export function revisitLayout(raw, site, parts, leaky) {
         '起点的' + { beam: '梁', pier: '墩', raised: '垫高' }[key] + '与记录不符，无法复现装拆顺序。',
       )
   }
+}
+
+export function revisitLayout(raw, site, parts, leaky) {
+  const { record, source } = readLayoutRecord(raw)
+  checkSwitches(record, parts)
   const target = compareLayouts(site, parts, leaky, record.a, record.b)
   return { record, source, target }
 }
