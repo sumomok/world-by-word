@@ -2702,3 +2702,13 @@ dialog:has(.layoutBoard) {
 .loadLab .loadDiff:not(:empty) {
   margin-top: 6px;
 }
+.bench .loadGoal {
+  margin-top: 5px;
+  justify-content: flex-start;
+  cursor: pointer;
+}
+.bench .loadGoal input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}

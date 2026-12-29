@@ -59,7 +59,8 @@ function section(p, t) {
 export function openBench(modal, world, scene, protect, build, preset, testMass) {
   const site = benchAt(world)
   let parts = preset ?? firstTrial(site),
-    pinned
+    pinned,
+    targetKg
   modal('部件实验台', '')
   const root = document.createElement('section')
   root.className = 'bench drawings'
@@ -108,8 +109,14 @@ export function openBench(modal, world, scene, protect, build, preset, testMass)
       pinned = { ...parts }
       update(next)
     },
+    () => targetKg,
   )
-  const showLessons = notebook(get('.notebook'), site, (parts) => update(parts))
+  const showLessons = notebook(
+    get('.notebook'),
+    site,
+    (parts) => update(parts),
+    () => targetKg,
+  )
   const dialog = root.closest('dialog')
   const canvas = document.getElementById('valley')
   const stage = document.createElement('div')
@@ -222,6 +229,12 @@ export function openBench(modal, world, scene, protect, build, preset, testMass)
     testMass,
     () => {
       if (!stage.hidden) scene.probe(null)
+    },
+    (kg) => {
+      if (Object.is(kg, targetKg)) return
+      targetKg = kg
+      clearGuide()
+      showLessons(pinned, parts)
     },
   )
   get('.drafts').before(get('.loadLab'))

@@ -11,7 +11,7 @@ export function savedLessons() {
   }
 }
 
-export function notebook(root, site, run) {
+export function notebook(root, site, run, mass = () => undefined) {
   const el = (tag, text, cls = '') => {
     const node = document.createElement(tag)
     node.className = cls
@@ -172,7 +172,7 @@ export function notebook(root, site, run) {
   }
   learnBtn.onclick = () => {
     try {
-      const item = learn(site, baseline, current, name.value)
+      const item = learn(site, baseline, current, name.value, mass())
       if (items.some((x) => x?.name === item.name)) throw new Error('该名称已使用，请换个名字。')
       write([item, ...items])
       selected = 0
@@ -191,7 +191,7 @@ export function notebook(root, site, run) {
     baseline = before
     feedback.textContent = ''
     try {
-      const item = learn(site, before, after, '试验')
+      const item = learn(site, before, after, '试验', mass())
       const proof = reviewLesson(item, site, before)
       hint.textContent =
         '新增效果 · ' +

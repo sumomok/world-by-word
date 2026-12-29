@@ -1,5 +1,5 @@
 import { measure, trial } from './workbench.js'
-import { compileLesson, outcomes, reached, readLesson } from './lessons.js'
+import { compileLesson, outcomes, reached, readLesson, targetMass } from './lessons.js'
 
 const labels = { boards: '挡板', deck: '桥面', beam: '横梁', pier: '桥墩', raised: '高支座' }
 const keys = Object.keys(labels)
@@ -22,7 +22,8 @@ export function checkTargets(targets) {
     !Array.isArray(targets) ||
     !targets.length ||
     targets.length > 5 ||
-    targets.some((k) => typeof k !== 'string' || !Object.hasOwn(outcomes, k))
+    targets.filter(targetMass).length > 1 ||
+    targets.some((k) => typeof k !== 'string' || (!Object.hasOwn(outcomes, k) && !targetMass(k)))
   )
     throw new Error('请选择有效的实验目标')
   if (new Set(targets).size !== targets.length) throw new Error('实验目标重复')
@@ -71,9 +72,12 @@ export function suggest(site, current, request, records = []) {
     return { reason: '内水必须高于外水才能向外排水。规划不会替你更改水位。', plans: [] }
   if (targets.includes('block') && current.inner >= current.outer)
     return { reason: '当前没有外高内低的水位差，无法验证防倒灌效果。', plans: [] }
+  const kg = targetMass(targets.find(targetMass))
+  let maximum = 0
   let method, local, shortage
   function consider(parts, steps = []) {
     const after = measure(site, parts)
+    if (!targets.includes('boat') || after.boat) maximum = Math.max(maximum, after.load)
     if (!ok(after, parts)) return false
     const wood = Math.max(0, -after.wood),
       stone = Math.max(0, -after.stone)
@@ -111,6 +115,22 @@ export function suggest(site, current, request, records = []) {
           outer: current.outer,
         })
   if (!local) {
+    if (!shortage && kg) {
+      const need = Math.max(kg, targets.includes('cart') ? 1200 : 0)
+      return {
+        reason:
+          '该河段' +
+          (targets.includes('boat') ? '保留通船条件时' : '') +
+          '即使材料充足也最多承载 ' +
+          maximum +
+          ' kg，距 ' +
+          need +
+          ' kg 还差 ' +
+          (need - maximum) +
+          ' kg。',
+        plans: [],
+      }
+    }
     const reason = shortage
       ? '最接近的方案还缺 ' +
         [shortage.wood && shortage.wood + ' 木', shortage.stone && shortage.stone + ' 石']

@@ -1,8 +1,8 @@
-import { outcomes, readLesson } from './lessons.js'
+import { outcomes, readLesson, loadTarget, targetLabel } from './lessons.js'
 import { suggest, replayRoute } from './experiment-planner.js'
 import { savedLessons } from './notebook.js'
 
-export function experimentGuide(root, site, current, apply) {
+export function experimentGuide(root, site, current, apply, mass = () => undefined) {
   const el = (tag, text, cls = '') => {
     const node = document.createElement(tag)
     node.textContent = text
@@ -11,6 +11,7 @@ export function experimentGuide(root, site, current, apply) {
   }
   const title = el('summary', '帮我组合部件 · 本地 / DSH')
   const picker = el('div', '', 'guideGoals')
+  const targetInfo = el('div', '', 'guideLoad')
   const output = el('div', '', 'guideOutput')
   output.setAttribute('aria-live', 'polite')
   let pending
@@ -28,6 +29,13 @@ export function experimentGuide(root, site, current, apply) {
     ai.disabled = false
     cancel.hidden = true
     output.replaceChildren()
+    const kg = mass()
+    targetInfo.textContent =
+      kg === undefined
+        ? ''
+        : Number.isInteger(kg) && kg >= 80 && kg <= 2000
+          ? '试载目标 · ' + kg + ' kg（在自选重量试载中调整）'
+          : '请检查试载总重。'
   }
   for (const [id, label] of Object.entries(outcomes)) {
     const check = el('input', '')
@@ -47,7 +55,7 @@ export function experimentGuide(root, site, current, apply) {
     ai,
     cancel,
   )
-  root.append(title, picker, ask, aiBox, output)
+  root.append(title, picker, targetInfo, ask, aiBox, output)
   root.closest('dialog').addEventListener('close', clear, { once: true })
   function showPlan(plan, targets, original, route) {
     const card = el('div', '', 'guideCard')
@@ -98,7 +106,18 @@ export function experimentGuide(root, site, current, apply) {
     card.append(button)
     output.append(card)
   }
-  const selected = () => Array.from(picker.querySelectorAll(':checked'), (node) => node.value)
+  function selected() {
+    const targets = Array.from(picker.querySelectorAll(':checked'), (node) => node.value)
+    if (mass() !== undefined) {
+      try {
+        targets.push(loadTarget(mass()))
+      } catch (e) {
+        output.append(el('p', e.message, 'lessonWarning'))
+        return null
+      }
+    }
+    return targets
+  }
   function validRecords() {
     const records = []
     for (const raw of savedLessons()) {
@@ -117,9 +136,7 @@ export function experimentGuide(root, site, current, apply) {
         output.append(
           el(
             'p',
-            '已验证 ' +
-              targets.map((k) => outcomes[k]).join('、') +
-              '。试用仅改变实验台，将替换之前的对照。',
+            '已验证 ' + targets.map(targetLabel).join('、') + '。试用仅改变实验台，将替换之前的对照。',
           ),
         )
         const suggested = replayRoute(site, original, targets, validRecords(), route)
@@ -134,7 +151,8 @@ export function experimentGuide(root, site, current, apply) {
   }
   ask.onclick = () => {
     clear()
-    show(selected(), current())
+    const targets = selected()
+    if (targets) show(targets, current())
   }
   ai.onclick = async () => {
     clear()
@@ -145,6 +163,7 @@ export function experimentGuide(root, site, current, apply) {
     const required = selected(),
       original = current(),
       records = validRecords()
+    if (!required) return
     const controller = new AbortController()
     pending = controller
     ai.disabled = true
@@ -173,7 +192,7 @@ export function experimentGuide(root, site, current, apply) {
         el(
           'p',
           'DSH 识别目标 · ' +
-            data.targets.map((k) => outcomes[k]).join('、') +
+            data.targets.map(targetLabel).join('、') +
             (data.rejected ? '。技能组合未通过，改用本地搜索。' : ''),
         ),
       )

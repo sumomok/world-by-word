@@ -2,7 +2,7 @@ import { loadProbe } from './workbench.js'
 
 // Keep test mass separate from material edits. Changing a load must not
 // reset a running water experiment, alter a saved plan, or start construction.
-export function loadPanel(parent, onTest, initial, onEdit) {
+export function loadPanel(parent, onTest, initial, onEdit, onGoal) {
   const card = document.createElement('details')
   card.className = 'loadLab drawings'
   card.open = initial !== undefined
@@ -21,10 +21,23 @@ export function loadPanel(parent, onTest, initial, onEdit) {
   const report = card.querySelector('.loadReport')
   const diff = card.querySelector('.loadDiff')
   const track = card.querySelector('.loadTrack')
+  const goal = document.createElement('input')
+  if (onGoal) {
+    const label = document.createElement('label')
+    label.className = 'loadGoal'
+    goal.type = 'checkbox'
+    label.append(goal, '用于规划和技能学习')
+    card.insertBefore(label, run)
+    goal.onchange = edit
+  }
   let current, base, rows
   input.value = initial ?? 1200
   function draw() {
     const kg = input.valueAsNumber
+    card.querySelector('summary').textContent = goal.checked
+      ? '自选重量试载 · 规划与学习 ' +
+        (input.validity.valid && Number.isFinite(kg) ? kg + ' kg' : '请检查总重')
+      : '自选重量试载'
     const capacity = current.load
     atLimit.disabled = over.disabled = !capacity
     run.disabled = true
@@ -80,6 +93,7 @@ export function loadPanel(parent, onTest, initial, onEdit) {
   }
   function edit() {
     onEdit?.()
+    onGoal?.(goal.checked ? input.valueAsNumber : undefined)
     draw()
   }
   input.oninput = edit

@@ -129,11 +129,16 @@ export function movePlank(site, parts, from, to) {
   return next
 }
 
+export function checkMass(kg) {
+  if (!Number.isInteger(kg) || kg < 80 || kg > 2000)
+    throw new Error('试载总重需为 80 至 2000 kg 的整数。')
+  return kg
+}
+
 // Total mass includes the cart. A probe only reads the measured capacity;
 // failure never removes boards or grants a new ability to the bridge.
 export function loadProbe(capacity, kg) {
-  if (!Number.isInteger(kg) || kg < 80 || kg > 2000)
-    throw new Error('试载总重需为 80 至 2000 kg 的整数。')
+  checkMass(kg)
   if (!Number.isInteger(capacity) || capacity < 0 || capacity > 1600)
     throw new Error('桥梁承重数据异常。')
   const margin = capacity - kg
