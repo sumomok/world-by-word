@@ -153,6 +153,7 @@ export function groundLight() {
   })
   const mesh = new T.InstancedMesh(new T.PlaneGeometry(), mat, 196)
   mesh.frustumCulled = false
+  mesh.visible = false
   mesh.count = 0
   mesh.renderOrder = 1
   mesh.userData.disposeMaps = () => map.dispose()

@@ -2,12 +2,13 @@
   "name": "wbw-skill-sandbox",
   "private": true,
   "type": "module",
-  "version": "0.62.0",
+  "version": "0.62.1",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
     "start": "node server.js",
+    "gallery": "node gallery/build.mjs",
     "test": "node --test tests/*.test.js"
   },
   "dependencies": {

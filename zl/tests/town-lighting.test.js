@@ -102,6 +102,8 @@ test('铺满 49 格时只生成一组地面光斑与两盏近景灯，隐藏和�
   assert.equal(sources.length, 2)
   for (let i = 0; i < 49; i++) plots.set(i, { model, sources })
   const cam = new T.OrthographicCamera()
+  light.faceCamera(cam)
+  assert.equal(light.mesh.visible, false)
   light.update(plots)
   light.faceCamera(cam)
   assert.ok(light.mesh.count <= light.mesh.instanceMatrix.count)
