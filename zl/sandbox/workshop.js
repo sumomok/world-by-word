@@ -1,3 +1,4 @@
+import { freeLayout } from './free-layout.js'
 import { draftsPanel } from './drafts-panel.js'
 import { gateState } from './gate.js'
 import { flumePanel } from './flume-panel.js'
@@ -120,7 +121,23 @@ export function openBench(modal, world, scene, protect, build, preset) {
   toggle.className = 'stageToggle'
   toggle.textContent = '三维试搭'
   toggle.disabled = !scene
-  get('.benchHead').append(toggle)
+  const place = document.createElement('button')
+  place.textContent = '自由摆放'
+  place.className = 'placeToggle'
+  place.onclick = () => {
+    water.stop()
+    freeLayout(
+      root,
+      site,
+      parts,
+      (next) => {
+        pinned ??= { ...parts }
+        update(next)
+      },
+      place,
+    )
+  }
+  get('.benchHead').append(place, toggle)
   const controls = document.createElement('div')
   controls.className = 'drawingButtons stageProbes'
   controls.hidden = true
@@ -176,10 +193,16 @@ export function openBench(modal, world, scene, protect, build, preset) {
       leave()
     }
   }
+  // Repeated native dialog cancellations may be non-cancelable in Chromium.
+  const keydown = (event) => {
+    if (event.key === 'Escape' && !stage.hidden) onCancel(event)
+  }
+  dialog.addEventListener('keydown', keydown)
   dialog.addEventListener('cancel', onCancel)
   dialog.addEventListener(
     'close',
     () => {
+      dialog.removeEventListener('keydown', keydown)
       dialog.removeEventListener('cancel', onCancel)
       leave()
     },

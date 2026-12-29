@@ -111,3 +111,20 @@ export function verifyRecipe(width, recipe) {
     if (k !== 'components' && recipe[k] !== value) throw new Error('部件桥参数与实际跨度或用料不符')
   return expected
 }
+
+// Move one physical plank in a single transaction. The end state, not an
+// intermediate layout with both sets of supports, must fit the stone budget.
+export function movePlank(site, parts, from, to) {
+  const base = trial(site, parts)
+  const places = ['pile', 'boards', 'deck']
+  if (!places.includes(from) || !places.includes(to) || from === to)
+    throw new Error('请选择两个不同的位置')
+  if (!(from === 'pile' ? base.wood : parts[from])) throw new Error('这里没有木板')
+  if (to === 'boards' && parts.boards === 6) throw new Error('石槽已经放满')
+  if (to === 'deck' && parts.deck === base.width) throw new Error('两岸之间已经放满')
+  const next = { ...parts }
+  if (from !== 'pile') next[from]--
+  if (to !== 'pile') next[to]++
+  trial(site, next)
+  return next
+}
