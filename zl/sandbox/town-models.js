@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { cutBox } from './town-bevel.js'
 
 // A plot is three metres across. Bake coloured facets into one draw call so
 // even a full town has no per-window objects or textures to manage.
@@ -48,6 +49,7 @@ const ivory = 0xfff4d7,
   light = 0xffd779
 const up = new T.Vector3(0, 1, 0)
 const cube = new T.BoxGeometry().toNonIndexed().getAttribute('position')
+const softened = cutBox(0.048).attributes.position
 const gem = new T.IcosahedronGeometry(0.5).getAttribute('position')
 
 function sculpt() {
@@ -68,7 +70,10 @@ function sculpt() {
   }
   function box(c, x, y, z, w, h, d, rx = 0, ry = 0, rz = 0) {
     const rot = rx || ry || rz ? q.setFromEuler(new T.Euler(rx, ry, rz)) : null
-    solid(cube, c, x, y, z, w, h, d, rot)
+    // Facet only the larger timbers, plinths and walls. A thin strip
+    // keeps a crisp silhouette instead of looking like a pointed wedge.
+    const small = Math.min(w, h, d)
+    solid(small > 0.068 && Math.max(w, h, d) < small * 13 ? softened : cube, c, x, y, z, w, h, d, rot)
   }
   function beam(c, a, b, w, d = w) {
     v.set(b[0] - a[0], b[1] - a[1], b[2] - a[2])
@@ -110,7 +115,16 @@ function sculpt() {
     const g = new T.BufferGeometry()
     g.setAttribute('position', new T.Float32BufferAttribute(coords, 3))
     g.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+    // Soft contact tint at plinth level and a warmer edge on top faces.
     g.computeVertexNormals()
+    const normals = g.attributes.normal
+    const albedo = g.attributes.color
+    for (let i = 0; i < albedo.count; i++) {
+      const t = Math.max(0, 1 - coords[i * 3 + 1] * 3.6)
+      const downward = Math.min(0, normals.getY(i))
+      const gain = 1 - 0.27 * t * t + downward * 0.13
+      if (gain < 1) albedo.setXYZ(i, albedo.getX(i) * gain, albedo.getY(i) * gain, albedo.getZ(i) * gain)
+    }
     const m = new T.Mesh(
       g,
       new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true }),
@@ -148,6 +162,14 @@ export function buildModel(theme, building) {
       ring(c, x, y + r * 0.18, z, r, r * 0.38, r * 0.88, 12)
       ring(c, x, y + r * 0.56, z, r * 0.88, r * 0.36, r * 0.51, 12)
       ring(c, x, y + r * 0.92, z, r * 0.51, r * 0.21, 0, 12)
+      if (r > 0.22)
+        for (let j = 0; j < 12; j++) {
+          const a = (turn * j) / 12
+          const mark = (f, k) => [x + cos(a) * f * r, y + k * r, z + sin(a) * f * r]
+          beam(gold, mark(1, 0.18), mark(0.89, 0.56), 0.024)
+          beam(gold, mark(0.89, 0.56), mark(0.52, 0.92), 0.024)
+          beam(gold, mark(0.52, 0.92), mark(0, 1.13), 0.024)
+        }
     } else {
       ring(snow ? frost : c, x, y, z, r, r * (sky ? 0.65 : 1), r * 0.24, 8)
       ring(trim, x, y, z, r, 0.055, r * 1.01, 8)
@@ -213,6 +235,21 @@ export function buildModel(theme, building) {
             -s * pitch,
           )
       }
+      // Icicles in small groups with uneven lengths.
+      for (const side of sides)
+        for (let j = 0; j < 6; j++) {
+          const drop = (0.09 + 0.092 * (1 + sin(j * 9 + side))) * Math.min(1, w * 0.64)
+          ring(
+            j % 2 ? frost : 0xbde3f1,
+            x + side * (w / 2 + 0.085),
+            y - drop + 0.037,
+            z + d * (0.45 - j * 0.163),
+            0,
+            drop,
+            0.039,
+            5,
+          )
+        }
       box(frost, x, y + rise + 0.066, z, 0.155, 0.15, d + 0.04)
       return
     }
@@ -234,6 +271,17 @@ export function buildModel(theme, building) {
       const [a, b] = outline[i],
         [c, e] = outline[(i + 1) % 4]
       const pt = (t, f) => edge(t, a + (c - a) * f, b + (e - b) * f)
+      const tiles = Math.max(4, 2 * Math.round((i % 2 ? d : w) * 2.65))
+      for (let k = 1; k < tiles; k++) {
+        const f = k / tiles
+        const p = pt(0, f),
+          mid = pt(0.5, f),
+          end = pt(1, f)
+        const colour = new T.Color(roofColor).multiplyScalar(k % 2 === 0 ? 1.23 : 1.12)
+        beam(colour, p, mid, 0.026)
+        beam(colour, mid, end, 0.022)
+        orb(sky ? trim : dark, p[0], p[1] - 0.024, p[2], 0.055, 0.063, 0.055)
+      }
       for (let k = 0; k < 4; k++) {
         const left = k / 4,
           right = (k + 1) / 4
@@ -261,11 +309,15 @@ export function buildModel(theme, building) {
     orb(gold, x, y + h, z, 0.092)
     box(flag, x + 0.17, y + h - 0.2, z, 0.34, 0.29, 0.036)
     box(trim, x + 0.17, y + h - 0.315, z, 0.342, 0.035, 0.039)
+    box(ivory, x + 0.17, y + h - 0.183, z, 0.123, 0.123, 0.042, 0, 0, PI / 4)
+    box(flag, x + 0.17, y + h - 0.183, z, 0.062, 0.062, 0.046, 0, 0, PI / 4)
   }
   function lamp(x, y, z) {
     ring(dark, x, y - 0.16, z, 0.09, 0.32, 0.09, 8)
     ring(snow ? light : flag, x, y - 0.112, z, 0.118, 0.23, 0.118, 8)
+    for (const s of sides) ring(gold, x, y + s * 0.1 - 0.009, z, 0.122, 0.018, 0.122, 8)
     ring(gold, x, y - 0.25, z, 0.026, 0.11, 0.026, 5)
+    ring(flag, x, y - 0.3, z, 0.034, 0.083, 0.016, 6)
   }
   function doorway(x, y, z, h, w) {
     box(dark, x, y + h * 0.49, z, w, h, 0.063)
@@ -281,6 +333,11 @@ export function buildModel(theme, building) {
     for (const s of sides) {
       box(trim, x + s * w * 0.51, y + h * 0.5, z + 0.03, 0.052, h, 0.059)
       box(post, x + s * w * 0.21, y + h * 0.445, z + 0.034, w * 0.38, h * 0.85, 0.031)
+      for (const level of [0.15, 0.73]) {
+        box(trim, x + s * w * 0.21, y + h * level, z + 0.053, w * 0.38, 0.026, 0.019)
+        orb(gold, x + s * w * 0.36, y + h * level, z + 0.071, 0.032)
+      }
+      box(dark, x + s * w * 0.08, y + h * 0.48, z + 0.059, 0.061, 0.061, 0.018, 0, 0, PI / 4)
       orb(gold, x + s * w * 0.08, y + h * 0.48, z + 0.07, 0.046)
     }
   }
@@ -299,9 +356,13 @@ export function buildModel(theme, building) {
           box(dark, u, y + h * 0.55, z + d * 0.5, w * 0.175, h * 0.39, 0.05)
           box(win, u, y + h * 0.55, z + d * 0.5 + 0.029, w * 0.132, h * 0.307, 0.019)
           box(trim, u, y + h * 0.55, z + d * 0.5 + 0.043, 0.025, h * 0.31, 0.023)
+          for (const i of sides)
+            box(trim, u, y + h * (0.55 + i * 0.064), z + d * 0.5 + 0.043, w * 0.138, 0.018, 0.023)
+          box(post, u, y + h * 0.35, z + d * 0.5 + 0.049, w * 0.213, 0.048, 0.082)
         }
         box(dark, x + s * w * 0.5, y + h * 0.55, z, 0.055, h * 0.39, d * 0.43)
         box(win, x + s * (w * 0.5 + 0.03), y + h * 0.55, z, 0.02, h * 0.303, d * 0.35)
+        box(trim, x + s * (w * 0.5 + 0.049), y + h * 0.567, z, 0.023, 0.021, d * 0.352)
         for (const i of sides)
           box(trim, x + s * (w * 0.5 + 0.049), y + h * 0.55, z + i * d * 0.079, 0.027, h * 0.31, 0.025)
       }
@@ -311,6 +372,11 @@ export function buildModel(theme, building) {
         t = z + b * d * 0.49
       box(post, u, y + h * 0.5, t, 0.111, h, 0.111)
       box(trim, u, y + h - 0.141, t, 0.15, 0.073, 0.15)
+      if (river || sky) {
+        box(post, u, y + h - 0.077, t, 0.238, 0.081, 0.118)
+        box(trim, u, y + h - 0.086, t, 0.121, 0.06, 0.227)
+        box(dark, u, y + 0.242, t, 0.136, 0.044, 0.136)
+      }
       if (open) box(base, u, y + 0.16, t, 0.17, 0.26, 0.17)
     })
     box(dark, x, y + h - 0.065, z, w + 0.21, 0.106, d + 0.21)
@@ -334,7 +400,7 @@ export function buildModel(theme, building) {
         tri(tint, peak, flank, tip)
         tri(tint, tip, flank, peak)
       }
-      orb(flag, x + 0.08, h * 0.73, z + 0.06, 0.13, 0.26, 0.13)
+      for (const f of [-1, 1]) orb(flag, x + f * 0.08, h * 0.73, z + 0.06, 0.13, 0.26, 0.13)
     } else if (snow) {
       for (let i = 0; i < 3; i++) {
         const y = h * (0.2 + i * 0.17),
@@ -364,6 +430,9 @@ export function buildModel(theme, building) {
     for (const s of sides) {
       box(post, x + s * size * 0.31, y + size / 2, z, 0.038, size + 0.009, size + 0.018)
       box(dark, x, y + size * 0.5, z + (s * size) / 2, size * 0.92, 0.039, 0.03)
+      box(post, x, y + size * 0.5, z + s * (size / 2 + 0.014), size * 1.13, 0.034, 0.016, 0, 0, s * 0.83)
+      for (const t of sides)
+        orb(gold, x + s * size * 0.31, y + size * (0.5 + t * 0.34), z + size * 0.5 + 0.017, 0.027)
     }
   }
   function chimney(x, z, h) {
@@ -384,6 +453,8 @@ export function buildModel(theme, building) {
         x = ((i - 3) * w) / 7
       box(c, x, y, z, w / 7, 0.081, d, 0.19)
       box(c, x, y - 0.094 * d - 0.06, z + d * 0.48, w / 7, 0.19, 0.066)
+      orb(c, x, y - 0.094 * d - 0.139, z + d * 0.48, w / 6.84, 0.153, 0.065)
+      box(trim, x, y - 0.094 * d - 0.118, z + d * 0.48, w / 7, 0.018, 0.073)
     }
     for (const s of sides) box(post, s * w * 0.45, y * 0.46, z + d * 0.39, 0.063, y * 0.91, 0.063)
   }
@@ -394,6 +465,7 @@ export function buildModel(theme, building) {
         b = point(((i + 1) * turn) / n)
       beam(c, p, b, 0.095, 0.095)
       if (i % 2 === 0) beam(trim, [x, y, z], p, 0.072)
+      orb(gold, p[0], p[1], z + 0.061, 0.049)
     }
     box(dark, x, y, z, 0.22, 0.22, 0.34)
     orb(gold, x, y, z + 0.19, 0.16)
@@ -409,6 +481,11 @@ export function buildModel(theme, building) {
       box(edgePaint, 0, 0.242, s * 1.085, 2.31, 0.19, 0.137)
       box(edgePaint, s * 1.085, 0.242, 0, 0.137, 0.19, 2.08)
     }
+    for (const s of sides)
+      for (let i = -3; i <= 3; i++) {
+        box(base, i * 0.318, 0.334, s * 1.085, 0.303, 0.057, 0.158)
+        box(base, s * 1.085, 0.334, i * 0.295, 0.158, 0.057, 0.28)
+      }
     for (let i = 0; i < 5; i++)
       box(ivory, -0.68 + ((i * 0.67) % 1.35), 0.253, -0.19 + i * 0.23, 0.18 + i * 0.026, 0.012, 0.034)
   }
@@ -608,9 +685,14 @@ export function buildModel(theme, building) {
       stepped(0, 0.083, 1.04)
       ring(base, 0, 0.26, 0.083, 0.675, 0.437, 0.694, 12)
       ring(trim, 0, 0.69, 0.083, 0.757, 0.099, 0.757, 12)
+      for (let i = 0; i < 12; i++) {
+        const a = (i * turn) / 12
+        box(base, 0.66 * sin(a), 0.797, 0.083 + 0.66 * cos(a), 0.305, 0.062, 0.138, 0, a)
+      }
       ring(water, 0, 0.783, 0.083, 0.586, 0.013, 0.586, 12)
       for (const i of sides) box(post, i * 0.72, 1.012, 0.061, 0.131, 1.627, 0.151)
       box(roofColor, 0, 1.621, 0.062, 1.889, 0.146, 0.19)
+      for (let i = -3; i <= 3; i++) box(trim, i * 0.043, 1.618, 0.066, 0.034, 0.213, 0.227)
       box(dark, 0, 1.369, 0.157, 0.037, 0.603, 0.045)
       ring(flag, 0, 0.931, 0.152, 0.159, 0.218, 0.19, 8)
       if (sky) orb(0xc6ffed, 0, 1.232, 0.223, 0.254)
@@ -672,6 +754,20 @@ export function buildModel(theme, building) {
       break
     case 'observatory':
       stepped(0, 0, 1.19, 3)
+      for (let i = 0; i < 32; i++) {
+        const a = (i * turn) / 32
+        box(
+          i % 4 ? ivory : gold,
+          0.864 * sin(a),
+          1.517,
+          0.864 * cos(a),
+          0.027,
+          0.02,
+          i % 4 ? 0.059 : 0.117,
+          0,
+          a,
+        )
+      }
       ring(post, 0, 0.39, 0, 0.709, 0.869, 0.558, 8)
       ring(roofColor, 0, 1.24, 0, 0.823, 0.211, 0.916, 8)
       ring(gold, 0, 1.442, 0, 0.921, 0.076, 0.936, 8)
@@ -788,6 +884,13 @@ export function buildModel(theme, building) {
         box(dark, 0, 0.415 + i * 0.445, r - 0.023, 0.131, 0.219, 0.056)
       }
       ring(dark, 0, 2.446, 0, 0.657, 0.189, 0.717, 8)
+      for (let i = 0; i < 12; i++) {
+        const a = (i * turn) / 12,
+          b = a + turn / 12
+        const point = (k) => [sin(k) * 0.678, 2.856, cos(k) * 0.678]
+        beam(trim, point(a), point(b), 0.04)
+        ring(post, sin(a) * 0.678, 2.614, cos(a) * 0.678, 0.02, 0.246, 0.02, 5)
+      }
       ring(light, 0, 2.634, 0, 0.405, 0.689, 0.411, 8)
       corners((s, t) => box(post, s * 0.332, 2.987, t * 0.331, 0.063, 0.722, 0.061))
       cap(0, 3.331, 0, 0.657)
@@ -843,6 +946,21 @@ export function buildModel(theme, building) {
     case 'wind':
       ring(base, 0, 0, -0.181, 0.782, 0.278, 0.74, 8)
       ring(wall, 0, 0.276, -0.181, 0.717, 1.62, 0.399, 8)
+      for (let i = 0; i < 8; i++) {
+        const a = (turn * i) / 8
+        box(post, 0.502 * sin(a), 1.476, 0.502 * cos(a) - 0.18, 0.155, 0.277, 0.094, 0, a)
+        box(
+          snow ? light : roofColor,
+          0.553 * sin(a),
+          1.476,
+          0.553 * cos(a) - 0.18,
+          0.093,
+          0.201,
+          0.038,
+          0,
+          a,
+        )
+      }
       box(wall, 0, 0.401, 0.656, 0.531, 0.589, 0.241)
       doorway(0, 0.191, 0.793, 0.429, 0.362)
       cap(0, 1.892, -0.181, 0.643)
@@ -853,6 +971,7 @@ export function buildModel(theme, building) {
         const point = (r) => [cos(a) * r, sin(a) * r + 1.697, 0.724]
         beam(post, point(0), point(1.193), 0.077)
         box(i % 2 ? flag : ivory, ...point(0.799), 0.768, 0.233, 0.059, 0, 0, a)
+        for (const f of [0.48, 0.63, 0.78, 0.93]) box(trim, ...point(f), 0.025, 0.226, 0.064, 0, 0, a)
         box(trim, ...point(1.123), 0.051, 0.244, 0.065, 0, 0, a)
       }
       orb(gold, 0, 1.697, 0.733, 0.314)

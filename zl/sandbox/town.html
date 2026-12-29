@@ -6,6 +6,7 @@
     <title>四境营造 · 万言界</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/town.css" />
+    <link rel="stylesheet" href="/town-studio.css" />
     <script type="importmap">
       { "imports": { "three": "/three.js" } }
     </script>
@@ -46,6 +47,12 @@
             <small id="subtitle"></small>
           </div>
           <button id="options" title="场景选项"><i data-lucide="ellipsis"></i></button>
+        </div>
+        <div class="designBar">
+          <div id="looks" role="group" aria-label="建筑风格"></div>
+          <button id="showcase" title="查看所有建筑细节，对比三种风格">
+            <i data-lucide="box"></i>模型展厅<i data-lucide="arrow-up-right"></i>
+          </button>
         </div>
         <div class="tabs">
           <button data-tab="catalog">建筑</button><button data-tab="links">联动</button

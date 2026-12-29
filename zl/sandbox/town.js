@@ -1,7 +1,17 @@
 import * as T from 'three'
 import { towns, metrics, evaluateTown } from './towns.js'
-import { readPlan, mergePlan, examplePlan, townPrompt, arrangeLink } from './town-plan.js'
+import {
+  readPlan,
+  mergePlan,
+  examplePlan,
+  townPrompt,
+  arrangeLink,
+  looks,
+  exhibitionPlan,
+} from './town-plan.js'
 import { modelFor, placedModels, exportGLB } from './town-kit.js'
+import { setEnvironment } from './town-surfaces.js'
+import { openStudio } from './town-studio.js'
 import { createTownScene } from './town-scene.js'
 
 const $ = (id) => document.getElementById(id)
@@ -30,6 +40,79 @@ const scene = createTownScene($('board'), modelFor, choose)
 const key = () => 'wbw-town-1-' + town.id
 const histories = new Map()
 const cache = new Map()
+const query = new URLSearchParams(location.search)
+const styleKey = 'wbw-town-look'
+function preference() {
+  let choice = query.get('style')
+  try {
+    choice ??= localStorage.getItem(styleKey)
+  } catch {}
+  return Object.hasOwn(looks, choice) ? choice : 'storybook'
+}
+let style = preference()
+function activeLook() {
+  return preview?.plan.style ?? style
+}
+function styled(layout = plan) {
+  return { ...layout, style }
+}
+function rememberStyle(next) {
+  style = next
+  try {
+    localStorage.setItem(styleKey, style)
+  } catch {}
+}
+// Keep links to catalogue entries and complete examples reproducible. Custom
+// geometry and the player's actual layout stay in JSON and local storage.
+function updateAddress(
+  region = town.id,
+  options = preview?.exhibition ? { style: activeLook(), all: '1' } : { style },
+) {
+  const url = '?' + new URLSearchParams(options) + '#' + region
+  if (location.search + location.hash !== url) history.replaceState(null, '', url)
+}
+function reflectStyle() {
+  const current = activeLook()
+  for (const b of $('looks').children) b.setAttribute('aria-pressed', String(b.dataset.look === current))
+  document.body.dataset.look = current
+  updateAddress()
+}
+const symbols = { storybook: 'book-open', tech: 'cpu', real: 'aperture' }
+for (const [id, name] of Object.entries(looks)) {
+  const action = button(name, () => {
+    if (activeLook() === id) return
+    if (preview) preview.plan.style = id
+    else rememberStyle(id)
+    render()
+  })
+  action.dataset.look = id
+  action.prepend(icon(symbols[id]))
+  $('looks').append(action)
+}
+function showcase(id, compare = false) {
+  const source = preview?.plan ?? plan
+  const item = pick ?? preview?.spot ?? source.buildings.find((b) => same(b, focus))
+  const first = building(id ?? item?.id) ?? town.buildings.find((b) => b.category === category)
+  const data = item?.id === first.id ? item : null
+  openStudio({
+    town,
+    first,
+    data,
+    look: activeLook(),
+    compare,
+    download,
+    updateAddress,
+    use(next, part, destination) {
+      if (town !== destination) setTown(destination)
+      rememberStyle(next)
+      focus = preview = null
+      pick = part
+      category = building(part.id).category
+      openTab('catalog')
+    },
+  })
+}
+$('showcase').onclick = () => showcase()
 let town,
   plan,
   focus,
@@ -69,17 +152,18 @@ function setTown(t) {
   $('code').value = ''
   $('replace').checked = false
   feedback('')
-  history.replaceState(null, '', '#' + t.id)
+  $('saveState').textContent = '本机保存'
   openTab('catalog')
 }
 function commit(value, remember = true) {
   const next = readPlan(value, town.id)
   if (remember) {
     const stack = histories.get(town.id)
-    stack.push(plan)
+    stack.push(next.style && next.style !== style ? styled() : plan)
     if (stack.length > 32) stack.shift()
   }
-  plan = next
+  if (next.style) rememberStyle(next.style)
+  plan = { version: 1, theme: next.theme, buildings: next.buildings }
   cache.set(town.id, plan)
   try {
     localStorage.setItem(key(), JSON.stringify(plan))
@@ -107,6 +191,10 @@ function options() {
     town.name,
     el('p', town.description),
     el('p', '每个场景独立保存。替换后可撤销。'),
+    button('预览全部 24 座建筑与 21 项联动', () => {
+      $('dialog').close()
+      exhibit()
+    }),
     action('恢复示范聚落', town.starter),
     action('清空地块，自由建造', []),
   )
@@ -167,7 +255,14 @@ $('effects').onclick = () => {
   render()
 }
 function choose(x, z) {
-  if (preview) return
+  if (preview) {
+    const spot = preview.plan.buildings.find((b) => b.x === x && b.z === z)
+    if (spot) {
+      preview.spot = spot
+      render()
+    }
+    return
+  }
   focus = { x, z }
   const prev = plan.buildings.find((b) => same(b, focus))
   if (prev && !pick && tab !== 'ai') {
@@ -198,19 +293,29 @@ function pills(values) {
 const thumbs = new Map()
 let studio
 function thumbnail(b) {
-  if (thumbs.has(b.id)) return thumbs.get(b.id)
+  const look = activeLook()
+  const id = look + '-' + b.id
+  if (thumbs.has(id)) return thumbs.get(id)
   if (!studio) {
     const renderer = new T.WebGLRenderer({ alpha: true, antialias: true })
-    renderer.setSize(216, 182)
+    renderer.setSize(272, 229)
     const world = new T.Scene()
     const key = new T.DirectionalLight(0xffefd5, 2.15)
     key.position.set(-3, 7, 4)
     world.add(key, new T.HemisphereLight(0xfffcf4, 0xedd8c8, 1.85))
     const cam = new T.OrthographicCamera(-1.19, 1.19, 1, -1, 0.1, 100)
-    studio = { renderer, world, cam }
+    studio = { renderer, world, cam, key }
   }
   const { renderer, world, cam } = studio
-  const model = modelFor(town.id, b)
+  if (studio.look !== look) {
+    studio.cleanup?.()
+    studio.look = look
+    studio.cleanup = look === 'storybook' ? null : setEnvironment(renderer, world, look)
+    world.environmentIntensity = look === 'tech' ? 0.82 : 0.49
+    renderer.toneMapping = look === 'storybook' ? T.NoToneMapping : T.ACESFilmicToneMapping
+    renderer.toneMappingExposure = 1.05
+  }
+  const model = modelFor(town.id, { ...b, style: look })
   world.add(model)
   const bounds = new T.Box3().setFromObject(model)
   const center = bounds.getCenter(new T.Vector3())
@@ -227,7 +332,7 @@ function thumbnail(b) {
     node.geometry?.dispose()
     node.material?.dispose()
   })
-  thumbs.set(b.id, data)
+  thumbs.set(id, data)
   return data
 }
 function linkCard(link, result) {
@@ -240,10 +345,17 @@ function linkCard(link, result) {
     pills(link.bonus),
     button(active ? '定位' : '试排', () => {
       if (active) {
-        trace = true
-        focus = active.cells[0]
-        pick = preview = null
+        const cell = active.cells[0]
+        if (preview) {
+          preview.spot = preview.plan.buildings.find((b) => same(b, cell))
+          trace = false
+        } else {
+          trace = true
+          focus = cell
+          pick = null
+        }
         render()
+        if (preview) scene.inspect(cell)
       } else {
         try {
           review(arrangeLink(plan, link.name, focus), link.name)
@@ -301,11 +413,13 @@ function catalog(result) {
   }
   const title = el('div', undefined, 'detail')
   title.append(el('h2', selected.name), pills(selected.base))
-  info.append(title, el('p', selected.effect))
+  const study = button('三种风格对照', () => showcase(selected.id, true), 'viewCompare')
+  study.prepend(icon('columns-3'))
+  info.append(title, el('p', selected.effect), study)
   for (const link of town.links.filter((l) => l.ids.includes(selected.id)))
     info.append(linkCard(link, result))
 }
-function review(value, label) {
+function review(value, label, exhibition = false) {
   const checked = readPlan(value, town.id)
   const result = evaluateTown(town, checked.buildings)
   const before = evaluateTown(town, plan.buildings)
@@ -314,6 +428,7 @@ function review(value, label) {
     (b) => !checked.buildings.some((c) => same(b, c) && JSON.stringify(b) === JSON.stringify(c)),
   ).length
   preview = {
+    exhibition,
     plan: checked,
     spot: checked.buildings.find(
       (b) => !plan.buildings.some((c) => same(b, c) && JSON.stringify(c) === JSON.stringify(b)),
@@ -327,9 +442,10 @@ function place() {
   return { ...pick, ...focus }
 }
 function render() {
+  reflectStyle()
   const here = plan.buildings.find((b) => same(b, focus))
   const target = focus && pick ? place() : null
-  const shape = target ? { ...building(pick.id), ...target } : null
+  const shape = target ? { ...building(pick.id), ...target, style: activeLook() } : null
   const base = preview?.plan ?? plan
   const visible = target ? mergePlan(plan, { ...plan, buildings: [target] }) : base
   const result = evaluateTown(town, visible.buildings)
@@ -340,7 +456,13 @@ function render() {
       for (const b of cells.slice(i + 1))
         if (Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z)) === 1) lines.push([a, b])
   }
-  scene.update(town.id, placedModels(town, base), focus && { ...focus, preview: shape }, lines)
+  scene.update(
+    town.id,
+    placedModels(town, { ...base, style: activeLook() }),
+    focus && { ...focus, preview: shape },
+    lines,
+    activeLook(),
+  )
   stats(result)
   $('single').disabled = !here || !!preview
   if ($('single').disabled) $('single').checked = false
@@ -352,11 +474,17 @@ function render() {
     const root = $('links')
     root.replaceChildren(
       el('h2', '联动 ' + result.active.length + ' / ' + town.links.length),
+      button('预览全部 24 座建筑与 21 项联动', exhibit, 'primary'),
       el('p', '相邻八格可连通，同一种效果只算一次。试排优先利用现有建筑，保留已有布局。'),
     )
     for (const link of town.links) root.append(linkCard(link, result))
   }
   icons()
+}
+function exhibit() {
+  const full = exhibitionPlan(town, activeLook())
+  trace = false
+  review(full, '全景预览', true)
 }
 function actions(here, visible, result) {
   const bar = $('action')
@@ -373,7 +501,10 @@ function actions(here, visible, result) {
   })
   bar.classList.toggle('idle', !preview && !pick && !focus)
   if (preview) {
-    describe(preview.label, preview.note)
+    describe(
+      preview.label + ' · ' + (preview.spot ? nameOf(preview.spot.id) : looks[activeLook()]),
+      preview.note,
+    )
     if (preview.spot) bar.append(button('近看', () => scene.inspect(preview.spot)))
     bar.append(
       clear,
@@ -440,7 +571,7 @@ fetch('/api/town-provider')
   })
   .catch(() => {})
 function goalPrompt() {
-  return townPrompt(plan, $('goal').value, focus)
+  return townPrompt(styled(), $('goal').value, focus)
 }
 $('copy').onclick = async () => {
   try {
@@ -519,6 +650,7 @@ $('ask').onclick = async () => {
   }
   const stop = new AbortController()
   const origin = plan
+  const originalStyle = style
   const query = $('goal').value
   const cell = focus
   const code = $('code').value
@@ -530,7 +662,7 @@ $('ask').onclick = async () => {
     $('provider').disabled = true
     feedback('模型正在设计…')
     // Only the occupied sites and their catalogue IDs are needed by the model.
-    const layout = { ...plan, buildings: plan.buildings.map(({ id, x, z }) => ({ id, x, z })) }
+    const layout = { ...styled(), buildings: plan.buildings.map(({ id, x, z }) => ({ id, x, z })) }
     const res = await fetch('/api/town', {
       method: 'POST',
       signal: stop.signal,
@@ -542,6 +674,7 @@ $('ask').onclick = async () => {
     if (!res.ok) throw Error(data.error || '生成失败。')
     if (
       plan !== origin ||
+      style !== originalStyle ||
       query !== $('goal').value ||
       focus !== cell ||
       code !== $('code').value ||
@@ -570,13 +703,14 @@ function download(data, type, name) {
 }
 function selection() {
   const item = plan.buildings.find((b) => same(b, focus))
-  return $('single').checked && item ? { ...plan, buildings: [item] } : plan
+  return $('single').checked && item ? { ...styled(), buildings: [item] } : styled()
 }
-$('json').onclick = () => download(JSON.stringify(selection()), 'application/json', town.id + '.json')
+$('json').onclick = () =>
+  download(JSON.stringify(selection()), 'application/json', town.id + '-' + style + '.json')
 $('glb').onclick = async () => {
   if (!plan.buildings.length) return feedback('请先建造或应用图纸。', true)
   $('glb').disabled = true
-  const name = town.id
+  const name = town.id + '-' + style
   try {
     download(await exportGLB(town, selection()), 'model/gltf-binary', name + '.glb')
   } catch (e) {
@@ -586,3 +720,7 @@ $('glb').onclick = async () => {
   }
 }
 setTown(towns.find((t) => t.id === location.hash.slice(1)) ?? towns[0])
+
+const deepLink = town.buildings.find((b) => b.form === query.get('model'))
+if (deepLink) showcase(deepLink.id, query.has('compare'))
+else if (query.get('all') === '1') exhibit()

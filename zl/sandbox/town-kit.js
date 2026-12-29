@@ -1,12 +1,27 @@
 import * as T from 'three'
 import { buildModel } from './town-models.js'
 
-function shape(type) {
+import { buildRealModel } from './real-models.js'
+import { buildTechModel } from './tech-models.js'
+import { finishModel } from './town-surfaces.js'
+import { cutBox } from './town-bevel.js'
+
+function shape(type, style) {
+  const detailed = style !== 'storybook'
+  if (type === 'box' && detailed) return cutBox(style === 'tech' ? 0.041 : 0.016)
   if (type === 'box') return new T.BoxGeometry()
   if (type === 'pillar' || type === 'cone')
-    return new T.CylinderGeometry(type === 'cone' ? 0 : 0.5, 0.5, 1, 12)
+    return new T.CylinderGeometry(type === 'cone' ? 0 : 0.5, 0.5, 1, detailed ? 32 : 12)
   if (type === 'dome')
-    return new T.SphereGeometry(0.5, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2)
+    return new T.SphereGeometry(
+      0.5,
+      detailed ? 40 : 16,
+      detailed ? 16 : 8,
+      0,
+      Math.PI * 2,
+      0,
+      Math.PI / 2,
+    )
       .scale(1, 2, 1)
       .translate(0, -0.5, 0)
   const ridge = type === 'gable' ? 0.5 : 0.19
@@ -30,18 +45,49 @@ function shape(type) {
   geo.computeVertexNormals()
   return geo
 }
+const factories = { storybook: buildModel, tech: buildTechModel, real: buildRealModel }
+function inferFinish(shape, style, y, h) {
+  if (y === 0 && h < 40) return style === 'tech' ? 'metal' : 'stone'
+  if (shape === 'dome') return 'ceramic'
+  if (shape === 'gable' || shape === 'hip') return style === 'tech' ? 'paint' : 'tile'
+  if (shape === 'pillar') return style === 'tech' ? 'metal' : 'wood'
+  if (shape === 'cone') return 'metal'
+  return style === 'tech' ? 'paint' : h > 60 ? 'plaster' : 'wood'
+}
+// Imported parts have their own dimensions. Keep the original blockout
+// editable even if its surrounding procedural buildings change styles.
 export function modelFor(theme, building) {
-  const g = building.replace ? new T.Group() : buildModel(theme, building)
-  for (const [kind, paint, x, y, z, w, h, d] of building.parts ?? []) {
-    const mesh = new T.Mesh(
-      shape(kind),
-      new T.MeshStandardMaterial({ color: paint, flatShading: true, roughness: 0.82 }),
-    )
-    mesh.position.set(x / 100, (y + h / 2) / 100, z / 100)
-    mesh.scale.set(w / 100, h / 100, d / 100)
-    mesh.castShadow = mesh.receiveShadow = true
-    g.add(mesh)
+  const style = building.style ?? 'storybook'
+  if (!Object.hasOwn(factories, style)) throw Error('未知建筑风格。')
+  const g = building.replace ? new T.Group() : factories[style](theme, building)
+  const batches = {}
+  for (const [kind, paint, x, y, z, w, h, d, finish] of building.parts ?? []) {
+    const source = shape(kind, style)
+    source.scale(w / 100, h / 100, d / 100)
+    source.translate(x / 100, (y + h / 2) / 100, z / 100)
+    if (style === 'storybook' && !finish) {
+      const mesh = new T.Mesh(
+        source,
+        new T.MeshStandardMaterial({ color: paint, flatShading: true, roughness: 0.82 }),
+      )
+      mesh.castShadow = mesh.receiveShadow = true
+      g.add(mesh)
+    } else {
+      const key = finish ?? inferFinish(kind, style, y, h)
+      const batch = (batches[key] ??= { positions: [], normals: [], colors: [] })
+      const geo = source.index ? source.toNonIndexed() : source
+      const color = new T.Color(paint)
+      const { position, normal } = geo.attributes
+      for (let i = 0; i < position.count; i++) {
+        batch.positions.push(position.getX(i), position.getY(i), position.getZ(i))
+        batch.normals.push(normal.getX(i), normal.getY(i), normal.getZ(i))
+        batch.colors.push(color.r, color.g, color.b)
+      }
+      geo.dispose()
+      if (geo !== source) source.dispose()
+    }
   }
+  if (Object.keys(batches).length) g.add(finishModel('自定义构件', batches, style))
   g.rotation.y += ((building.turn ?? 0) * Math.PI) / 2
   g.name = building.name
   return g
@@ -50,23 +96,51 @@ export function placedModels(town, plan) {
   return plan.buildings.map((item) => ({
     x: item.x,
     z: item.z,
-    building: { ...town.buildings.find((b) => b.id === item.id), ...item },
+    building: {
+      ...town.buildings.find((b) => b.id === item.id),
+      ...item,
+      style: plan.style ?? 'storybook',
+    },
   }))
 }
 export async function exportGLB(town, plan) {
   const { GLTFExporter } = await import('./glb.js')
   const group = new T.Group()
-  for (const { x, z, building } of placedModels(town, plan)) {
-    const obj = modelFor(town.id, building)
-    if (plan.buildings.length > 1) obj.position.set(3 * (x - 3), 0, 3 * (z - 3))
-    group.add(obj)
-  }
+  group.name = town.name
+  group.userData = { theme: town.id, style: plan.style ?? 'storybook' }
+  // Clone transforms only for repeated buildings. Reuse the same named
+  // physical finishes across every plot so external editors see one palette.
+  const library = new Map(),
+    palette = new Map(),
+    resources = new Set()
   try {
+    for (const { x, z, building } of placedModels(town, plan)) {
+      const { id, variant, accent, parts, replace, turn = 0 } = building
+      const key = JSON.stringify([id, variant, accent, parts, replace])
+      let obj = library.get(key)?.clone()
+      if (!obj) {
+        obj = modelFor(town.id, { ...building, turn: 0 })
+        obj.traverse((o) => {
+          if (!o.isMesh) return
+          resources.add(o.geometry)
+          const m = o.material
+          if (m.name && palette.has(m.name)) {
+            o.material = palette.get(m.name)
+            m.dispose()
+          } else {
+            if (m.name) palette.set(m.name, m)
+            resources.add(m)
+          }
+        })
+        library.set(key, obj)
+      }
+      obj.rotation.y = (turn * Math.PI) / 2
+      obj.userData = { id, x, z, variant, turn }
+      if (plan.buildings.length > 1) obj.position.set(3 * (x - 3), 0, 3 * (z - 3))
+      group.add(obj)
+    }
     return await new GLTFExporter().parseAsync(group, { binary: true })
   } finally {
-    group.traverse((o) => {
-      o.geometry?.dispose()
-      o.material?.dispose()
-    })
+    for (const resource of resources) resource.dispose()
   }
 }

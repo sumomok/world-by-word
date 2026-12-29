@@ -1,5 +1,7 @@
 import * as T from 'three'
 import { OrbitControls } from './orbit.js'
+import { horizon, terrainFor } from './town-terrain.js'
+import { setEnvironment } from './town-surfaces.js'
 
 // Each plot is three world units wide. The ground, overlays and picking plane
 // share this transform, even after resizing, rotating and zooming.
@@ -432,6 +434,7 @@ function landscape(theme) {
 function release(tree) {
   if (!tree) return
   tree.removeFromParent()
+  tree.userData.disposeMaps?.()
   const objects = new Set()
   tree.traverse((o) => {
     if (o.isInstancedMesh) objects.add(o)
@@ -520,6 +523,74 @@ function linkPaths(lines) {
   return group
 }
 
+// A soft material-independent contact patch beneath each footprint adds the
+// indirect shade missing from a directional shadow, even on overcast sites.
+function contactShadows() {
+  const n = 128,
+    pixels = new Uint8Array(4 * n * n)
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      const ax = Math.abs(x / n - 0.5) * 2,
+        az = Math.abs(y / n - 0.5) * 2
+      const r = Math.pow(ax ** 6 + az ** 6, 1 / 6)
+      const d = T.MathUtils.clamp((1 - r) / 0.51, 0, 1)
+      pixels[(x + n * y) * 4 + 3] = Math.round(255 * d * d * (3 - 2 * d))
+    }
+  const map = new T.DataTexture(pixels, n, n)
+  map.magFilter = map.minFilter = T.LinearFilter
+  map.needsUpdate = true
+  const material = new T.MeshBasicMaterial({
+    map,
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false,
+    opacity: 0.42,
+  })
+  const mesh = new T.InstancedMesh(new T.PlaneGeometry(), material, 49)
+  mesh.count = 0
+  mesh.frustumCulled = false
+  mesh.renderOrder = -1
+  mesh.userData.disposeMaps = () => map.dispose()
+  return mesh
+}
+function stampShadows(mesh, plots, style) {
+  mesh.count = 0
+  mesh.material.opacity = style === 'tech' ? 0.64 : style === 'real' ? 0.47 : 0.26
+  const rotation = new T.Quaternion().setFromAxisAngle(V(1, 0, 0), -PI / 2)
+  for (const { model, bounds } of plots.values()) {
+    if (!model.visible) continue
+    const size = bounds.getSize(V())
+    const offset = bounds.getCenter(V())
+    offset.y = 0.016
+    const dimensions = V(size.x * 1.17 + 0.49, size.z * 1.17 + 0.49, 1)
+    mesh.setMatrixAt(mesh.count++, new T.Matrix4().compose(offset, rotation, dimensions))
+  }
+  mesh.instanceMatrix.needsUpdate = true
+}
+
+// In the close view ghost just the foreground neighbours that cross the
+// viewing corridor. Keep their plots selectable and restore original finishes
+// on orbit, zoom-out or exit.
+function obscure(model, fade) {
+  if (!!model.userData.faded === fade) return
+  model.userData.faded = fade
+  model.traverse((obj) => {
+    if (!obj.isMesh) return
+    for (const m of [obj.material].flat()) {
+      if (fade) {
+        m.userData.restore = { transparent: m.transparent, opacity: m.opacity, depthWrite: m.depthWrite }
+        m.transparent = true
+        m.opacity = 0.052
+        m.depthWrite = false
+      } else {
+        Object.assign(m, m.userData.restore)
+        delete m.userData.restore
+      }
+      m.needsUpdate = true
+    }
+  })
+}
+
 export function createTownScene(canvas, makeModel, onCell) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false })
   const scene = new T.Scene()
@@ -538,13 +609,38 @@ export function createTownScene(canvas, makeModel, onCell) {
   const ambient = new T.HemisphereLight(0xfffbf5, 0xcae0c3, 1.65)
   const focusMark = marker('#ffdd65', 0.32),
     hoverMark = marker('#fffbec', 0.2)
-  scene.add(sun, ambient, focusMark, hoverMark)
+  const rimLight = new T.DirectionalLight('#ffcf9a', 0)
+  rimLight.position.set(10, 8, -18)
+  const contact = contactShadows()
+  scene.add(sun, ambient, rimLight, contact, focusMark, hoverMark)
+  const plots = new Map()
+  let theme, terrain, links, ghost, look, clearEnvironment, inspecting
+  function lightBoard(style, changed) {
+    const palette = palettes[theme]
+    const tech = style === 'tech',
+      detailed = style !== 'storybook'
+    if (changed) {
+      clearEnvironment?.()
+      clearEnvironment = detailed ? setEnvironment(renderer, scene, style) : undefined
+    }
+    scene.environmentIntensity = tech ? 0.49 : 0.36
+    renderer.toneMapping = detailed ? T.ACESFilmicToneMapping : T.NoToneMapping
+    renderer.toneMappingExposure = tech ? 0.94 : detailed ? 0.99 : 1
+    ambient.color.set(tech ? '#b9d5ff' : detailed ? '#e8f2ff' : '#fffbf5')
+    ambient.groundColor.set(tech ? '#826787' : palette.bounce)
+    ambient.intensity = tech ? 0.41 : detailed ? 0.72 : 1.65
+    sun.position.set(...(tech ? [-19, 19, 11] : detailed ? [-14, 23, 12] : [-13, 25, 11]))
+    sun.color.set(tech ? '#ffbd8e' : palette.sun)
+    sun.intensity = tech ? 2.36 : detailed ? 3.06 : 2.18
+    rimLight.color.set(tech ? '#71caff' : '#ffe6bf')
+    rimLight.intensity = tech ? 0.94 : detailed ? 0.27 : 0
+  }
   const controls = new OrbitControls(camera, canvas)
   controls.minPolarAngle = 0.08
   controls.maxPolarAngle = 1.31
   controls.minZoom = 0.76
-  controls.maxZoom = 5
-  controls.maxTargetRadius = 13
+  controls.maxZoom = 8.5
+  controls.maxTargetRadius = 14
   controls.screenSpacePanning = false
   controls.zoomToCursor = true
   controls.zoomSpeed = 1.17
@@ -557,10 +653,51 @@ export function createTownScene(canvas, makeModel, onCell) {
     if (disposed || frame) return
     frame = requestAnimationFrame(() => {
       frame = 0
+      if (inspecting) {
+        const along = camera.position.clone().sub(controls.target).normalize()
+        const flat = Math.hypot(along.x, along.z)
+        const blocks = (x, z, h) => {
+          const dx = x - controls.target.x,
+            dz = z - controls.target.z
+          const depth = (dx * along.x + dz * along.z) / flat
+          const side = (dx * along.z - dz * along.x) / flat
+          return (
+            camera.zoom > 3.25 &&
+            depth > 0.95 &&
+            Math.abs(side) < 1.75 &&
+            h > (depth * along.y) / flat + 0.04
+          )
+        }
+        terrain?.userData.sightline?.(blocks)
+        for (const { model, bounds } of plots.values()) {
+          const hide = model !== inspecting && blocks(model.position.x, model.position.z, bounds.max.y)
+          obscure(model, hide)
+        }
+      }
+      // Keep the connection strokes thin at inspection scale. The anchors
+      // stay in metres, only the stroke and terminal diameter compensate.
+      const thickness = Math.min(1, 1.55 / camera.zoom)
+      for (const overlay of [focusMark, hoverMark, links]) {
+        if (!overlay?.visible) continue
+        for (const obj of overlay.children) {
+          if (!obj.renderOrder) continue
+          obj.material.depthTest = camera.zoom > 2.7
+          const original = (obj.userData.stroke ??= obj.scale.clone())
+          obj.scale.copy(original).multiplyScalar(thickness)
+          if (obj.geometry.type !== 'SphereGeometry') obj.scale.x = original.x
+        }
+      }
       renderer.render(scene, camera)
     })
   }
+  function endInspect() {
+    if (!inspecting) return
+    inspecting = undefined
+    terrain?.userData.sightline?.()
+    for (const { model } of plots.values()) obscure(model, false)
+  }
   function home() {
+    endInspect()
     controls.target.set(0, -0.65, 0)
     camera.position.set(21, 36, 35)
     camera.zoom = 1
@@ -569,11 +706,28 @@ export function createTownScene(canvas, makeModel, onCell) {
     draw()
   }
   function inspect({ x, z }) {
-    const target = plots.get(key(x, z))?.model
-    const h = target ? new T.Box3().setFromObject(target).max.y : 2
-    controls.target.set(centre(x), h * 0.45, centre(z))
-    camera.position.copy(controls.target).add(V(18, 19, 37))
-    camera.zoom = 4.5
+    endInspect()
+    const entry = plots.get(key(x, z))
+    inspecting = ghost?.userData.plot.x === x && ghost.userData.plot.z === z ? ghost : entry?.model
+    const size = inspecting ? new T.Box3().setFromObject(inspecting).getSize(V()) : V(2, 2, 2)
+    const pitch = 0.53,
+      yaw = 0.46
+    const depth = size.x * Math.sin(yaw) + size.z * Math.cos(yaw)
+    const height = size.y * Math.cos(pitch) + depth * Math.sin(pitch)
+    const width = size.x * Math.cos(yaw) + size.z * Math.sin(yaw)
+    controls.target.set(centre(x), size.y * 0.48, centre(z))
+    camera.position
+      .copy(controls.target)
+      .add(
+        V(
+          Math.sin(yaw) * Math.cos(pitch),
+          Math.sin(pitch),
+          Math.cos(yaw) * Math.cos(pitch),
+        ).multiplyScalar(44),
+      )
+    const fitHeight = ((camera.top - camera.bottom) * 0.65) / Math.max(2.8, height)
+    const fitWidth = ((camera.right - camera.left) * 0.71) / Math.max(2.8, width)
+    camera.zoom = Math.min(fitHeight, fitWidth, controls.maxZoom)
     camera.updateProjectionMatrix()
     controls.update()
     draw()
@@ -602,8 +756,6 @@ export function createTownScene(canvas, makeModel, onCell) {
   resize()
   home()
 
-  let theme, terrain, links, ghost
-  const plots = new Map()
   function place(x, z, building, preview = false) {
     const model = makeModel(theme, building)
     model.position.set(centre(x), 0, centre(z))
@@ -622,30 +774,33 @@ export function createTownScene(canvas, makeModel, onCell) {
     scene.add(model)
     return model
   }
-  function update(themeId, items, focus, lines = []) {
+  function update(themeId, items, focus, lines = [], style = 'storybook') {
     if (disposed) return
     const changed = themeId !== theme
-    if (changed) {
+    const styleChanged = look !== style
+    if (changed || styleChanged) {
       theme = themeId
-      const palette = palettes[theme]
+      look = style
       release(terrain)
       scene.background?.dispose()
-      scene.background = backdrop(palette)
-      sun.color.set(palette.sun)
-      ambient.groundColor.set(palette.bounce)
-      terrain = landscape(theme)
+      lightBoard(style, styleChanged)
+      const simple = style === 'storybook'
+      scene.background = simple ? backdrop(palettes[theme]) : horizon(theme, style)
+      terrain = simple ? landscape(theme) : terrainFor(theme, style)
       scene.add(terrain)
-      home()
+      if (changed) home()
     }
+    const inspectPlot = inspecting?.userData.plot
     const live = new Set()
     for (const { x, z, building } of items) {
       const id = key(x, z)
       live.add(id)
       const signature = JSON.stringify(building)
       let entry = plots.get(id)
-      if (changed || entry?.signature !== signature) {
+      if (changed || styleChanged || entry?.signature !== signature) {
         release(entry?.model)
-        entry = { signature, model: place(x, z, building) }
+        const model = place(x, z, building)
+        entry = { signature, model, bounds: new T.Box3().setFromObject(model) }
         plots.set(id, entry)
       }
       entry.model.visible = !(focus?.preview && focus.x === x && focus.z === z)
@@ -666,6 +821,17 @@ export function createTownScene(canvas, makeModel, onCell) {
       focusMark.position.set(centre(focus.x), 0, centre(focus.z))
       if (focus.preview) ghost = place(focus.x, focus.z, focus.preview, true)
     }
+    if (inspectPlot) {
+      const entry = plots.get(key(inspectPlot.x, inspectPlot.z))
+      const obj = entry?.model.visible
+        ? entry.model
+        : ghost?.userData.plot.x === inspectPlot.x && ghost.userData.plot.z === inspectPlot.z
+          ? ghost
+          : null
+      if (obj) inspecting = obj
+      else endInspect()
+    }
+    stampShadows(contact, plots, style)
     renderer.shadowMap.needsUpdate = true
     draw()
   }
@@ -681,7 +847,8 @@ export function createTownScene(canvas, makeModel, onCell) {
       camera,
     )
     const candidates = []
-    for (const { model } of plots.values()) if (model.visible) candidates.push(model)
+    for (const { model, bounds } of plots.values())
+      if (model.visible && !model.userData.faded && ray.ray.intersectsBox(bounds)) candidates.push(model)
     if (ghost) candidates.push(ghost)
     let obj = ray.intersectObjects(candidates, true)[0]?.object
     while (obj) {
@@ -713,6 +880,11 @@ export function createTownScene(canvas, makeModel, onCell) {
     if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 6) start = null
     if (e.buttons || e.pointerType === 'touch') return
     const p = hit(e)
+    if (
+      hoverMark.visible === !!p &&
+      (!p || (hoverMark.position.x === centre(p.x) && hoverMark.position.z === centre(p.z)))
+    )
+      return
     hoverMark.visible = !!p
     if (p) hoverMark.position.set(centre(p.x), 0, centre(p.z))
     canvas.style.cursor = p ? 'pointer' : 'grab'
@@ -734,6 +906,9 @@ export function createTownScene(canvas, makeModel, onCell) {
     controls.removeEventListener('change', draw)
     controls.dispose()
     scene.background?.dispose()
+    clearEnvironment?.()
+    release(terrain)
+    release(contact)
     sun.shadow.dispose()
     release(scene)
     plots.clear()

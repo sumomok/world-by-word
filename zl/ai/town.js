@@ -19,6 +19,7 @@ export async function townTurn(payload, { signal, ask = infer, compatible = askC
   signal?.throwIfAborted()
   try {
     const patch = readPlan(answer, plan.theme)
+    if (patch.style && patch.style !== (plan.style ?? 'storybook')) throw Error('模型更改了选定风格。')
     mergePlan(plan, patch)
     return patch
   } catch (e) {
