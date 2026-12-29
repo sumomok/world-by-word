@@ -2,6 +2,11 @@ import * as T from 'three'
 import { towns, metrics, evaluateTown } from './towns.js'
 import {
   readPlan,
+  partNotes,
+  shapes,
+  partExample,
+  partCatalog,
+  finishes,
   mergePlan,
   examplePlan,
   townPrompt,
@@ -83,6 +88,7 @@ function updateAddress(
   options = preview?.exhibition ? { style: activeLook(), all: '1' } : { style },
 ) {
   const args = new URLSearchParams({ time: phase, ...options })
+  if (preview?.example && town.id === region) args.set('sample', preview.example)
   if (args.get('time') === 'day') args.delete('time')
   const url = '?' + args + '#' + region
   if (location.search + location.hash !== url) history.replaceState(null, '', url)
@@ -170,6 +176,12 @@ function setTown(t) {
   $('subtitle').textContent = t.subtitle + ' · ' + t.buildings.length + ' 种建筑'
   for (const b of $('themes').children) b.setAttribute('aria-pressed', String(b.dataset.id === t.id))
   $('oasis').hidden = t.id !== 'dune'
+  $('localExample').textContent = {
+    river: '挑台茶铺',
+    snow: '雪岭食堂',
+    dune: '拱廊客舍',
+    sky: '云海书阁',
+  }[t.id]
   $('code').value = ''
   $('replace').checked = false
   feedback('')
@@ -313,10 +325,10 @@ function pills(values) {
 }
 const thumbs = new Map()
 let studio
-function thumbnail(b) {
+function thumbnail(b, cache = true) {
   const look = activeLook()
   const id = look + '-' + b.id
-  if (thumbs.has(id)) return thumbs.get(id)
+  if (cache && thumbs.has(id)) return thumbs.get(id)
   if (!studio) {
     const renderer = new T.WebGLRenderer({ alpha: true, antialias: true })
     renderer.setSize(272, 229)
@@ -353,7 +365,7 @@ function thumbnail(b) {
     node.geometry?.dispose()
     node.material?.dispose()
   })
-  thumbs.set(id, data)
+  if (cache) thumbs.set(id, data)
   return data
 }
 function linkCard(link, result) {
@@ -519,6 +531,7 @@ function actions(here, visible, result) {
   }
   const clear = button('取消', () => {
     pick = focus = preview = null
+    feedback('')
     render()
   })
   bar.classList.toggle('idle', !preview && !pick && !focus)
@@ -620,17 +633,37 @@ function dropPreview() {
   feedback('')
 }
 $('code').oninput = $('replace').onchange = dropPreview
-$('oasis').onclick = async () => {
+let exampleRequest = 0
+async function loadExample(asset) {
+  const token = ++exampleRequest,
+    region = town,
+    snapshot = plan,
+    draft = $('code').value
+  const stale = () =>
+    exampleRequest !== token ||
+    region !== town ||
+    plan !== snapshot ||
+    draft !== $('code').value ||
+    tab !== 'ai'
   try {
-    const data = await (await fetch('/oasis.json')).json()
-    if (town.id !== 'dune') return
-    $('code').value = JSON.stringify(data)
+    const response = await fetch('/' + asset + '.json')
+    if (!response.ok) throw Error('读取失败。')
+    const data = await response.json()
+    if (stale()) return
+    $('code').value = JSON.stringify(readPlan(data, town.id))
     $('replace').checked = false
     $('preview').click()
+    if (preview) {
+      preview.example = asset === 'oasis' ? 'oasis' : 'facade'
+      updateAddress()
+      return true
+    }
   } catch {
-    feedback('示例读取失败。', true)
+    if (!stale()) feedback('示例读取失败。', true)
   }
 }
+$('localExample').onclick = () => loadExample('facade-' + town.id)
+$('oasis').onclick = () => loadExample('oasis')
 $('example').onclick = () => {
   dropPreview()
   const free = Array.from({ length: 49 }, (_, i) => ({ x: i % 7, z: Math.floor(i / 7) })).find(
@@ -660,7 +693,16 @@ $('preview').onclick = () => {
   try {
     const patch = readPlan($('code').value, town.id)
     review(mergePlan(plan, patch, $('replace').checked), '图纸预览')
-    feedback('校验通过，预览未保存。' + preview.note + '。确认后再应用。')
+    const notes = partNotes(patch)
+    const parts = patch.buildings.reduce((n, b) => n + (b.parts?.length ?? 0), 0)
+    let msg = '校验通过，预览未保存。' + preview.note + '。确认后再应用。'
+    if (parts) msg += '\n自定构件 ' + parts + ' 件。'
+    if (notes.length)
+      msg +=
+        '\n' +
+        notes.slice(0, 4).join('\n') +
+        (notes.length > 4 ? '\n另有 ' + (notes.length - 4) + ' 条提示。' : '')
+    feedback(msg)
   } catch (e) {
     feedback(e.message, true)
   }
@@ -742,8 +784,145 @@ $('glb').onclick = async () => {
     $('glb').disabled = false
   }
 }
+// Isolated component preview. Reuse the existing thumbnail renderer, but
+// never cache a player's free-form edits in the catalogue.
+$('partsLibrary').onclick = () => {
+  const root = el('div', undefined, 'partReference')
+  const selection = el('select')
+  selection.id = 'partKind'
+  selection.setAttribute('aria-label', '构件类型')
+  for (const key of shapes) selection.add(new Option(partCatalog[key][0] + ' · ' + key, key))
+  const material = el('select')
+  material.id = 'partFinish'
+  material.setAttribute('aria-label', '构件材质')
+  const materials = {
+    wood: '木材',
+    stone: '石料',
+    plaster: '灰泥',
+    tile: '瓦片',
+    metal: '金属',
+    glass: '玻璃',
+    window: '窗光',
+    glow: '灯带',
+    fabric: '织物',
+    leaf: '枝叶',
+    water: '水面',
+    snow: '积雪',
+    ceramic: '陶瓷',
+    rubber: '橡胶',
+    paint: '烤漆',
+  }
+  for (const key of finishes) material.add(new Option(materials[key] + ' · ' + key, key))
+  const paint = el('input')
+  paint.type = 'color'
+  paint.setAttribute('aria-label', '构件颜色')
+  paint.id = 'partPaint'
+  const photo = el('img')
+  photo.id = 'partDemo'
+  const note = el('small', '单位为厘米。X、Z 是中心位置，Y 是底部高度。转角为正时，正面从 +Z 转向 +X。')
+  const controls = el('div', undefined, 'partSettings')
+  const fields = {}
+  for (const [key, label, min, max] of [
+    ['w', '宽', 1, 260],
+    ['h', '高', 1, 450],
+    ['d', '深', 1, 260],
+    ['x', '中心 X', -130, 130],
+    ['y', '底高 Y', 0, 449],
+    ['z', '中心 Z', -130, 130],
+    ['yaw', '转角 °', -360, 360],
+  ]) {
+    const field = el('label', label)
+    const n = el('input')
+    n.type = 'number'
+    n.id = 'part-' + key
+    n.min = min
+    n.max = max
+    n.step = '1'
+    field.append(n)
+    fields[key] = n
+    controls.append(field)
+  }
+  const row = el('textarea')
+  row.id = 'partRow'
+  row.readOnly = true
+  row.setAttribute('aria-label', '构件数组')
+  row.rows = 2
+  const status = el('small')
+  status.setAttribute('role', 'status')
+  const copy = button(
+    '复制构件',
+    async () => {
+      try {
+        await navigator.clipboard.writeText(row.value)
+        status.textContent = '已复制。请粘贴到建筑的 parts 数组中。'
+      } catch {
+        row.focus()
+        row.select()
+        status.textContent = '已选中构件，请手动复制。'
+      }
+    },
+    'primary',
+  )
+  const menu = el('div', undefined, 'partMenu')
+  menu.append(selection, material, paint)
+  controls.append(button('重置', () => reset()))
+  root.append(menu, photo, note, controls, row, status, copy)
+  function previewPart() {
+    const shape = selection.value
+    const part = [
+      shape,
+      paint.value,
+      ...['x', 'y', 'z', 'w', 'h', 'd'].map((key) => fields[key].valueAsNumber),
+      material.value,
+      fields.yaw.valueAsNumber,
+    ]
+    try {
+      readPlan({
+        version: 1,
+        theme: town.id,
+        buildings: [{ id: town.buildings[0].id, x: 3, z: 3, parts: [part] }],
+      })
+      const centered = [shape, paint.value, 0, 0, 0, ...part.slice(5)]
+      const key = JSON.stringify(centered)
+      if (photo.dataset.key !== key) {
+        photo.src = thumbnail({ id: 'part', name: shape, replace: true, parts: [centered] }, false)
+        photo.dataset.key = key
+      }
+      photo.alt = partCatalog[shape][0] + ' · ' + looks[activeLook()]
+      photo.style.opacity = ''
+      copy.disabled = false
+      status.textContent = '单件居中展示。复制到图纸的 parts 数组中使用。'
+      row.value = JSON.stringify(part)
+    } catch (e) {
+      copy.disabled = true
+      photo.style.opacity = '.38'
+      row.value = ''
+      status.textContent = e.message
+    }
+  }
+  function reset() {
+    const [, color, x, y, z, w, h, d, m, yaw] = partExample(selection.value)
+    paint.value = color
+    material.value = m
+    for (const [k, v] of Object.entries({ x, y, z, w, h, d, yaw })) fields[k].value = v
+    previewPart()
+  }
+  selection.onchange = reset
+  paint.oninput = material.onchange = controls.oninput = previewPart
+  reset()
+  showDialog('构件图册 · ' + looks[activeLook()], root)
+}
+
 setTown(towns.find((t) => t.id === location.hash.slice(1)) ?? towns[0])
 
 const deepLink = town.buildings.find((b) => b.form === query.get('model'))
-if (deepLink) showcase(deepLink.id, query.has('compare'))
+const sample = query.get('sample')
+if (sample === 'facade' || (sample === 'oasis' && town.id === 'dune')) {
+  openTab('ai')
+  loadExample(sample === 'oasis' ? 'oasis' : 'facade-' + town.id).then((ok) => {
+    if (!ok) return
+    if (deepLink) showcase(deepLink.id, query.has('compare'))
+    else if (preview?.spot) scene.inspect(preview.spot)
+  })
+} else if (deepLink) showcase(deepLink.id, query.has('compare'))
 else if (query.get('all') === '1') exhibit()

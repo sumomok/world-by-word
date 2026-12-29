@@ -29,7 +29,28 @@ export function checkLook(value) {
     throw Error('建筑风格应为 storybook、tech 或 real。')
   return value
 }
-const shapes = ['box', 'pillar', 'cone', 'dome', 'gable', 'hip']
+// Name, paint, width, height, depth, finish. These are the same starter
+// parts in the browser's component viewer and in the provider-neutral CLI.
+export const partCatalog = Object.freeze({
+  arch: ['拱墙', '#cc945e', 180, 164, 28, 'stone'],
+  lattice: ['格窗', '#92432d', 126, 119, 9, 'wood'],
+  railing: ['栏杆', '#914729', 188, 65, 13, 'wood'],
+  stairs: ['台阶', '#a6a18e', 162, 54, 114, 'stone'],
+  door: ['镶板门', '#8e3925', 101, 184, 16, 'wood'],
+  shutter: ['百叶', '#26635b', 96, 132, 13, 'paint'],
+  box: ['长方体', '#bb8569', 126, 94, 110, 'plaster'],
+  pillar: ['圆柱', '#884c30', 40, 193, 40, 'wood'],
+  dome: ['穹顶', '#318881', 171, 96, 171, 'ceramic'],
+  cone: ['圆锥', '#bd853d', 100, 144, 100, 'metal'],
+  gable: ['双坡顶', '#38596a', 202, 66, 145, 'tile'],
+  hip: ['四坡顶', '#3a6d70', 218, 78, 151, 'tile'],
+})
+export const shapes = Object.freeze(Object.keys(partCatalog))
+export function partExample(shape) {
+  if (!Object.hasOwn(partCatalog, shape)) throw Error('未知构件。')
+  const [, paint, w, h, d, finish] = partCatalog[shape]
+  return [shape, paint, 0, 0, 0, w, h, d, finish, 0]
+}
 const color = /^#[0-9a-f]{6}$/i
 const integer = (a, b, n) => Number.isInteger(n) && n >= a && n <= b
 const at = (a, b) => a.x === b.x && a.z === b.z
@@ -42,20 +63,76 @@ function fields(value, allowed, context) {
   )
     throw Error(context + '字段有误，可用 ' + allowed.join('、'))
 }
+// A rigid building turn rotates every part together. For an individual
+// part use its own local axes. Dimensions here are always in centimetres.
+function footprint([, , x, y, z, w, h, d, , yaw = 0]) {
+  const a = (yaw * Math.PI) / 180,
+    c = Math.cos(a),
+    s = Math.sin(a)
+  const u = [c, -s],
+    v = [s, c]
+  return { x, y, z, top: y + h, u, v, w: w / 2, d: d / 2 }
+}
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1]
+function extent(b, axis) {
+  return b.w * Math.abs(dot(b.u, axis)) + b.d * Math.abs(dot(b.v, axis))
+}
+function touches(a, b) {
+  if (a.y > b.top || b.y > a.top) return false
+  const delta = [a.x - b.x, a.z - b.z]
+  return [a.u, a.v, b.u, b.v].every(
+    (axis) => Math.abs(dot(delta, axis)) <= extent(a, axis) + extent(b, axis) + 1e-9,
+  )
+}
+
+// Advisory only. A bounding box can include an opening under an arch or
+// space above a sloping roof. Do not mistake it for a load-bearing test.
+export function partNotes(plan) {
+  const notes = []
+  for (const [i, b] of plan.buildings.entries()) {
+    if (!b.parts) continue
+    const boxes = b.parts.map(footprint)
+    const label = '建筑 ' + (i + 1) + ' · ' + b.id
+    const seen = new Map()
+    for (const [j, row] of b.parts.entries()) {
+      const key = JSON.stringify([row[0], ...row.slice(2, 8), (((row[9] ?? 0) % 360) + 360) % 360])
+      if (seen.has(key))
+        notes.push(label + ' 的构件 ' + seen.get(key) + ' 和 ' + (j + 1) + ' 形状与位置重合，可能闪烁。')
+      else seen.set(key, j + 1)
+    }
+    if (!b.replace) continue
+    const connected = new Set(boxes.filter((x) => x.y === 0))
+    for (const a of connected)
+      for (const box of boxes) {
+        if (!connected.has(box) && touches(a, box)) connected.add(box)
+      }
+    const detached = boxes.flatMap((box, index) => (connected.has(box) ? [] : [index + 1]))
+    if (detached.length)
+      notes.push(label + ' 的构件 ' + detached.join('、') + ' 外框与接地结构分离，请检查高度和支撑。')
+  }
+  return notes
+}
+
 function piece(row, i) {
   const err = (message) => {
     throw Error('第 ' + (i + 1) + ' 个构件' + message)
   }
-  if (!Array.isArray(row) || (row.length !== 8 && row.length !== 9))
-    err('应有 8 项，可追加第 9 项材质。')
-  if (row.length === 9 && !finishes.includes(row[8])) err('材质不在名录内。')
+  if (!Array.isArray(row) || row.length < 8 || row.length > 10)
+    err('应有 8 项，可追加第 9 项材质和第 10 项转角。')
+  if (row.length >= 9 && !finishes.includes(row[8])) err('材质不在名录内。')
+  if (row.length === 10 && !integer(-360, 360, row[9])) err('转角须为 -360 到 360 范围的整数度。')
   const [shape, paint, x, y, z, w, h, d] = row
   if (!shapes.includes(shape) || typeof paint !== 'string' || !color.test(paint))
     err('需要有效形状和 #RRGGBB 色号。')
   if (!row.slice(2, 8).every(Number.isInteger) || Math.min(w, h, d) < 1)
     err('坐标应为整数，尺寸应为正整数。')
-  if (Math.abs(x) + w / 2 > 130 || Math.abs(z) + d / 2 > 130 || y < 0 || y + h > 450)
-    err('越界。检查水平中心、底部高度和尺寸。')
+  // Conservative oriented-box bounds also work for recessed and open
+  // surfaces. Allow only floating point roundoff at a quarter turn.
+  const box = footprint(row)
+  const u = Math.abs(x) + extent(box, [1, 0]),
+    v = Math.abs(z) + extent(box, [0, 1])
+  if (u > 130 + 1e-9 || v > 130 + 1e-9 || y < 0 || y + h > 450)
+    err('越界。检查转向后的宽深、中心位置和高度。')
   return [...row]
 }
 function readBuilding(b, town) {
@@ -187,6 +264,8 @@ export function townPrompt(plan, goal, focus) {
     '构件数组可增加第 9 项材质名，例如 ["box","#746048",0,0,0,210,26,190,"stone"]。可选材质 ' +
       finishes.join('、') +
       '。window 为夜间透光的室内窗，glass 用于普通玻璃和仪表，glow 用于灯芯或灯带。不写时依风格和构件形状匹配。',
+    '精细形状可直接用一件构造。arch 是带拱石和拱脚的通透拱墙，lattice 是镂空格窗，railing 是带立柱的护栏，stairs 是从 +Z 向 -Z 上升的台阶，door 是有把手的镶板门，shutter 是百叶。窗格后可加一片薄的 window 材质，拱洞内不要再填整块实墙。',
+    '第 9 项材质后可追加第 10 项绕 Y 轴的转角，整数度 -360..360，默认 0。正面 +Z，90 度朝 +X，-90 朝 -X，180 朝 -Z。在原地旋转后再由整栋 turn 带动。转 90 度时宽深互换。例 ["railing","#875b37",85,80,0,130,43,8,"wood",90]。',
     '双层亭示例 ' + JSON.stringify(examplePlan(town)),
     '本地名录 ' + JSON.stringify(town.buildings.map((b) => [b.id, b.name, b.effect, b.base])),
     '联动 ' + JSON.stringify(town.links.map((l) => [l.name, l.ids, l.bonus])),

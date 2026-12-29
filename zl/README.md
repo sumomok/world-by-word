@@ -61,6 +61,26 @@ npm start
 - 点「动画 GLB」保存当前选用风格的单栋模型，包含一个 20 秒的循环动作。在外部查看器选择 `Mechanisms` 播放。常规 GLB 保留静态初始姿态，PNG 保留当前画面。慢放只影响预览。
 - 在沙盘「AI 建模」勾选附带动画，可把已保存的街区和其中所有可动机构导成一个 GLB。没有可动部件的街区仍导出静态模型。导出会复用重复几何，仅合并顶点属性完全一致的记录，保留材质分界、硬边与贴图接缝。自定义构件保持静止，添加前注意给原有零件预留旋转间隙。运转用于观察模型，不影响产出。
 
+### 构件图册与地方图纸
+
+进入「AI 建模」点「构件图册」。选形状、尺寸、颜色、材质和转角，复制一个构件数组，粘贴到一栋建筑的 `parts` 中。图册把单件放在画面中央。真实位置由坐标决定。以下图纸各设计了一座 48 件建筑，并搭配两座地方设施。点击本机预览会载入图纸，只有点「应用图纸」才会保存。
+
+| 本机预览 | 观察部位 | 图纸中的联动 | 源文件 |
+|---|---|---|---|
+| [挑台茶铺](http://127.0.0.1:8787/town?style=real&sample=facade&time=dusk#river) | 外挑二层、临街格窗、檐下灯 | 茶戏连场 | [JSON](skills/model-town/assets/facade-river.json) |
+| [拱廊客舍](http://127.0.0.1:8787/town?style=real&sample=facade#dune) | 连拱、风塔与内凹廊道 | 凉亭茶歇 | [JSON](skills/model-town/assets/facade-dune.json) |
+| [雪岭食堂](http://127.0.0.1:8787/town?style=real&sample=facade&time=night#snow) | 错层坡屋、积雪、暖窗 | 山地冬宴 | [JSON](skills/model-town/assets/facade-snow.json) |
+| [云海书阁](http://127.0.0.1:8787/town?style=tech&sample=facade#sky) | 重檐、栏杆与转角侧窗 | 经卷传抄、开山授课 | [JSON](skills/model-town/assets/facade-sky.json) |
+
+例如 `["railing","#875b37",85,80,0,130,43,8,"wood",90]` 在离地 80 厘米处建起一道长 130 厘米的木栏，沿 Z 轴布置。第十项是单件绕 Y 轴转动的角度，放在材质之后。仍可直接导入 8 项或 9 项旧图纸。可用下列命令读取一件样例或检查整张图纸。
+
+```sh
+node skills/model-town/scripts/model.mjs parts railing
+node skills/model-town/scripts/model.mjs check skills/model-town/assets/facade-river.json
+```
+
+网页预览和命令行会提示完全重合的构件，或完整自建模型中与地面分离的一组构件。检查看的是旋转后的外框，无法判断拱洞内是否实际相接，也不计算承载力。加装到默认建筑的部件只检查重合。通过校验后仍建议近看正面、背面和俯视图。
+
 ### 用不同模型建模
 
 - **复制指令**。在「AI 建模」输入需求，点击「复制建模指令」。把指令粘贴给能输出 JSON 的模型，复制结果回来「校验并预览」。无需提供仓库或凭据。可以直接试「在选中格建两层带金色檐口的瞭望塔，附近配两栋可联动的设施，保留其他建筑」。

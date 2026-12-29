@@ -6,6 +6,7 @@ import { buildTechModel } from './tech-models.js'
 import { finishModel } from './town-surfaces.js'
 import { rigModel, motionClip } from './town-motion.js'
 import { packVertices } from './town-packing.js'
+import { architecturalParts, craftPart } from './town-parts.js'
 import { cutBox } from './town-bevel.js'
 
 function shape(type, style) {
@@ -49,6 +50,10 @@ function shape(type, style) {
 }
 const factories = { storybook: buildModel, tech: buildTechModel, real: buildRealModel }
 function inferFinish(shape, style, y, h) {
+  if (architecturalParts.includes(shape)) {
+    if (style === 'tech') return shape === 'door' ? 'paint' : 'metal'
+    return shape === 'arch' || shape === 'stairs' ? 'stone' : 'wood'
+  }
   if (y === 0 && h < 40) return style === 'tech' ? 'metal' : 'stone'
   if (shape === 'dome') return 'ceramic'
   if (shape === 'gable' || shape === 'hip') return style === 'tech' ? 'paint' : 'tile'
@@ -63,14 +68,21 @@ export function modelFor(theme, building) {
   if (!Object.hasOwn(factories, style)) throw Error('未知建筑风格。')
   const g = building.replace ? new T.Group() : factories[style](theme, building)
   const batches = {}
-  for (const [kind, paint, x, y, z, w, h, d, finish] of building.parts ?? []) {
-    const source = shape(kind, style)
-    source.scale(w / 100, h / 100, d / 100)
+  for (const [kind, paint, x, y, z, w, h, d, finish, degrees = 0] of building.parts ?? []) {
+    const crafted = architecturalParts.includes(kind)
+    const source = crafted ? craftPart(kind, style, w / 100, h / 100, d / 100) : shape(kind, style)
+    if (!crafted) source.scale(w / 100, h / 100, d / 100)
+    if (degrees) source.rotateY((degrees * Math.PI) / 180)
     source.translate(x / 100, (y + h / 2) / 100, z / 100)
     if (style === 'storybook' && !finish) {
       const mesh = new T.Mesh(
         source,
-        new T.MeshStandardMaterial({ color: paint, flatShading: true, roughness: 0.82 }),
+        new T.MeshStandardMaterial({
+          color: paint,
+          vertexColors: crafted,
+          flatShading: true,
+          roughness: 0.82,
+        }),
       )
       mesh.castShadow = mesh.receiveShadow = true
       g.add(mesh)
@@ -79,11 +91,13 @@ export function modelFor(theme, building) {
       const batch = (batches[key] ??= { positions: [], normals: [], colors: [] })
       const geo = source.index ? source.toNonIndexed() : source
       const color = new T.Color(paint)
-      const { position, normal } = geo.attributes
+      const { position, normal, color: tint } = geo.attributes
       for (let i = 0; i < position.count; i++) {
         batch.positions.push(position.getX(i), position.getY(i), position.getZ(i))
         batch.normals.push(normal.getX(i), normal.getY(i), normal.getZ(i))
-        batch.colors.push(color.r, color.g, color.b)
+        if (tint)
+          batch.colors.push(color.r * tint.getX(i), color.g * tint.getY(i), color.b * tint.getZ(i))
+        else batch.colors.push(color.r, color.g, color.b)
       }
       geo.dispose()
       if (geo !== source) source.dispose()

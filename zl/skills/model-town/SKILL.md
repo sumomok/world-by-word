@@ -31,8 +31,17 @@ description: 为万言界四境营造生成可导入的三维建筑、构件和�
 - `variant` 取 0 至 3，`accent` 是可选的 #RRGGBB 装饰色。使用 `parts` 加装部件时，第 9 项可显式指定材质，如 `["box","#146474",0,18,80,160,8,6,"glow"]`。自建时务必另有接地支撑。可选 `wood stone plaster tile metal glass window glow fabric leaf water snow ceramic rubber paint`。把朝外的室内窗标为 `window`，器皿、温室顶、仪表外罩用 `glass`，灯芯和设备指示条用 `glow`。给开窗构件留出窗框边距，避免发光面与整面墙等大。未指定材质的旧构件在绘本中保留纯色，在科技与写实中按形状和位置分配材质。
 - 场景用途和收益来自规则引擎。不要在图纸内添加脚本、虚构分数或引用远程素材。
 
+## 精细构件
+
+运行 `node skills/model-town/scripts/model.mjs parts` 查看可用构件示例，或在末尾加 `arch` 等名称查看单件。将结果中 `row` 的数组放入建筑的 `parts`。在沙盘里可用「AI 建模」的「构件图册」预览并复制。
+
+- 构件顺序为形状、色号、中心 X、底高 Y、中心 Z、宽、高、深、可选材质、可选转角。需要转角时请先填写材质。角度为 -360 至 360 的整数，绕自身 Y 轴转动，90° 把正面从 +Z 转向 +X，180° 朝后。斜放时四个底角都须留在地块里。整栋 `turn` 在构件转向后执行。
+- `arch` 是有真实开口的拱墙。拱洞后方留出廊道。用 `door` 建带把手的镶板门，用 `shutter` 建百叶。将 `lattice` 格窗略置于发光窗片外侧。用 `railing` 围合外廊，通往台阶处留开口。`stairs` 从 +Z 向 -Z 升高，最高一级与平台齐平。
+- 在 48 件上限内先给主楼安排基座、墙身和屋面，再给侧墙和后墙留出足够的构件。把台基、廊檐和楼板分别标明高度，在图纸内从下往上排列。优先用一个结构构件替代多条碎木条。
+- [挑台茶铺](assets/facade-river.json) 示范楼板和栏杆。[拱廊客舍](assets/facade-dune.json) 示范转角连拱。[雪岭食堂](assets/facade-snow.json) 示范正交坡屋。[云海书阁](assets/facade-sky.json) 示范重檐与点灯。四张图纸均不锁定风格。
+
 ## 校验和交付
 
-保存 UTF-8 JSON。运行 `node skills/model-town/scripts/model.mjs check proposed.json`。有原图时在末尾加原图文件路径，检查叠加后的真实变化和占用情况。若校验报错，先按建筑序号和构件序号修正再交付。没有执行环境时只输出符合约定的 JSON，交给玩家在「AI 建模」中校验。
+保存 UTF-8 JSON。运行 `node skills/model-town/scripts/model.mjs check proposed.json`。有原图时在末尾加原图文件路径，检查叠加后的真实变化和占用情况。检查 `partNotes` 中的重合与分离提示。它只检查构件外框，拱洞、坡面和运动间隙要另行观察。若校验报错，先按建筑序号和构件序号修正再交付。没有执行环境时只输出符合约定的 JSON，交给玩家在「AI 建模」中校验。
 
 交付可导入图纸，说明替换的坐标、激活的联动和代价。若调用环境要求仅返回 JSON，省略所有说明。玩家在沙盘预览确认后才能应用。GLB 是建筑模型导出，继续编辑和复验使用 JSON。
