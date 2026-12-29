@@ -2411,3 +2411,35 @@ dialog:has(.layoutBoard) {
     gap: 6px;
   }
 }
+.lessonTiming {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 8px 12px;
+  align-items: end;
+}
+.lessonTiming label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.lessonTiming .timingSummary,
+.lessonTiming label:last-child {
+  grid-column: 1/-1;
+}
+.lessonTiming .timingSummary:empty {
+  display: none;
+}
+.layoutShelf .lessonTiming input {
+  min-width: 0;
+  font: inherit;
+  height: 34px;
+  padding: 5px 8px;
+}
+.lessonTiming select {
+  height: 34px;
+}
+@media (max-width: 450px) {
+  .lessonTiming {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
