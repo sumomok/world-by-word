@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { setEnvironment, surface } from './town-surfaces.js'
 import { modelFor } from './town-kit.js'
+import { rotorReport } from './town-plan.js'
 import { hasMotion, rigModel, poseMotion } from './town-motion.js'
 import { illuminateBuilding, localLights, prepareLighting } from './town-lighting.js'
 
@@ -330,6 +331,17 @@ function createSpecimen(renderer, style) {
         disposeTree(model)
       }
       model = modelFor(theme, { ...b, style })
+      if (b.emphasis)
+        model.traverse((mesh) => {
+          if (!mesh.isMesh) return
+          const m = mesh.material
+          mesh.castShadow = false
+          mesh.receiveShadow = false
+          if (mesh.name === 'paint') return
+          m.transparent = true
+          m.opacity = mesh.name === 'glass' ? 0.46 : 0.128
+          m.depthWrite = false
+        })
       joints = null
       moving = hasMotion(model)
       world.add(model)
@@ -340,6 +352,12 @@ function createSpecimen(renderer, style) {
         if (o.isMesh) triangles += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3
       })
       bounds = new T.Box3().setFromObject(model)
+      // Keep the frame steady even if a long blade is horizontal at rest.
+      if (b.rotors)
+        for (const { axis, rotor, radiusCm } of rotorReport({ buildings: [b] })) {
+          if (axis !== 'y')
+            bounds.max.y = Math.max(bounds.max.y, (b.rotors[rotor - 1].pivot[1] + radiusCm) / 100)
+        }
       sun.shadow.needsUpdate = true
       return Math.round(triangles)
     },

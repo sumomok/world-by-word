@@ -22,6 +22,7 @@ const frame = `
  <div id="turntable">
   <canvas aria-label="拖动旋转，滚轮或双指缩放三维模型"></canvas>
   <div class="sampleLabels" aria-live="polite"></div>
+  <button id="markPair" hidden></button>
   <div id="motionTools" hidden>
     <button id="runMotion" aria-pressed="false" title="播放或暂停机械运转"><i data-lucide="play"></i><i data-lucide="pause"></i><span>运转</span></button>
     <input id="motionTime" aria-label="运转时间，单位为秒" title="拖动查看机构位置" type="range" min="0" max="20" step=".01" value="0">
@@ -71,6 +72,8 @@ export function openStudio({
   look,
   phase = 'day',
   compare,
+  play = false,
+  crossing,
   download,
   updateAddress,
   use,
@@ -150,14 +153,47 @@ export function openStudio({
     $('clipMotion').hidden = !view.movable(look)
     $('compare').setAttribute('aria-pressed', String(compare))
     $('studyName').textContent = current().name + ' · ' + looks[look]
-    $('studyInfo').textContent = part.replace ? '手工图纸 · 自定义模型' : current().effect
+    $('studyInfo').textContent = part.rotors?.length
+      ? part.rotors
+          .map((r) => r.axis.toUpperCase() + ' 轴 ' + (r.rpm > 0 ? '+' : '') + r.rpm + ' rpm')
+          .join(' · ')
+      : part.replace
+        ? '手工图纸 · 自定义模型'
+        : current().effect
     for (const btn of find('.sampleLabels').children)
       btn.setAttribute('aria-pressed', String(btn.dataset.style === look))
+  }
+  let marked = !!crossing
+  $('markPair').onclick = () => {
+    const time = $('motionTime').valueAsNumber
+    marked = !marked
+    update()
+    run(false, time)
   }
   function update() {
     $('studyError').hidden = true
     const styles = compare ? ids : [look]
-    const counts = view.load(town.id, { ...current(), ...part }, styles)
+    const specimen = { ...current(), ...part }
+    const show = crossing && part.id === first.id && part.rotors
+    $('markPair').hidden = !show
+    if (show) {
+      const [a, b] = crossing.parts
+      $('markPair').textContent = (marked ? '还原配色' : '标出构件') + ' · ' + a + ' / ' + b
+      $('markPair').setAttribute('aria-pressed', String(marked))
+      // Only the specimen receives a temporary paint overlay. The blueprint
+      // and GLB continue to use the author's materials and original colours.
+      if (marked) {
+        specimen.replace = true
+        specimen.emphasis = true
+        specimen.parts = part.parts.map((row, i) => {
+          const changed = [...row]
+          changed[1] = i + 1 === a ? '#ff3154' : i + 1 === b ? '#14e7ff' : '#536871'
+          changed[8] = i + 1 === a ? 'glass' : i + 1 === b ? 'paint' : 'plaster'
+          return changed
+        })
+      }
+    }
+    const counts = view.load(town.id, specimen, styles)
     playing = false
     $('runMotion').setAttribute('aria-pressed', 'false')
     $('runMotion').querySelector('span').textContent = '运转'
@@ -178,6 +214,7 @@ export function openStudio({
     for (const [i, b] of Array.from($('variants').children).entries())
       b.setAttribute('aria-pressed', String(i === part.variant))
     label()
+    if (show && view.movable()) run(false, crossing.firstSeconds)
   }
   function select(id) {
     look = id
@@ -188,7 +225,7 @@ export function openStudio({
     const b = current()
     part = { id: b.id, variant: b.variant }
     if (b.id === first.id && data) {
-      for (const field of ['turn', 'variant', 'accent', 'parts', 'replace'])
+      for (const field of ['turn', 'variant', 'accent', 'parts', 'replace', 'rotors'])
         if (data[field] !== undefined) part[field] = data[field]
     }
     $('counter').textContent =
@@ -314,4 +351,5 @@ export function openStudio({
   }
   window.lucide?.createIcons()
   region(town, first.form)
+  if (play && view.movable()) run(true, 0)
 }

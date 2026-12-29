@@ -4,6 +4,7 @@ import { towns, metrics, evaluateTown } from './towns.js'
 import {
   readPlan,
   partNotes,
+  rotorReport,
   shapes,
   partExample,
   partCatalog,
@@ -127,7 +128,7 @@ function tryPlacement(next, part, destination, lighting) {
   category = building(part.id).category
   openTab('catalog')
 }
-function showcase(id, compare = false) {
+function showcase(id, compare = false, play = false, crossing) {
   const source = preview?.plan ?? plan
   const item = pick ?? preview?.spot ?? source.buildings.find((b) => same(b, focus))
   const first = building(id ?? item?.id) ?? town.buildings.find((b) => b.category === category)
@@ -139,6 +140,8 @@ function showcase(id, compare = false) {
     look: activeLook(),
     phase,
     compare,
+    play,
+    crossing,
     download,
     updateAddress,
     use: tryPlacement,
@@ -185,6 +188,7 @@ function setTown(t) {
   $('subtitle').textContent = t.subtitle + ' · ' + t.buildings.length + ' 种建筑'
   for (const b of $('themes').children) b.setAttribute('aria-pressed', String(b.dataset.id === t.id))
   $('oasis').hidden = t.id !== 'dune'
+  $('motionExample').title = '预览带自定义转轴的地方建筑与街区'
   $('localExample').textContent = {
     river: '挑台茶铺',
     snow: '雪岭食堂',
@@ -564,6 +568,7 @@ function render() {
     featured?.cells,
   )
   stats(result)
+  $('probe').hidden = !preview?.audit
   $('single').disabled = !here || !!preview
   if ($('single').disabled) $('single').checked = false
   $('undo').disabled = !histories.get(town.id).length || !!preview
@@ -648,6 +653,7 @@ function actions(here, visible, result) {
       preview.note,
     )
     if (preview.spot) bar.append(button('近看', () => scene.inspect(preview.spot)))
+    if (preview.spot?.rotors) bar.append(button('看运转', () => showcase(preview.spot.id, false, true)))
     bar.append(
       clear,
       button('应用图纸', () => commit(preview.plan), 'primary'),
@@ -680,6 +686,7 @@ function actions(here, visible, result) {
     if (here)
       bar.append(
         button('近看', () => scene.inspect(focus)),
+        ...(here.rotors ? [button('看运转', () => showcase(here.id, false, true))] : []),
         button('旋转', () => {
           pick = { ...here, turn: ((here.turn ?? 0) + 1) % 4 }
           render()
@@ -759,7 +766,7 @@ async function loadExample(asset) {
     $('replace').checked = false
     $('preview').click()
     if (preview) {
-      preview.example = asset === 'oasis' ? 'oasis' : 'facade'
+      preview.example = asset.split('-')[0]
       updateAddress()
       return true
     }
@@ -768,6 +775,7 @@ async function loadExample(asset) {
   }
 }
 $('localExample').onclick = () => loadExample('facade-' + town.id)
+$('motionExample').onclick = () => loadExample('motion-' + town.id)
 $('oasis').onclick = () => loadExample('oasis')
 $('example').onclick = () => {
   dropPreview()
@@ -798,10 +806,33 @@ $('preview').onclick = () => {
   try {
     const patch = readPlan($('code').value, town.id)
     review(mergePlan(plan, patch, $('replace').checked), '图纸预览')
+    const moving = patch.buildings.find((b) => b.rotors)
+    if (moving) {
+      preview.audit = patch
+      preview.spot = preview.plan.buildings.find((b) => same(b, moving))
+      render()
+    }
     const notes = partNotes(patch)
     const parts = patch.buildings.reduce((n, b) => n + (b.parts?.length ?? 0), 0)
     let msg = '校验通过，预览未保存。' + preview.note + '。确认后再应用。'
     if (parts) msg += '\n自定构件 ' + parts + ' 件。'
+    const rotors = rotorReport(patch)
+    if (rotors.length) {
+      msg += '\n自定义转轴 ' + rotors.length + ' 组。点「看运转」检查间隙。'
+      for (const r of rotors.slice(0, 4))
+        msg +=
+          '\n建筑 ' +
+          r.building +
+          ' · ' +
+          r.axis.toUpperCase() +
+          ' 轴 ' +
+          r.rpm +
+          ' rpm · 半径 ' +
+          r.radiusCm +
+          ' / ' +
+          r.limitCm +
+          ' 厘米'
+    }
     if (notes.length)
       msg +=
         '\n' +
@@ -810,6 +841,89 @@ $('preview').onclick = () => {
     feedback(msg)
   } catch (e) {
     feedback(e.message, true)
+  }
+}
+// Do not start the geometric audit automatically. Large charts can take
+// several frames and closing the dialog should interrupt the work.
+let auditToken = 0
+$('probe').onclick = async () => {
+  const draft = preview
+  if (!draft?.audit) return
+  const token = ++auditToken
+  const plan = { ...draft.audit, style: activeLook() }
+  const message = el('p', '正在比较转动构件的表面…')
+  message.setAttribute('role', 'status')
+  const progress = el('progress')
+  const entries = plan.buildings.filter((b) => b.rotors)
+  showDialog('运转检查 · ' + looks[plan.style], message, progress)
+  const current = () =>
+    token === auditToken && preview === draft && $('dialog').open && message.isConnected && !app.hidden
+  try {
+    const { motionSweep } = await import('./town-clearance.js')
+    const report = []
+    let at = performance.now(),
+      n = 0
+    for (const step of motionSweep(plan, report)) {
+      if (!current()) return
+      progress.max = step.samples * entries.length
+      progress.value = ++n
+      if (performance.now() - at >= 12) {
+        await new Promise((resolve) => requestAnimationFrame(resolve))
+        if (!current()) return
+        at = performance.now()
+      }
+    }
+    if (!current()) return
+    progress.remove()
+    const solid = report.filter((r) => r.type !== 'water')
+    const water = report.filter((r) => r.type === 'water')
+    message.textContent =
+      '每座采样 127 个时刻。' +
+      (solid.length ? '发现 ' + solid.length + ' 对表面相交。' : '未发现实体表面穿插。') +
+      (water.length ? '另有 ' + water.length + ' 对构件接触水面。' : '')
+    const root = $('body')
+    if (report.length)
+      root.append(
+        el(
+          'small',
+          '选择记录可定位第一次检测到的时刻。红色与青色标出两个构件。轴承接合或桨板入水可能符合设计。',
+        ),
+      )
+    for (const issue of [...solid, ...water]) {
+      const target = plan.buildings[issue.building - 1]
+      const txt =
+        address(target) +
+        ' · ' +
+        issue.parts.join(' / ') +
+        ' · ' +
+        (issue.type === 'water' ? '入水' : issue.type === 'continuous' ? '持续相交' : '间歇相交') +
+        ' · ' +
+        issue.firstSeconds +
+        ' 秒'
+      root.append(
+        button(
+          txt,
+          () => {
+            $('dialog').close()
+            preview.spot = preview.plan.buildings.find((b) => same(b, target))
+            render()
+            showcase(target.id, false, false, issue)
+          },
+          'pairJump',
+        ),
+      )
+    }
+    root.append(
+      el(
+        'small',
+        '仅比较自定义构件在不同转轴间、转动与固定件间的表面。采样之间、完全包裹、共面和默认建筑未检查。',
+      ),
+    )
+  } catch (e) {
+    if (current()) {
+      progress.remove()
+      message.textContent = e.message
+    }
   }
 }
 $('ask').onclick = async () => {
@@ -1040,11 +1154,13 @@ if (source.offline) {
 
   const deepLink = town.buildings.find((b) => b.form === query.get('model'))
   const sample = query.get('sample')
-  if (sample === 'facade' || (sample === 'oasis' && town.id === 'dune')) {
+  if (sample === 'motion' || sample === 'facade' || (sample === 'oasis' && town.id === 'dune')) {
     openTab('ai')
-    loadExample(sample === 'oasis' ? 'oasis' : 'facade-' + town.id).then((ok) => {
+    loadExample(sample === 'oasis' ? 'oasis' : sample + '-' + town.id).then((ok) => {
       if (!ok) return
-      if (deepLink) showcase(deepLink.id, query.has('compare'))
+      if (sample === 'motion' && query.get('play') === '1')
+        showcase(preview.spot.id, query.has('compare'), true)
+      else if (deepLink) showcase(deepLink.id, query.has('compare'))
       else if (preview?.spot) scene.inspect(preview.spot)
     })
   } else if (deepLink) showcase(deepLink.id, query.has('compare'))

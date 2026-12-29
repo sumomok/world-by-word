@@ -43,7 +43,7 @@ export async function buildGallery(withPhotos = false) {
   await add('town.js')
 
   const samples = {}
-  for (const slug of ['oasis', ...towns.map((t) => 'facade-' + t.id)]) {
+  for (const slug of ['oasis', ...towns.flatMap((t) => ['facade-' + t.id, 'motion-' + t.id])]) {
     samples[slug] = readPlan(await read('skills/model-town/assets/' + slug + '.json'))
   }
   // Keep the two interfaces in sync. Only the server page links back to

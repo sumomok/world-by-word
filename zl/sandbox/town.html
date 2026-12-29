@@ -94,7 +94,8 @@
             <small id="modelNotice">点击生成会将需求和布局发送给所选模型，可能计费。每次只请求一次。</small>
             <h2>导入三维图纸</h2>
             <div class="row compact">
-              <button id="localExample"></button><button id="partsLibrary">构件图册</button>
+              <button id="localExample"></button><button id="motionExample">机械样板</button>
+              <button id="partsLibrary">构件图册</button>
             </div>
             <textarea
               id="code"
@@ -109,7 +110,10 @@
               ><input hidden type="file" id="file" accept="application/json,.json" />
             </div>
             <label><input id="replace" type="checkbox" />替换整张地图，默认只改同坐标地块</label>
-            <button id="preview" class="primary full">校验并预览</button>
+            <div class="row">
+              <button id="preview" class="primary">校验并预览</button>
+              <button id="probe" hidden>运转检查</button>
+            </div>
             <div id="feedback" role="status"></div>
             <h2>导出已保存的建筑</h2>
             <label><input type="checkbox" id="single" disabled />只导出选中的一座建筑</label>

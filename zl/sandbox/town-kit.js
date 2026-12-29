@@ -6,6 +6,7 @@ import { buildTechModel } from './tech-models.js'
 import { finishModel } from './town-surfaces.js'
 import { rigModel, motionClip } from './town-motion.js'
 import { packVertices } from './town-packing.js'
+import { machineryParts, craftMachine } from './town-machinery.js'
 import { roofParts, craftRoof } from './town-roofs.js'
 import { architecturalParts, craftPart } from './town-parts.js'
 import { cutBox } from './town-bevel.js'
@@ -51,6 +52,7 @@ function shape(type, style) {
 }
 const factories = { storybook: buildModel, tech: buildTechModel, real: buildRealModel }
 function inferFinish(shape, style, y, h) {
+  if (machineryParts.includes(shape)) return shape === 'rim' && style !== 'tech' ? 'wood' : 'metal'
   if (roofParts.includes(shape))
     return style === 'tech' ? 'paint' : shape === 'ribDome' ? 'ceramic' : 'tile'
   if (architecturalParts.includes(shape)) {
@@ -71,18 +73,32 @@ export function modelFor(theme, building) {
   if (!Object.hasOwn(factories, style)) throw Error('未知建筑风格。')
   const g = building.replace ? new T.Group() : factories[style](theme, building)
   const batches = {}
-  for (const [kind, paint, x, y, z, w, h, d, finish, degrees = 0] of building.parts ?? []) {
+  const motion = new Map()
+  for (const { axis, pivot, rpm, parts } of building.rotors ?? []) {
+    const joint = {
+      axis: ['x', 'y', 'z'].map((k) => Number(k === axis)),
+      pivot: pivot.map((v) => v / 100),
+      rpm,
+    }
+    for (const part of parts) motion.set(part - 1, joint)
+  }
+  for (const [index, [kind, paint, x, y, z, w, h, d, finish, degrees = 0]] of (
+    building.parts ?? []
+  ).entries()) {
+    const rotor = motion.get(index)
     const builder = architecturalParts.includes(kind)
       ? craftPart
       : roofParts.includes(kind)
         ? craftRoof
-        : null
+        : machineryParts.includes(kind)
+          ? craftMachine
+          : null
     const crafted = !!builder
     const source = builder ? builder(kind, style, w / 100, h / 100, d / 100) : shape(kind, style)
     if (!crafted) source.scale(w / 100, h / 100, d / 100)
     if (degrees) source.rotateY((degrees * Math.PI) / 180)
     source.translate(x / 100, (y + h / 2) / 100, z / 100)
-    if (style === 'storybook' && !finish) {
+    if (style === 'storybook' && !finish && !rotor) {
       const mesh = new T.Mesh(
         source,
         new T.MeshStandardMaterial({
@@ -100,6 +116,10 @@ export function modelFor(theme, building) {
       const geo = source.index ? source.toNonIndexed() : source
       const color = new T.Color(paint)
       const { position, normal, color: tint } = geo.attributes
+      if (rotor) {
+        const start = batch.positions.length / 3
+        ;(batch.rotors ??= []).push({ ...rotor, start, end: start + position.count })
+      }
       for (let i = 0; i < position.count; i++) {
         batch.positions.push(position.getX(i), position.getY(i), position.getZ(i))
         batch.normals.push(normal.getX(i), normal.getY(i), normal.getZ(i))
@@ -140,8 +160,8 @@ export async function exportGLB(town, plan, { animated = false } = {}) {
     resources = new Set()
   try {
     for (const { x, z, building } of placedModels(town, plan)) {
-      const { id, variant, accent, parts, replace, turn = 0 } = building
-      const key = JSON.stringify([id, variant, accent, parts, replace])
+      const { id, variant, accent, parts, rotors, replace, turn = 0 } = building
+      const key = JSON.stringify([id, variant, accent, parts, rotors, replace])
       const source = library.get(key)
       let obj
       if (source) {

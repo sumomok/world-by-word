@@ -462,3 +462,25 @@
     bottom: 3px;
   }
 }
+
+#studio #markPair {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  color: white;
+  background: #152f3bee;
+  min-height: 30px;
+  padding: 7px 12px;
+}
+#studio #markPair[aria-pressed='true'] {
+  border-left: 4px solid #ff3154;
+  border-right: 4px solid #14e7ff;
+}
+@media (max-width: 710px) {
+  #studio #markPair {
+    top: 7px;
+    right: 7px;
+    font-size: 11px;
+    padding: 5px;
+  }
+}

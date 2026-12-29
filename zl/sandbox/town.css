@@ -1171,3 +1171,15 @@ body[data-phase='night'] #captureScene {
     top: 44px;
   }
 }
+#body:has(.pairJump) {
+  max-height: 65dvh;
+  overflow: auto;
+}
+#body progress {
+  width: 100%;
+  accent-color: var(--green);
+}
+.pairJump {
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}

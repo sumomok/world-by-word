@@ -41,6 +41,9 @@ export const partCatalog = Object.freeze({
   tiledHip: ['四坡瓦顶', '#265568', 212, 69, 174, 'tile'],
   tiledGable: ['双坡瓦顶', '#714535', 205, 75, 148, 'tile'],
   ribDome: ['肋拱穹顶', '#1a7573', 198, 102, 198, 'ceramic'],
+  axle: ['法兰轮轴', '#915e3d', 52, 52, 114, 'metal'],
+  rim: ['轮圈', '#965931', 170, 170, 19, 'wood'],
+  impeller: ['叶轮', '#2f8891', 152, 152, 32, 'metal'],
   box: ['长方体', '#bb8569', 126, 94, 110, 'plaster'],
   pillar: ['圆柱', '#884c30', 40, 193, 40, 'wood'],
   dome: ['穹顶', '#318881', 171, 96, 171, 'ceramic'],
@@ -138,8 +141,104 @@ function piece(row, i) {
     err('越界。检查转向后的宽深、中心位置和高度。')
   return [...row]
 }
+// Account for the entire sweep before admitting a spinning part. A box
+// reaches its maximum radius at a corner. Aligned round parts stay inside
+// their elliptical cylinder, which avoids charging for imaginary corners.
+const horizontalDrums = ['axle', 'rim', 'impeller']
+function distanceFromAxis(part, { pivot, axis }) {
+  const box = footprint(part),
+    [px, py, pz] = pivot
+  const x = box.x - px,
+    z = box.z - pz,
+    y = (box.top + box.y) / 2 - py
+  if (axis === 'y') {
+    if (['cone', 'pillar', 'dome'].includes(part[0])) return Math.hypot(x, z) + Math.max(box.w, box.d)
+    let max = 0
+    for (const u of [-box.w, box.w])
+      for (const v of [-box.d, box.d])
+        max = Math.max(max, Math.hypot(x + u * box.u[0] + v * box.v[0], z + u * box.u[1] + v * box.v[1]))
+    return max
+  }
+  const alongZ = axis === 'z'
+  const delta = alongZ ? x : z
+  const yaw = Math.abs((part[9] ?? 0) % 180)
+  if (horizontalDrums.includes(part[0]) && yaw === (alongZ ? 0 : 90))
+    return Math.hypot(delta, y) + Math.max(box.w, (box.top - box.y) / 2)
+  return Math.hypot(
+    Math.abs(delta) + extent(box, alongZ ? [1, 0] : [0, 1]),
+    Math.max(Math.abs(box.top - py), Math.abs(box.y - py)),
+  )
+}
+
+function spaceAtAxis({ pivot: [x, y, z], axis }) {
+  const dx = 130 - Math.abs(x),
+    dz = 130 - Math.abs(z),
+    dy = Math.min(y, 450 - y)
+  return axis === 'y' ? Math.min(dx, dz) : Math.min(axis === 'x' ? dz : dx, dy)
+}
+
+function readRotors(rotors, parts) {
+  if (!parts || !Array.isArray(rotors) || !integer(1, 4, rotors.length))
+    throw Error('转轴需要已有 parts，并且每座限 1 至 4 组。')
+  const used = new Set()
+  return rotors.map((r, i) => {
+    const name = '转轴 ' + (i + 1)
+    fields(r, ['axis', 'pivot', 'rpm', 'parts'], name)
+    if (!['x', 'y', 'z'].includes(r.axis)) throw Error(name + ' 的 axis 请选择 x、y 或 z。')
+    const p = r.pivot
+    if (
+      !Array.isArray(p) ||
+      p.length !== 3 ||
+      !integer(-130, 130, p[0]) ||
+      !integer(0, 450, p[1]) ||
+      !integer(-130, 130, p[2])
+    )
+      throw Error(name + ' 的 pivot 需要地块范围内的 [X,Y,Z] 整数厘米。')
+    if (!integer(-60, 60, r.rpm) || !r.rpm || r.rpm % 3 !== 0)
+      throw Error(name + ' 的 rpm 必须是非零的 3 倍数，绝对值不超过 60。')
+    if (!Array.isArray(r.parts) || !integer(1, parts.length, r.parts.length))
+      throw Error(name + ' 的 parts 需要一个或多个构件序号。')
+    const limit = spaceAtAxis(r)
+    for (const n of r.parts) {
+      if (!integer(1, parts.length, n))
+        throw Error(name + ' 的构件序号应在 1 到 ' + parts.length + ' 之间。')
+      if (used.has(n)) throw Error(name + ' 重复指定了构件 ' + n + '。')
+      used.add(n)
+      const radius = distanceFromAxis(parts[n - 1], r)
+      if (radius > limit + 1e-8)
+        throw Error(
+          name +
+            ' 的构件 ' +
+            n +
+            ' 旋转时越界。所需半径 ' +
+            Math.ceil(radius * 10) / 10 +
+            ' 厘米，可用 ' +
+            limit +
+            ' 厘米。',
+        )
+    }
+    return { axis: r.axis, pivot: [...p], rpm: r.rpm, parts: [...r.parts] }
+  })
+}
+
+// A JSON-only summary is shared by the CLI and interactive preview.
+export function rotorReport(plan) {
+  return plan.buildings.flatMap((b, index) =>
+    (b.rotors ?? []).map((r, i) => ({
+      building: index + 1,
+      id: b.id,
+      rotor: i + 1,
+      axis: r.axis,
+      rpm: r.rpm,
+      radiusCm:
+        Math.ceil(Math.max(...r.parts.map((n) => distanceFromAxis(b.parts[n - 1], r))) * 10 - 1e-8) / 10,
+      limitCm: spaceAtAxis(r),
+    })),
+  )
+}
+
 function readBuilding(b, town) {
-  fields(b, ['id', 'x', 'z', 'turn', 'variant', 'accent', 'parts', 'replace'], '建筑')
+  fields(b, ['id', 'x', 'z', 'turn', 'variant', 'accent', 'parts', 'replace', 'rotors'], '建筑')
   if (!town.buildings.some((v) => v.id === b.id)) throw Error('请使用本场景建筑 ID。')
   if (!integer(0, 6, b.x) || !integer(0, 6, b.z)) throw Error('x、z 必须是 0 至 6 的整数。')
   const item = { id: b.id, x: b.x, z: b.z }
@@ -162,6 +261,7 @@ function readBuilding(b, town) {
       item.replace = true
     }
   }
+  if (b.rotors !== undefined) item.rotors = readRotors(b.rotors, item.parts)
   return item
 }
 export function readPlan(value, expected) {
@@ -270,6 +370,8 @@ export function townPrompt(plan, goal, focus) {
     '精细形状可直接用一件构造。arch 是带拱石和拱脚的通透拱墙，lattice 是镂空格窗，railing 是带立柱的护栏，stairs 是从 +Z 向 -Z 上升的台阶，door 是有把手的镶板门，shutter 是百叶。窗格后可加一片薄的 window 材质，拱洞内不要再填整块实墙。',
     'tiledHip 四坡瓦顶与 tiledGable 双坡瓦顶沿 X 起脊，ribDome 是分瓣带拱肋的穹顶。主屋面可用精细屋顶，内衬和小附房用基础形状即可，避免重叠同尺寸的顶面。',
     '第 9 项材质后可追加第 10 项绕 Y 轴的转角，整数度 -360..360，默认 0。正面 +Z，90 度朝 +X，-90 朝 -X，180 朝 -Z。在原地旋转后再由整栋 turn 带动。转 90 度时宽深互换。例 ["railing","#875b37",85,80,0,130,43,8,"wood",90]。',
+    '机械构件 axle 法兰轮轴、rim 中空轮圈、impeller 带轮毂叶轮。三者默认沿 Z，宽高控制直径，深为厚度，转角 90 度改为沿 X。轮圈需另加辐条或连接件。',
+    '有运动需求时，建筑可选 rotors 数组，最多4组。例 "rotors":[{"axis":"z","pivot":[0,190,110],"rpm":9,"parts":[3,4]}]。axis 为 x、y 或 z，pivot 为局部轴心 [X,Y,Z] 整数厘米，rpm 为正负3到60且是3的倍数。parts 只填这座建筑中随轴运动的构件序号，从1起，不可重复。固定基座、轴承和外壳留在转轴以外。按完整一圈检查边界与间隙，整栋 turn 最后执行。',
     '双层亭示例 ' + JSON.stringify(examplePlan(town)),
     '本地名录 ' + JSON.stringify(town.buildings.map((b) => [b.id, b.name, b.effect, b.base])),
     '联动 ' + JSON.stringify(town.links.map((l) => [l.name, l.ids, l.bonus])),
