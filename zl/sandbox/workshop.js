@@ -1,3 +1,4 @@
+import { notebook } from './notebook.js'
 import { benchAt, firstTrial, trial, replaySites } from './workbench.js'
 import { stationTitle } from './river.js'
 
@@ -64,6 +65,7 @@ export function openBench(modal, world) {
  <div class="benchStatus" aria-live="polite"></div>
  <div class="benchCompare" hidden></div>
  <div class="drawingButtons"><button>记下对照</button><button>还原对照</button><button>重来</button></div>
+ <details class="notebook"></details>
  <details class="replay"><summary>换一处河段，方案还管用吗？</summary>
  <p>保留挡板、连接方式和总库存，按河宽调整桥面板数量。每处独立复验。</p>
  <div></div></details>
@@ -74,6 +76,7 @@ export function openBench(modal, world) {
  </details>`
   const get = (s) => root.querySelector(s)
   const [pin, restore, reset] = root.querySelectorAll('button')
+  const showLessons = notebook(get('.notebook'), site, (parts) => update(parts))
   const width = trial(site, parts).width
   get('b').textContent = stationTitle(site.station) + ' · ' + width + ' 米'
   const fields = []
@@ -151,6 +154,7 @@ export function openBench(modal, world) {
           })
           .join('\n')
       : '先铺满当前桥面，再比较各地的承重和通航结果。'
+    showLessons(pinned, parts)
     restore.disabled = !pinned
     const compare = get('.benchCompare')
     compare.hidden = !pinned

@@ -12,6 +12,8 @@ const files = {
   '/scene.js': 'sandbox/scene.js',
   '/river.js': 'skill-engine/river.js',
   '/blueprints.js': 'skill-engine/blueprints.js',
+  '/lessons.js': 'skill-engine/lessons.js',
+  '/notebook.js': 'sandbox/notebook.js',
   '/workshop.js': 'sandbox/workshop.js',
   '/workbench.js': 'skill-engine/workbench.js',
   '/library.js': 'sandbox/library.js',

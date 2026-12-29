@@ -1123,3 +1123,45 @@ dialog:has(.bench) {
 .replay p {
   margin: 4px 0;
 }
+.bench .notebook {
+  background: #eef3e9;
+  padding: 10px;
+  border-radius: 12px;
+}
+.notebook > summary {
+  color: #165c42;
+  font-weight: 650;
+}
+.notebook .lessonHint,
+.notebook .lessonFeedback:not(:empty) {
+  margin: 8px 0;
+}
+.notebook .lessonFeedback {
+  color: #714823;
+}
+.notebook .lessonBody {
+  display: grid;
+  gap: 5px;
+  margin-top: 8px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.notebook .drawingRow {
+  background: #fff;
+}
+.notebook .drawingRow b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.lessonCard {
+  display: grid;
+  gap: 7px;
+  padding: 6px 2px;
+}
+.lessonWarning {
+  color: #934219;
+  font-weight: 600;
+}
+.notebook .drawingButtons[hidden] {
+  display: none;
+}
