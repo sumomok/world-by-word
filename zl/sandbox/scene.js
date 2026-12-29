@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { OrbitControls } from '/orbit.js'
+import { passage } from './engine.js'
 
 const { sin, cos, PI, abs, max, min } = Math
 const V = (...a) => new T.Vector3(...a)
@@ -13,6 +14,9 @@ const radius = (z) =>
 const bank = (z, sign) => bend(z) + sign * radius(z)
 const sites = { bridge: 3, gate: -6 }
 const ground = 0.76
+const deckHeight = (plan, t) => 0.99 + (plan?.boat ? 2.41 : 0.46) * (1 - t * t)
+const yard = (kind) => (kind === 'bridge' ? -7.2 : -6)
+const dock = (z) => bank(z, -1) - 1.2
 export function createScene(canvas, markers, select) {
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(34, 1, 0.2, 150)
@@ -74,14 +78,14 @@ export function createScene(canvas, markers, select) {
   const box = (...a) => put(cube, ...a),
     orb = (...a) => put(ball, ...a),
     post = (...a) => put(cyl, ...a)
-  function flush() {
+  function flush(material = mat) {
     for (const [g, items] of batches) {
-      const mesh = new T.InstancedMesh(g, mat, items.length)
+      const mesh = new T.InstancedMesh(g, material, items.length)
       items.forEach(([m, c], i) => {
         mesh.setMatrixAt(i, m)
         mesh.setColorAt(i, c)
       })
-      mesh.castShadow = mesh.receiveShadow = true
+      mesh.castShadow = mesh.receiveShadow = material === mat
       group.add(mesh)
     }
     batches.clear()
@@ -350,6 +354,8 @@ export function createScene(canvas, markers, select) {
   let build = null,
     gateLeaf = null,
     current,
+    previous,
+    cargo,
     trial = 0,
     traveler,
     trialMode
@@ -361,11 +367,44 @@ export function createScene(canvas, markers, select) {
     })
   }
   function update(w) {
-    const previous = current
+    clearCue()
+    previous = current
     current = w
     clear(build)
     clear(gateLeaf)
+    clear(cargo)
+    cargo = null
     gateLeaf = null
+    function logs(x, z, start, end) {
+      for (let i = start; i < end; i++) {
+        post(
+          '#ae652e',
+          x + (i % 3) * 0.28,
+          0.93 + Math.floor(i / 3) * 0.29,
+          z,
+          0.29,
+          1.9,
+          0.29,
+          0,
+          PI / 2,
+        )
+      }
+    }
+    // Separate the reclaimed timber, reserved stock and material already on site.
+    for (let i = 0; i < w.salvage; i += 12)
+      logs(-8.4 - Math.floor(i / 12) * 1.2, 0.1, 0, min(12, w.salvage - i))
+    for (let i = 0; i < w.stone; i++) {
+      box(
+        i % 2 ? '#989487' : '#b9b4a1',
+        -11.9 + (i % 4) * 0.61,
+        0.95 + Math.floor(i / 8) * 0.38,
+        (Math.floor(i / 4) % 2) - 0.4,
+        0.58,
+        0.36,
+        0.9,
+      )
+    }
+    let shipment
     for (const [kind, z] of Object.entries(sites)) {
       const s = w[kind],
         x = bend(z),
@@ -395,41 +434,64 @@ export function createScene(canvas, markers, select) {
           box('#e0aa4f', a - d * 0.57, 3.53, z, 0.56, 0.26, 0.76)
         }
       }
-      for (let i = 0; i < s.stock + s.delivered; i++) {
-        const a = s.stock ? -7.2 : x - r - 1.2
-        post(
-          '#ae652e',
-          a + (i % 3) * 0.28,
-          0.93 + Math.floor(i / 3) * 0.29,
-          s.stock ? 0.1 : z + 2.65,
-          0.29,
-          1.9,
-          0.29,
-          0,
-          PI / 2,
-        )
-      }
+      logs(yard(kind), 0.1, 0, s.stock)
+      const old = previous?.[kind]
+      const moving = old?.stock && old.delivered + old.stock === s.delivered && !s.stock
+      logs(dock(z), z + 2.65, 0, moving ? old.delivered : s.delivered)
+      if (moving) shipment = { z, first: old.delivered, last: s.delivered }
       if (!s.joined) continue
       if (bridge) {
         const span = 2 * r + 1.62
-        const arc = (t) => 0.99 + (p.boat ? 2.41 : 0.46) * (1 - t * t)
         for (let i = 0; i < 30; i++) {
           const t = (i + 0.5) / 15 - 1,
             a = x + t * span * 0.5,
-            y = arc(t),
+            y = deckHeight(p, t),
             angle = Math.atan((-4 * t * (p.boat ? 2.41 : 0.46)) / span)
           for (const d of [-1, 1]) {
-            box('#723d25', a, y - 0.19, z + d * width * 0.38, span / 27, 0.3, 0.2, 0, 0, angle)
+            box(
+              '#723d25',
+              a,
+              y - 0.19,
+              z + d * width * 0.38,
+              span / (27 * cos(angle)),
+              0.3,
+              0.2,
+              0,
+              0,
+              angle,
+            )
             if (s.built) {
               if (i % 3 === 0 || i === 29) {
                 box('#83371f', a, y + 0.42, z + d * width * 0.46, 0.145, 1.2, 0.145)
                 box('#ffcc67', a, y + 1.05, z + d * width * 0.46, 0.19, 0.12, 0.19)
               }
-              box('#ad4724', a, y + 0.81, z + d * width * 0.46, span / 26, 0.126, 0.144, 0, 0, angle)
+              box(
+                '#ad4724',
+                a,
+                y + 0.81,
+                z + d * width * 0.46,
+                span / (26 * cos(angle)),
+                0.126,
+                0.144,
+                0,
+                0,
+                angle,
+              )
             }
           }
           if (s.built)
-            box(i % 2 ? '#e19549' : '#d6843c', a, y, z, span / 30 - 0.013, 0.16, width, 0, 0, angle)
+            box(
+              i % 2 ? '#e19549' : '#d6843c',
+              a,
+              y,
+              z,
+              span / (30 * cos(angle)) - 0.012,
+              0.16,
+              width,
+              0,
+              0,
+              angle,
+            )
         }
       } else {
         box('#70321c', x, 4.05, z, 2 * r + 1, 0.48, 0.76)
@@ -445,6 +507,11 @@ export function createScene(canvas, markers, select) {
       else post('#78532e', x, 0.94, z, 0.38, 0.4, 0.38)
     })
     build = flush()
+    if (shipment) {
+      const { z, first, last } = shipment
+      logs(dock(z), z + 2.65, first, last)
+      cargo = flush()
+    }
     if (w.gate.built) {
       const z = sites.gate,
         x = bend(z)
@@ -480,8 +547,150 @@ export function createScene(canvas, markers, select) {
   box('#fff2c7', 0, 1.05, -0.14, 0.91, 0.77, 0.061, -0.23)
   box('#df5a34', 0, 1.12, -0.14, 0.94, 0.12, 0.087, -0.23)
   const boat = flush()
+  // One transient overlay per skill. All pieces share the same geometry, material
+  // and instance batching as the scene. Overlays never change the simulation.
+  const ghost = new T.MeshBasicMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide })
+  const ring = new T.RingGeometry(0.91, 1, 48).rotateX(-PI / 2)
+  const mint = '#a5fff0',
+    gold = '#ffda58',
+    white = '#ffffed'
+  const halo = (x, z, r, color = mint, y = 0.91) => put(ring, color, x, y, z, r, 1, r)
+  let overlay
+  function clearCue() {
+    if (!overlay) return
+    clear(overlay.group)
+    if (cargo) cargo.position.set(0, 0, 0)
+    overlay = null
+  }
+  function cross(mode) {
+    trialMode = mode
+    trial = performance.now()
+  }
+  function cue(id, kind) {
+    clearCue()
+    if (!id) {
+      trial = 0
+      return
+    }
+    if (!current || !Object.hasOwn(sites, kind)) return
+    const z = sites[kind],
+      x = bend(z),
+      r = radius(z)
+    const plan = current[kind].plan,
+      span = 2 * r + 1.62
+    const bridge = kind === 'bridge',
+      width = plan?.cart ? 3.2 : 2.05
+    const anchors = (color, y = 1.04) => {
+      for (const d of [-1, 1]) halo(x + d * (r + 0.42), z, 1.04, color, y)
+    }
+    let duration = 1500
+    if (id === 'observe-world') {
+      for (const site of Object.values(sites)) {
+        halo(bend(site), site, 1.7, mint, 0.6)
+        halo(bend(site), site, 2.4, white, 0.6)
+      }
+    } else if (id === 'analyze-terrain') {
+      anchors(mint)
+      box(white, x, 1.18, z, r * 2, 0.05, 0.08)
+      const ticks = current[kind].width
+      for (let i = 0; i <= ticks; i++) {
+        const edge = !i || i === ticks
+        box(edge ? gold : white, x - r + (2 * r * i) / ticks, 1.18, z, 0.09, 0.09, edge ? 1.35 : 0.46)
+      }
+    } else if (id === 'survey-resources') {
+      if (current.salvage) halo(-8.15, 0.1, 1.29, gold)
+      if (current.stone) halo(-11, 0.1, 1.68, white)
+      for (const { x, z, h } of grove.slice(0, current.forest)) halo(x, z, 0.45, mint, h + ground)
+    } else if (id === 'plan-construction' && plan) {
+      duration = 3800
+      if (bridge) {
+        for (let i = 0; i < 30; i++) {
+          const t = (i + 0.5) / 15 - 1
+          const a = x + t * span * 0.5,
+            y = deckHeight(plan, t)
+          const angle = Math.atan((-4 * t * (plan.boat ? 2.41 : 0.46)) / span)
+          box(mint, a, y, z, span / (32 * cos(angle)), 0.08, width, 0, 0, angle)
+          for (const d of [-1, 1]) {
+            const side = z + d * width * 0.46
+            box(white, a, y + 0.81, side, span / (27 * cos(angle)), 0.08, 0.08, 0, 0, angle)
+            if (i % 3 === 0 || i === 29) box(mint, a, y + 0.42, side, 0.08, 0.85, 0.08)
+          }
+        }
+      } else {
+        for (const d of [-1, 1]) box(white, x + d * (r - 0.14), 2.53, z, 0.48, 3.84, 0.66)
+        box(white, x, 4.05, z, 2 * r + 1, 0.48, 0.76)
+        for (let i = 0; i < 7; i++) box(mint, x, 0.15 + i * 0.302, z, 6.4, 0.26, 0.22)
+      }
+    } else if (id === 'gather-material') {
+      halo(yard(kind) + 0.28, 0.1, 1.25, gold)
+      for (const { x, z } of grove.slice(current.forest, previous?.forest ?? current.forest)) {
+        halo(x, z, 0.79, gold)
+        box(gold, x, 1.66, z, 0.1, 1.6, 0.1)
+      }
+    } else if (id === 'transport-material') {
+      duration = 950
+      const dx = dock(z) - yard(kind),
+        dz = z + 2.55
+      for (let i = 0; i <= 12; i++) {
+        orb(gold, yard(kind) + 0.28 + (dx * i) / 12, 0.98, 0.1 + (dz * i) / 12, 0.16, 0.16, 0.16)
+      }
+      halo(dock(z) + 0.28, z + 2.65, 1.3, white)
+    } else if (id === 'dig-terrain' || id === 'place-material') {
+      anchors(gold)
+    } else if (
+      id === 'connect-parts' ||
+      id === 'build-bridge' ||
+      id === 'build-water-gate' ||
+      id === 'verify-construction'
+    ) {
+      const color = id === 'verify-construction' ? mint : gold
+      anchors(color, 1.18)
+      for (let i = 0; i <= 24; i++) {
+        const t = i / 12 - 1
+        const y = bridge ? deckHeight(plan, t) + 0.18 : 4.77
+        orb(i % 2 ? white : color, x + (t * span) / 2, y, z, 0.15, 0.15, 0.15)
+      }
+    } else if (id === 'open-gate' || id === 'close-gate') {
+      for (let i = 1; i <= 3; i++) {
+        const at = sites.gate + (current.opened ? i : -i)
+        halo(bend(at), at, 0.44 * i, current.opened ? mint : gold, 0.61)
+      }
+    } else if (['test-cart', 'test-walk', 'test-boat'].includes(id)) {
+      const mode = id.slice(5)
+      if (current.bridge.verified && passage(current, mode).ok) {
+        cross(mode)
+        return
+      }
+      const blockedAtGate =
+        mode === 'boat' && current.bridge.plan?.boat && current.gate.built && !current.opened
+      const stop = blockedAtGate ? sites.gate : sites.bridge
+      halo(
+        bend(stop),
+        stop,
+        1.2,
+        '#ff815c',
+        blockedAtGate ? 4.85 : deckHeight(current.bridge.plan, 0) + 0.18,
+      )
+    } else return
+    overlay = { id, group: flush(ghost), start: performance.now(), duration, kind }
+  }
+  function animateCue(t) {
+    if (!overlay) return
+    const { id, start, duration, kind } = overlay
+    const u = max(0, (t - start) / duration)
+    if (u >= 1) return clearCue()
+    const fade = min(1, (1 - u) * 3)
+    ghost.opacity = fade * (id === 'plan-construction' ? 0.48 + 0.08 * sin(5 * PI * u) : 0.9)
+    if (id === 'transport-material' && cargo) {
+      const z = sites[kind],
+        remaining = 0.5 * (1 + cos(u * PI))
+      cargo.position.set((yard(kind) - dock(z)) * remaining, 0.95 * sin(PI * u), -(z + 2.55) * remaining)
+    }
+    if (id === 'observe-world' || id === 'verify-construction') overlay.group.position.y = 0.58 * u
+  }
   function render(t) {
     controls.update()
+    animateCue(t)
     const hold = current?.gate.built && !current.opened
     if (gateLeaf) gateLeaf.position.y += ((current.opened ? 1.85 : 0) - gateLeaf.position.y) * 0.068
     reservoir.position.y += (Number(hold) * 0.46 - reservoir.position.y) * 0.03
@@ -525,14 +734,12 @@ export function createScene(canvas, markers, select) {
   renderer.setAnimationLoop(render)
   return {
     update,
+    cue,
     home,
     zoom: (f) => {
       camera.position.sub(controls.target).multiplyScalar(f).add(controls.target)
       controls.update()
     },
-    cross: (mode) => {
-      trialMode = mode
-      trial = performance.now()
-    },
+    cross,
   }
 }

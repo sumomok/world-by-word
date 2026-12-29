@@ -1,15 +1,16 @@
+import { applyAction, simulate } from './planner.js'
 import {
-  initial,
-  passage,
-  names,
-  skills,
-  parse,
-  execute,
-  sequence,
-  dismantle,
-  toggle,
-  title,
-} from './engine.js'
+  prefs,
+  actionName,
+  initPanel,
+  expand,
+  clearPanel,
+  showPlan,
+  showSteps,
+  progress,
+  controls,
+} from './assistant.js'
+import { initial, passage, names, skills, parse, sequence, dismantle, toggle, title } from './engine.js'
 import { createScene } from './scene.js'
 const $ = (id) => document.getElementById(id)
 const icon = (name) => '<i data-lucide="' + name + '"></i>'
@@ -23,6 +24,8 @@ function preferences(kind) {
   return state.pending?.[kind] || state.w[kind].plan || {}
 }
 const dialog = document.querySelector('dialog')
+let requesting = null,
+  preview = null
 let job = null,
   timer = null,
   scene
@@ -72,6 +75,9 @@ for (const [i, label] of ['感知与规划', '资源与施工', '建造与验收
 function remember(label, msg) {
   state.history.unshift(label + ' · ' + msg)
   state.history.length = Math.min(36, state.history.length)
+  save()
+}
+function save() {
   try {
     localStorage.setItem(storageKey, JSON.stringify(state))
   } catch {
@@ -99,12 +105,21 @@ $('history').onclick = () =>
 $('help').onclick = () =>
   modal(
     '河谷沙盘 · 单人模式',
-    '拖动旋转视角，滚轮缩放，右键拖动平移。触屏可双指缩放和平移。\n\n点击工地切换目标。技能会自动补齐前置步骤。施工时可暂停、逐步执行或停止，已完成的步骤会保留。\n\n指令示例\n「帮我到河对岸，不要砍树」\n「建一座能过马车、能通船的桥」\n「修水门」「开闸」「关闸」\n\n初版采用关键词匹配与固定规则。通行载荷、水位和资源均为游戏参数。进度保存在本机浏览器。',
+    '拖动旋转视角，滚轮缩放，右键拖动平移。触屏可双指缩放和平移。\n\n点击工地切换目标。技能会自动补齐前置步骤。施工时可暂停、逐步执行或停止，已完成的步骤会保留。\n\n指令示例\n「帮我到河对岸，不要砍树」\n「建一座能过马车、能通船的桥」\n「修水门」「开闸」「关闸」\n\nDSH 模式可跨工地规划，右侧设置可选择先预览、自动执行或护林。左侧技能和快捷按钮直接使用本地规则。通行载荷、水位和资源均为游戏参数。进度保存在本机浏览器。',
   )
-function cancel() {
+function stopTimer() {
   clearTimeout(timer)
   job = null
   document.querySelectorAll('.grid .active').forEach((b) => b.classList.remove('active'))
+}
+function cancel() {
+  scene?.cue(null)
+  requesting?.abort()
+  requesting = null
+  preview = null
+  stopTimer()
+  clearPanel()
+  $('report').hidden = true
 }
 $('reset').onclick = () =>
   modal('重置河谷？', '两处工程、库存和本地执行记录将恢复到初始状态。', '确认重置', () => {
@@ -138,7 +153,7 @@ function button(sym, label, action) {
 }
 function shortcuts() {
   $('shortcuts').replaceChildren()
-  if (!job) {
+  if (!job && !requesting && !preview) {
     const { w, kind } = state
     if (!w.bridge.verified)
       button('construction', w.bridge.plan ? '继续造桥' : '建一座木桥', () =>
@@ -166,7 +181,7 @@ function shortcuts() {
             const probe = passage(w, mode)
             remember(label, probe.message)
             report(probe.ok ? label : '无法通行', probe.message)
-            if (probe.ok) scene.cross(mode)
+            scene.cue('test-' + mode, 'bridge')
           }
           $('confirm').append(btn)
         }
@@ -179,6 +194,7 @@ function shortcuts() {
     if (w[kind].plan)
       button('hammer', '拆除' + names[kind], () => {
         modal('拆除' + names[kind] + '？', '清空这处工地，木料和石料全部回收。', '确认拆除', () => {
+          cancel()
           state.w = dismantle(state.w, kind)
           if (state.pending) delete state.pending[kind]
           remember('拆除' + names[kind], '已回收材料')
@@ -211,7 +227,7 @@ function refresh() {
   shortcuts()
 }
 function select(kind) {
-  if (job) return
+  if (job || preview || requesting) return
   state.kind = kind
   refresh()
   const s = state.w[kind]
@@ -234,6 +250,7 @@ function select(kind) {
 }
 function operate(open) {
   if (job) return
+  cancel()
   try {
     if (!state.w.gate.verified) throw new Error('请先建造并验收水门')
     if (state.w.opened !== open) state.w = toggle(state.w)
@@ -242,62 +259,234 @@ function operate(open) {
     remember('调节水门', msg)
     report('调节水门', msg)
     refresh()
+    scene?.cue(open ? 'open-gate' : 'close-gate', 'gate')
   } catch (e) {
     report('水门', e.message)
   }
 }
+function finishPanel() {
+  clearPanel()
+  if (mobile()) expand(false)
+}
+function stop() {
+  cancel()
+  finishPanel()
+  report('已停止', '已保留完成的步骤，没有继续施工。')
+  refresh()
+}
+function edit(goal) {
+  cancel()
+  finishPanel()
+  refresh()
+  $('command').value = goal
+  $('command').focus()
+}
+function handleChange() {
+  const active = job || preview || requesting
+  cancel()
+  if (active) report('设置已更改', '当前任务已停止，已完成的步骤保留。')
+  refresh()
+}
+function planError(goal, msg) {
+  showPlan(goal, '没有执行新操作', msg, [
+    ['重试', () => ask(goal)],
+    ['修改目标', () => edit(goal)],
+    ['关闭', finishPanel],
+  ])
+  if (mobile()) $('agentActions').scrollIntoView({ block: 'nearest' })
+}
+async function ask(goal, feedback = '', limit = 2) {
+  cancel()
+  const controller = new AbortController()
+  requesting = controller
+  const context = {
+    goal,
+    kind: state.kind,
+    world: state.w,
+    protect: prefs.protect,
+    history: state.history.slice(0, 6),
+    dialog: (state.dialog || []).slice(-3),
+    feedback,
+  }
+  showPlan(
+    goal,
+    feedback ? '现场有变化，重新规划中' : '正在规划',
+    '读取河谷现状，组合可用技能…',
+    [['取消', stop]],
+    true,
+  )
+  shortcuts()
+  const waitNote = setTimeout(() => {
+    if (requesting === controller)
+      $('summary').textContent = '模型还在响应，超时或预演失败最多再试一次。可取消并使用本地技能。'
+  }, 8500)
+  try {
+    const res = await fetch('/api/plan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-WBW': 'valley' },
+      body: JSON.stringify(context),
+      signal: controller.signal,
+    })
+    const data = await res.json()
+    if (requesting !== controller) return
+    if (!res.ok) throw new Error(data.error || '服务暂不可用')
+    if (state.w.revision !== data.revision) throw new Error('河谷已经改变，请重新规划。')
+    const { world, steps } = simulate(state.w, data.plan, { protect: data.protect })
+    const summary = data.plan.summary
+    state.dialog = [...(state.dialog || []), { user: goal, reply: summary }].slice(-3)
+    save()
+    requesting = null
+    if (!steps.length) {
+      showPlan(goal, data.plan.actions.length ? '无需重复施工' : '助手答复', summary, [
+        [
+          '继续提问',
+          () => {
+            $('command').focus()
+          },
+        ],
+        ['完成', finishPanel],
+      ])
+      shortcuts()
+      return
+    }
+    const snapshot = {
+      goal,
+      steps,
+      summary,
+      revision: data.revision,
+      protect: data.protect,
+      remaining: limit - data.attempts,
+    }
+    preview = snapshot
+    showPlan(goal, data.attempts > 1 ? '重新规划通过' : '预演通过', summary, [
+      ['执行方案', () => launch(snapshot)],
+      ['修改', () => edit(goal)],
+      ['取消', stop],
+    ])
+    showSteps(steps, state.w, world)
+    if (prefs.auto) launch(snapshot)
+    else if (mobile()) $('agentActions').scrollIntoView({ block: 'nearest' })
+  } catch (e) {
+    if (requesting !== controller) return
+    requesting = null
+    planError(goal, e instanceof TypeError ? '无法连接本机规划服务，请检查是否已启动。' : e.message)
+    shortcuts()
+  } finally {
+    clearTimeout(waitNote)
+  }
+}
+function launch(plan) {
+  if (preview !== plan) return
+  preview = null
+  if (plan.revision !== state.w.revision) {
+    planError(plan.goal, '现场已变化，需要重新规划。')
+    shortcuts()
+    return
+  }
+  controls([])
+  if (mobile()) expand(false)
+  job = { ...plan, done: 0, total: plan.steps.length, paused: false }
+  advance()
+}
 function advance() {
   clearTimeout(timer)
   if (!job) return
-  const { kind, options, steps } = job,
-    id = steps.shift()
-  const label = skills.find((a) => a.id === id).name
+  const task = job,
+    step = task.steps[task.done],
+    { kind, id } = step
+  const label = actionName(id)
+  let outcome
   try {
-    const { world, result } = execute(state.w, { kind, id, options })
-    state.w = world
-    if (id === 'plan-construction' && state.pending) delete state.pending[kind]
-    job.done++
-    remember(names[kind] + ' / ' + label, result)
-    if (!steps.length) cancel()
-    else {
-      for (const sk of skills) $(sk.id).classList.toggle('active', sk.id === id)
-      if (!job.paused) timer = setTimeout(advance, 1050)
-    }
-    report(label, result)
+    if (task.revision !== state.w.revision) throw new Error('当前世界版本已变化')
+    outcome = applyAction(state.w, step)
+    if ((task.protect || prefs.protect) && outcome.world.forest < state.w.forest)
+      throw new Error('护林锁禁止采伐。')
   } catch (e) {
-    cancel()
-    remember(label, e.message)
+    stopTimer()
+    if (task.goal && task.remaining > 0) {
+      ask(task.goal, '执行 ' + id + ' 时失败。' + e.message, task.remaining)
+      return
+    }
+    if (task.goal) planError(task.goal, e.message)
     report('需要调整', e.message)
+    remember(label, e.message)
+    refresh()
+    return
   }
+  state.kind = kind
+  state.w = outcome.world
+  task.revision = state.w.revision
+  if (id === 'plan-construction' && state.pending) delete state.pending[kind]
+  task.done++
+  remember(names[kind] + ' / ' + label, outcome.result)
+  const done = task.done === task.total
+  if (task.goal) {
+    progress(
+      task.done,
+      done
+        ? '已完成 · ' + task.done + ' 步'
+        : task.paused
+          ? '已暂停'
+          : '正在执行 · ' + task.done + ' / ' + task.total,
+    )
+    if (done)
+      controls([
+        ['完成', finishPanel],
+        ['调整目标', () => edit(task.goal)],
+      ])
+  }
+  if (done) stopTimer()
+  else {
+    for (const sk of skills) $(sk.id).classList.toggle('active', sk.id === id)
+    const delay = id.startsWith('test-')
+      ? 7700
+      : id === 'plan-construction'
+        ? 1700
+        : id === 'transport-material'
+          ? 1450
+          : 940
+    if (!task.paused) timer = setTimeout(advance, delay)
+  }
+  report(label, outcome.result)
   refresh()
+  scene?.cue(id, kind)
 }
 function start(kind, id, options = {}) {
   cancel()
   state.kind = kind
-  const steps = sequence(state.w, kind, id, options)
-  if (!state.w[kind].placed && steps.includes('plan-construction')) {
+  const flags = {
+    cart: !!options.cart,
+    boat: !!options.boat,
+    protect: !!options.protect || prefs.protect,
+  }
+  if (state.w[kind].placed) flags.protect = state.w[kind].plan.protect
+  const ids = sequence(state.w, kind, id, flags)
+  if (!state.w[kind].placed && ids.includes('plan-construction')) {
     state.pending ??= {}
     state.pending[kind] = options
   }
-  if (!steps.length) {
+  if (!ids.length) {
     report('已完成', '这一步已经完成，材料不会重复扣除。')
     refresh()
     return
   }
-  job = { kind, options, steps, done: 0, total: steps.length, paused: false }
+  job = {
+    revision: state.w.revision,
+    steps: ids.map((id) => ({ kind, id, options: flags })),
+    done: 0,
+    total: ids.length,
+    paused: false,
+  }
   advance()
 }
-$('stop').onclick = () => {
-  cancel()
-  report('已停止', '施工进度已保留。')
-  refresh()
-}
+$('stop').onclick = stop
 $('pause').onclick = () => {
   if (!job) return
   job.paused = !job.paused
   if (job.paused) {
     clearTimeout(timer)
     $('pause').textContent = '继续'
+    if (job.goal) progress(job.done, '已暂停')
   } else advance()
 }
 $('next').onclick = () => {
@@ -308,13 +497,21 @@ $('next').onclick = () => {
 }
 document.querySelector('form').onsubmit = (e) => {
   e.preventDefault()
-  const input = $('command')
-  if (!input.value.trim()) return input.focus()
+  const input = $('command'),
+    text = input.value.trim()
+  if (!text) return input.focus()
+  if (mobile()) collapse(true)
+  if (prefs.ai) {
+    input.value = ''
+    input.blur()
+    ask(text)
+    return
+  }
   try {
-    const kind = parse(input.value, state.kind).kind
-    const q = parse(input.value, kind, preferences(kind))
+    const kind = parse(text, state.kind).kind
+    const q = parse(text, kind, preferences(kind))
     if (q.open !== undefined) {
-      if (job) cancel()
+      cancel()
       operate(q.open)
       shortcuts()
     } else start(q.kind, q.id, q.options)
@@ -327,6 +524,7 @@ document.querySelector('form').onsubmit = (e) => {
     report('指令提示', e.message)
   }
 }
+initPanel({ mobile, settings: modal, change: handleChange })
 $('home').onclick = () => scene.home()
 $('plus').onclick = () => scene.zoom(0.8)
 $('minus').onclick = () => scene.zoom(1.25)

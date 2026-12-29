@@ -1,33 +1,98 @@
 import http from 'node:http'
 import { readFile } from 'node:fs/promises'
+import { pathToFileURL } from 'node:url'
+import { HarnessError, status } from './ai/dsh.js'
+import { RequestError, planTurn } from './ai/agent.js'
 
 const files = {
   '/': 'sandbox/index.html',
   '/style.css': 'sandbox/style.css',
   '/app.js': 'sandbox/app.js',
+  '/assistant.js': 'sandbox/assistant.js',
   '/scene.js': 'sandbox/scene.js',
   '/engine.js': 'skill-engine/engine.js',
+  '/planner.js': 'skill-engine/planner.js',
   '/icons.js': 'node_modules/lucide/dist/umd/lucide.min.js',
   '/three.js': 'node_modules/three/build/three.module.js',
   '/orbit.js': 'node_modules/three/examples/jsm/controls/OrbitControls.js',
 }
-const port = Number(process.env.PORT || 8787)
-http
-  .createServer(async (req, res) => {
-    const file = files[req.url.split('?')[0]]
-    if (typeof file !== 'string') return res.writeHead(404).end()
+async function readPayload(req) {
+  if (req.headers['content-type']?.split(';')[0] !== 'application/json')
+    throw new RequestError(415, '需要 JSON')
+  let size = 0
+  const chunks = []
+  for await (const chunk of req) {
+    size += chunk.length
+    if (size > 24576) throw new RequestError(413, '任务描述太长')
+    chunks.push(chunk)
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString())
+  } catch {
+    throw new RequestError(400, '请求格式错误')
+  }
+}
+export function createServer({ ask } = {}) {
+  let busy = false
+  const requests = []
+  return http.createServer(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store')
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+    )
+    const reply = (code, data) =>
+      res
+        .writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' })
+        .end(JSON.stringify(data))
+    const url = req.url.split('?')[0]
+    const port = req.socket.localPort
+    const host = req.headers.host
+    if (!['127.0.0.1:' + port, 'localhost:' + port].includes(host))
+      return reply(403, { error: '仅支持本机访问' })
     try {
+      if (url === '/api/plan' && req.method === 'POST') {
+        if (req.headers.origin !== 'http://' + host || req.headers['x-wbw'] !== 'valley')
+          return reply(403, { error: '仅接受沙盘内的指令' })
+        const body = await readPayload(req)
+        if (busy) throw new RequestError(409, '上一轮规划尚未结束，请稍后再试。')
+        while (requests.length && Date.now() - requests[0] >= 60000) requests.shift()
+        if (requests.length >= 12) throw new RequestError(429, '每分钟最多提交 12 次规划，请稍等。')
+        const ctrl = new AbortController()
+        res.once('close', () => {
+          if (!res.writableEnded) ctrl.abort()
+        })
+        busy = true
+        try {
+          requests.push(Date.now())
+          const result = await planTurn(body, { signal: ctrl.signal, ask })
+          if (!res.destroyed) reply(200, result)
+        } finally {
+          busy = false
+        }
+        return
+      }
+      if (req.method !== 'GET' || url === '/api/plan') return reply(405, { error: '方法不支持' })
+      if (url === '/api/status') return reply(200, await status())
+      const file = files[url]
+      if (typeof file !== 'string') return res.writeHead(404).end()
       const data = await readFile(new URL(file, import.meta.url))
       const type = file.endsWith('.html')
         ? 'text/html'
         : file.endsWith('.css')
           ? 'text/css'
           : 'text/javascript'
-      res
-        .writeHead(200, { 'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-cache' })
-        .end(data)
-    } catch {
-      res.writeHead(500).end('Run npm ci inside zl first.')
+      res.writeHead(200, { 'Content-Type': type + '; charset=utf-8' }).end(data)
+    } catch (e) {
+      if (res.destroyed) return
+      if (e instanceof RequestError) return reply(e.status, { error: e.message })
+      if (e instanceof HarnessError) return reply(502, { error: e.message, code: e.code })
+      reply(500, { error: '本地服务异常，请确认已安装依赖并重新启动。' })
     }
   })
-  .listen(port, '127.0.0.1', () => console.log('万言界 · http://127.0.0.1:' + port))
+}
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  const port = Number(process.env.PORT || 8787)
+  createServer().listen(port, '127.0.0.1', () => console.log('万言界 · http://127.0.0.1:' + port))
+}

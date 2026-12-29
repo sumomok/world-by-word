@@ -550,3 +550,306 @@ dialog::backdrop {
     visibility: hidden;
   }
 }
+/* Planner and controllable execution */
+#assistant {
+  position: absolute;
+  right: var(--pad);
+  top: calc(74px + var(--pad));
+  width: 282px;
+  padding: 14px 16px 15px;
+  z-index: 1;
+  max-height: calc(100dvh - 280px);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+#assistant .line {
+  justify-content: space-between;
+}
+#showAgent {
+  width: auto;
+  margin: 0;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 650;
+  padding: 0 4px;
+}
+#showAgent svg {
+  color: var(--green);
+}
+#showAgent svg:last-child {
+  width: 15px;
+}
+#showAgent[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+#assistant:has(#agentBody[hidden]) {
+  width: auto;
+  padding: 9px 11px;
+}
+.model-line {
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  color: #697568;
+  gap: 6px;
+  margin: 9px 0 0 5px;
+}
+#statusDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ac893e;
+}
+#statusDot.on {
+  background: #37986d;
+  box-shadow: 0 0 0 3px #dceddd;
+}
+#modeText {
+  margin-left: auto;
+  font-size: 11px;
+}
+#examples p {
+  font-weight: 600;
+  color: #5a695d;
+  font-size: 13px;
+  margin: 18px 0 8px;
+}
+#suggestions {
+  display: grid;
+  gap: 6px;
+}
+#suggestions button {
+  font-size: 13px;
+  padding: 10px 9px;
+  gap: 7px;
+  width: 100%;
+  border-radius: 10px;
+  background: #f1f3e9;
+  justify-content: start;
+  text-align: left;
+  white-space: normal;
+}
+#suggestions button:hover {
+  background: #e2eddb;
+}
+#suggestions svg {
+  width: 16px;
+  color: #3a7357;
+}
+#suggestions svg:last-child {
+  margin-left: auto;
+  opacity: 0.65;
+}
+.note {
+  font-size: 12px;
+  color: #6f796f;
+  margin: 10px 0 0;
+  line-height: 1.6;
+}
+#goal,
+#summary,
+#phase,
+#cost {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  font-size: 13px;
+}
+#goal {
+  border-radius: 11px;
+  padding: 9px 11px;
+  background: #e9f1e2;
+  margin: 14px 0 10px;
+  color: #21523a;
+  max-height: 96px;
+  overflow: auto;
+}
+#phase {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--green);
+  margin: 6px 0;
+}
+#summary {
+  max-height: 170px;
+  overflow: auto;
+}
+#cost:not(:empty) {
+  color: #755329;
+  font-size: 12px;
+  font-weight: 550;
+  margin-top: 8px;
+}
+#itinerary {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  max-height: min(24vh, 228px);
+  overflow: auto;
+  scrollbar-width: thin;
+  gap: 3px;
+}
+#itinerary li {
+  padding: 6px 7px;
+  border-radius: 8px;
+  color: #687168;
+  display: flex;
+  gap: 7px;
+  font-size: 12px;
+  align-items: center;
+}
+#itinerary b {
+  font-size: 11px;
+  border-radius: 6px;
+  min-width: 20px;
+  text-align: center;
+  padding: 2px;
+  background: #e7e9de;
+}
+#itinerary .done {
+  color: #3d805b;
+}
+#itinerary .live {
+  background: #1d674f;
+  color: white;
+}
+#itinerary .live b {
+  background: #fff3;
+}
+#itinerary span {
+  margin-left: auto;
+  font-size: 11px;
+}
+#agentActions {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+#agentActions:empty,
+#itinerary:empty {
+  display: none;
+}
+#agentActions button {
+  background: #e4eddc;
+  border-radius: 10px;
+  padding: 7px 12px;
+  font-size: 13px;
+}
+#agentActions button:first-child {
+  background: var(--green);
+  color: white;
+}
+#agentActions button:hover {
+  filter: brightness(1.08);
+}
+form {
+  padding-left: 10px;
+}
+form #mode {
+  background: #e6eedf;
+  border-radius: 13px;
+  color: #21644c;
+  font-size: 12px;
+  gap: 5px;
+  width: auto;
+  padding: 0 11px;
+  height: 40px;
+}
+form #mode:hover {
+  background: #d2e6c9;
+}
+form #mode svg {
+  width: 16px;
+  height: 16px;
+}
+.settings {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 9px 1px;
+  font-weight: 550;
+  border-bottom: 1px solid #e3eadb;
+  cursor: pointer;
+}
+.settings input {
+  flex: none;
+  accent-color: var(--green);
+  width: 18px;
+  height: 18px;
+}
+#answer.loading #phase:before {
+  content: '';
+  display: inline-block;
+  height: 10px;
+  width: 10px;
+  border: 2px solid #cddaca;
+  border-top-color: var(--green);
+  border-radius: 50%;
+  margin-right: 7px;
+  animation: spin 0.85s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (max-width: 1170px) {
+  #assistant {
+    max-height: calc(100dvh - 365px);
+    min-height: 50px;
+    width: 262px;
+  }
+  #dock {
+    width: min(570px, calc(100vw - 390px));
+  }
+}
+@media (max-width: 810px) {
+  #assistant {
+    top: 68px;
+    max-height: calc(100dvh - 300px);
+  }
+  #assistant:has(#agentBody[hidden]) {
+    padding: 6px 9px;
+  }
+  #showAgent {
+    font-size: 14px;
+  }
+  #assistant:has(#agentBody:not([hidden])) {
+    z-index: 4;
+  }
+  #dock {
+    width: calc(100vw - 24px);
+  }
+  form #mode {
+    padding: 0 8px;
+  }
+  #itinerary {
+    max-height: 18vh;
+  }
+}
+@media (max-width: 610px) {
+  #assistant {
+    top: 112px;
+    max-height: calc(100dvh - 340px);
+  }
+  #assistant:has(#agentBody[hidden]) {
+    max-height: 50px;
+  }
+  #itinerary {
+    max-height: 15vh;
+  }
+  #goal {
+    max-height: 64px;
+  }
+  #summary {
+    max-height: 96px;
+  }
+}
+@media (max-height: 560px) {
+  #assistant {
+    max-height: calc(100dvh - 118px);
+    z-index: 4;
+  }
+}

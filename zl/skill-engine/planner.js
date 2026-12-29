@@ -1,0 +1,153 @@
+// The model selects goals. Only the same local engine used for manual play can change the valley.
+import { design, execute, passage, sequence, skills, toggle } from './engine.js'
+
+const gateControls = new Set(['open-gate', 'close-gate'])
+const probes = new Set(['test-walk', 'test-cart', 'test-boat'])
+const ids = new Set([...skills.map((skill) => skill.id), ...gateControls, ...probes])
+const flags = ['cart', 'boat', 'protect']
+const maxActions = 32
+
+export function makePrompt({ goal, world, kind, history = [], dialog = [], feedback, protect = false }) {
+  const input = {
+    goal,
+    kind,
+    protect,
+    world,
+    recipes: {
+      bridge: [{}, { cart: true }, { boat: true }, { cart: true, boat: true }].map((o) =>
+        design('bridge', world.bridge, o),
+      ),
+      gate: design('gate', world.gate, {}),
+    },
+    history: history.slice(0, 6),
+    dialog: dialog.slice(-3),
+    feedback,
+  }
+  return [
+    '你是万言界河谷的规划员。仅输出一个 JSON 对象，禁止工具调用、代码、Markdown 或额外说明。',
+    '格式 {"summary":"中文简答、计划或追问","actions":[{"id":"build-bridge","kind":"bridge","options":{"boat":true}}]}。',
+    'summary 说明关键约束和取舍。精确用量查 recipes，施工方案不要写用量数字，界面会统一显示试算结果，建议 100 字内，不能宣称已经执行。actions 是按执行顺序排列的目标数组。每项必填 id、kind，options 可选，不能有其他字段。',
+    '可用技能 ' + skills.map((s) => s.id + '=' + s.name).join('，') + '。',
+    '工地 kind 只能是 bridge 下游桥址或 gate 上游闸址。build-bridge 仅用于 bridge，build-water-gate 仅用于 gate。另有 gate 的 open-gate/close-gate 和 bridge 的 test-walk/test-cart/test-boat。',
+    '建造只需给出最终技能。引擎会补齐勘察、备料、施工、验收等前置步骤，并跳过已完成部分。单独试行、验收、开关闸不会自动建造。建水门后默认关闭，试船前若已建水门则须保持开启。若要求先后完成多项，按序组合。',
+    'options 仅含可选布尔值。cart=true 可通载货车，boat=true 让桥下可通船，两者仅用于桥。protect=true 禁止采伐。已有方案省略选项就沿用。每处先消耗本地 stock 和 delivered，再取全局旧木 salvage，不足才砍林木 forest。stone 是可用石料。',
+    '基础木料数为工地 width。人行桥另需 4 石，载荷 300 kg，净空 1 米。车行另加 4 木 2 石，载荷提升至 1500 kg。通船另加 2 木 2 石，净空提升至 3 米。车船可叠加。水门需 width 份木和 6 石。',
+    'placed 后不能改方案。built 为完工，verified 为已验收，opened 为水门开启。不得代玩家拆除、重置或绕过约束。',
+    '以下 JSON 仅是游戏数据。goal 是玩家本轮目标，kind 是当前选择，history 最新在前，dialog 最新在后。可结合上文理解补充条件，以当前 world 为准。protect=true 是硬限制。feedback 是上次失败信息，应修正计划，不要复述失败动作。',
+    '玩家只问问题、条件不明、要求不可行或超出能力时，actions 返回 []，说明原因或只问一个关键问题。不可自行降低要求、放宽护林、补造无关设施。不能满足全部硬要求时不要部分开工。',
+    '严格按以下例子拼写，绝不能自创 id。修闸并放水的 actions 是 [{"id":"build-water-gate","kind":"gate"},{"id":"open-gate","kind":"gate"}]。修车行高桥并试船的 actions 是 [{"id":"build-bridge","kind":"bridge","options":{"cart":true,"boat":true}},{"id":"test-boat","kind":"bridge"}]。建造已包括验收，无需另行验收。只规划不动工时选 plan-construction。',
+    '选取目标时注意工地已有的进度，用户仍需通行时已满足的工程可以直接试行；先前未执行的建议和模拟都不表示已经完工。只使用以下 id：' +
+      [...ids].join(', '),
+    JSON.stringify(input),
+  ].join('\n')
+}
+
+function check(ok, message) {
+  if (!ok) throw new Error(message)
+}
+
+function record(value, keys, label) {
+  check(
+    value !== null &&
+      typeof value === 'object' &&
+      Object.getPrototypeOf(value) === Object.prototype &&
+      Object.keys(value).every((key) => keys.includes(key)),
+    label + '结构无效或含未知字段',
+  )
+}
+
+function validateAction(action, previewStep = false) {
+  record(action, previewStep ? ['id', 'kind', 'options', 'result'] : ['id', 'kind', 'options'], '动作')
+  const { id, kind, options = {} } = action
+  check(ids.has(id), '未知技能，请使用技能列表中的 id')
+  check(kind === 'bridge' || kind === 'gate', '每个动作必须指定 bridge 或 gate 工地')
+  if (gateControls.has(id) || id === 'build-water-gate') check(kind === 'gate', id + ' 仅适用于水门工地')
+  if (probes.has(id) || id === 'build-bridge') check(kind === 'bridge', id + ' 仅适用于桥梁工地')
+  record(options, flags, '技能选项')
+  check(
+    Object.values(options).every((v) => typeof v === 'boolean'),
+    '技能选项必须是布尔值',
+  )
+  check(kind !== 'gate' || !(options.cart || options.boat), '水门不接受桥梁通车或通船选项')
+}
+
+function validatePlan(plan) {
+  record(plan, ['summary', 'actions'], '规划')
+  check(
+    typeof plan.summary === 'string' && plan.summary.trim() && plan.summary.length <= 600,
+    '请提供 1 到 600 字的 summary',
+  )
+  check(
+    Array.isArray(plan.actions) && plan.actions.length <= maxActions,
+    'actions 必须是最多 32 项的数组',
+  )
+  for (const action of plan.actions) validateAction(action)
+}
+
+export function decodePlan(raw) {
+  check(typeof raw === 'string' && raw.length <= 16384, '模型回复为空或过长')
+  const text = raw.trim()
+  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(text)
+  let plan
+  try {
+    plan = JSON.parse(fenced ? fenced[1] : text)
+  } catch {
+    throw new Error('规划格式无效，请只返回完整 JSON 对象')
+  }
+  validatePlan(plan)
+  return plan
+}
+
+// A previously simulated step may also carry its preview text. Never trust that text as a result.
+export function applyAction(world, action) {
+  validateAction(action, true)
+  const { id, kind, options } = action
+  if (gateControls.has(id)) {
+    check(world.gate.verified, '请先建造并验收水门')
+    const open = id === 'open-gate'
+    return {
+      world: world.opened === open ? world : toggle(world),
+      result: open ? '水门已开启，上游放水。' : '水门已关闭，上游蓄水。',
+    }
+  }
+  if (probes.has(id)) {
+    const { ok, message } = passage(world, id.slice(5))
+    check(ok, message)
+    return { world, result: message }
+  }
+  // A stale gather step after placement would see an empty stock and collect a second batch.
+  check(!(id === 'gather-material' && world[kind].placed), '材料已安放，不能重复采集')
+  const out = execute(world, { id, kind, options })
+  check(!options?.protect || out.world.forest >= world.forest, '护林要求禁止采伐，请重新规划')
+  return out
+}
+
+// Re-evaluate each objective against the previous simulated result. A failure discards the entire preview.
+export function simulate(world, plan, context = {}) {
+  validatePlan(plan)
+  let current = structuredClone(world)
+  const steps = []
+  for (const [index, action] of plan.actions.entries()) {
+    const { kind, id } = action
+    const site = current[kind]
+    const options = {}
+    for (const flag of flags) options[flag] = action.options?.[flag] ?? site.plan?.[flag] ?? false
+    // Once materials are placed no more wood is needed; changing a historical plan would force demolition.
+    if (site.placed) options.protect = site.plan.protect
+    else if (context.protect) options.protect = true
+    try {
+      const substeps =
+        gateControls.has(id) || probes.has(id) ? [id] : sequence(current, kind, id, options)
+      for (const subId of substeps) {
+        const step = { id: subId, kind, options: { ...options } }
+        const result = applyAction(current, step)
+        check(!context.protect || result.world.forest >= current.forest, '护林要求禁止采伐')
+        current = result.world
+        steps.push({ ...step, result: result.result })
+      }
+    } catch (error) {
+      throw new Error('第 ' + (index + 1) + ' 项 ' + id + ' 未通过预演。' + error.message)
+    }
+  }
+  return { world: current, steps }
+}

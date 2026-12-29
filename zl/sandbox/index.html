@@ -59,6 +59,34 @@
       </button>
       <div id="groups"></div>
     </aside>
+    <section id="assistant" class="panel">
+      <div class="line">
+        <button id="showAgent" aria-expanded="true">
+          <i data-lucide="sparkles"></i>规划助手<i data-lucide="chevron-down"></i>
+        </button>
+        <button id="config" title="规划设置" aria-label="规划设置">
+          <i data-lucide="sliders-horizontal"></i>
+        </button>
+      </div>
+      <div id="agentBody">
+        <div class="model-line">
+          <span id="statusDot"></span><span id="modelName">正在检查 dsh</span><span id="modeText"></span>
+        </div>
+        <div id="examples">
+          <p>试着给河谷出一道题</p>
+          <div id="suggestions"></div>
+          <div class="note">点击填入指令，发送后再规划</div>
+        </div>
+        <div id="answer" hidden aria-live="polite">
+          <div id="goal"></div>
+          <div id="phase"></div>
+          <div id="summary"></div>
+          <div id="cost"></div>
+          <ol id="itinerary"></ol>
+          <div id="agentActions"></div>
+        </div>
+      </div>
+    </section>
     <div class="view">
       <div class="panel">
         <button id="home" title="复位视角" aria-label="复位视角"><i data-lucide="scan"></i></button>
@@ -81,12 +109,14 @@
       </div>
       <div class="row" id="shortcuts"></div>
       <form class="panel">
-        <i data-lucide="sparkles"></i>
+        <button type="button" id="mode" title="切换规划模式">
+          <i data-lucide="sparkles"></i><span>DSH</span>
+        </button>
         <input
           id="command"
           autocomplete="off"
-          maxlength="180"
-          placeholder="说出你的想法，比如「帮我建一座桥」"
+          maxlength="480"
+          placeholder="告诉助手你的目标，或补充新的要求…"
           aria-label="输入河谷指令"
         />
         <button type="submit" aria-label="执行指令"><i data-lucide="arrow-up"></i></button>

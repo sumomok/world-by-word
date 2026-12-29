@@ -28,7 +28,7 @@ export const title = (kind, p) =>
 const requireThat = (ok, message) => {
   if (!ok) throw new Error(message)
 }
-function design(kind, s, options) {
+export function design(kind, s, options) {
   const bridge = kind === 'bridge'
   const cart = bridge && !!options.cart,
     boat = bridge && !!options.boat
