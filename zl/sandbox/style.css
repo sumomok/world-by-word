@@ -2443,3 +2443,92 @@ dialog:has(.layoutBoard) {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.layoutIntro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #e8efe2;
+  color: #295846;
+  border-radius: 10px;
+  padding: 12px;
+  gap: 10px;
+  line-height: 1.6;
+}
+.layoutIntro button {
+  flex: none;
+  background: white;
+  color: #165541;
+}
+.filmCards,
+.filmControl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 10px 0;
+  align-items: center;
+}
+.filmCard {
+  background: #e7f0f0;
+  border-radius: 10px;
+  padding: 10px;
+  line-height: 1.6;
+  color: #145672;
+}
+.filmCard:first-child {
+  background: #f0ebf4;
+  color: #684283;
+}
+.filmCard strong {
+  color: #175f41;
+  margin-left: 10px;
+}
+.filmCard strong.closed {
+  color: #9b4b1d;
+}
+.filmArt {
+  display: grid;
+  grid-template-columns: 32% 68%;
+  align-items: end;
+  min-height: 70px;
+  margin-bottom: 8px;
+}
+.filmArt svg {
+  display: block;
+  width: 100%;
+}
+.filmControl {
+  grid-template-columns: auto minmax(0, 1fr) 6em;
+}
+.filmControl b {
+  text-align: right;
+}
+.layoutShelf .filmControl input {
+  margin: 0;
+  padding: 0;
+  accent-color: var(--green);
+  min-width: 0;
+}
+@media (max-width: 580px) {
+  .filmArt {
+    grid-template-columns: 1fr;
+  }
+  .filmArt svg:first-child {
+    width: 78%;
+    margin: auto;
+  }
+  .filmCard {
+    padding: 7px;
+    font-size: 12px;
+  }
+  .filmCard strong {
+    display: block;
+    margin: 0;
+  }
+  .layoutIntro {
+    flex-wrap: wrap;
+  }
+  .filmControl {
+    gap: 5px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+}

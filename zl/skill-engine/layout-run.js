@@ -52,10 +52,11 @@ export function layoutActions(tail) {
 }
 
 const external = new Set(['tick', 'rise', 'fall'])
-export function replayLayout(site, original, leaky, actions) {
+export function replayLayout(site, original, leaky, actions, observe) {
   if (!Array.isArray(actions) || actions.length > layoutLimit)
     throw new Error('摆放记录无效或超过 4096 步')
   let run = beginLayout(site, original, leaky)
+  observe?.(run, 0)
   const levels = [run.water.actual.inner],
     schedule = []
   let walking = 0,
@@ -72,6 +73,7 @@ export function replayLayout(site, original, leaky, actions) {
       if (t.walk) walking++
       if (t.cart) driving++
       levels.push(run.water.actual.inner)
+      observe?.(run, index + 1)
     }
   }
   const end = layoutReading(site, run)
