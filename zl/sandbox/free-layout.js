@@ -1,4 +1,5 @@
-import { beginLayout, layoutReading, stepLayout } from './layout-run.js'
+import { layoutCompare } from './layout-compare.js'
+import { beginLayout, layoutReading, stepLayout, appendLayoutAction } from './layout-run.js'
 
 const names = { boards: '石槽', deck: '两岸', pile: '木料堆' }
 const repeat = (count, render) => Array.from({ length: count }, (_, i) => render(i)).join('')
@@ -86,6 +87,7 @@ export function freeLayout(bench, site, original, accept, trigger, leaky = false
     <div class="drawingButtons"><button data-water="tick">走一秒</button><button data-play>连续计时</button></div>
     <label class="layoutScrub"><span></span><span class="layoutTrace"></span><input type="range" aria-label="摆放历史" min="0" step="1"/></label>
     <div class="drawingButtons"><button data-undo>撤回</button><button data-redo>重做</button><button data-reset>回到起点</button></div>
+    <div class="layoutCompare"></div>
     <div class="layoutHint">仅带回部件。实验台保留原始水位，试验渠从零秒开始。</div>
     <div class="drawingButtons"><button data-exit>放弃试摆</button><button class="primary" data-use>带回实验台</button></div></div>`
   const get = (s) => panel.querySelector(s)
@@ -144,6 +146,7 @@ export function freeLayout(bench, site, original, accept, trigger, leaky = false
   dialog.addEventListener('keydown', keydown)
   dialog.addEventListener('cancel', cancel)
   dialog.addEventListener('close', close, { once: true })
+  const compare = layoutCompare(get('.layoutCompare'), site, original, leaky, pause, change)
   function paint(note = '') {
     const { parts: current, water } = run()
     const { actual, reference, seconds } = water
@@ -205,13 +208,15 @@ export function freeLayout(bench, site, original, accept, trigger, leaky = false
     scrub.setAttribute('aria-valuetext', marker)
     get('[data-use]').disabled = Object.keys(original).every((k) => original[k] === current[k])
     get('[data-reset]').disabled = run() === start
+    compare(history[cursor].log)
   }
   function change(action, label) {
     if (action !== 'tick') source = null
     try {
       const next = action === 'reset' ? start : stepLayout(site, run(), action)
       history.splice(cursor + 1)
-      history.push({ run: next, label, reset: action === 'reset' })
+      const log = appendLayoutAction(history[cursor].log, action)
+      history.push({ run: next, label, reset: action === 'reset', log })
       if (history.length > 61) history.shift()
       cursor = history.length - 1
       paint()

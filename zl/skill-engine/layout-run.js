@@ -35,3 +35,67 @@ export function layoutReading(site, { parts, water }) {
     delta: actual.inner - reference.inner,
   }
 }
+
+// The slider retains 60 undo positions. The evidence must instead start at the
+// original state, even after the first visible point has scrolled out of view.
+export const layoutLimit = 4096
+export function appendLayoutAction(previous, action) {
+  if (action === 'reset') return null
+  if (previous?.overflow || previous?.length === layoutLimit) return { overflow: true }
+  return { previous, action, length: (previous?.length ?? 0) + 1 }
+}
+export function layoutActions(tail) {
+  if (tail?.overflow) throw new Error('超过 4096 步，回到起点后可重新记录。')
+  const actions = []
+  for (let node = tail; node; node = node.previous) actions.push(node.action)
+  return actions.reverse()
+}
+
+const external = new Set(['tick', 'rise', 'fall'])
+export function replayLayout(site, original, leaky, actions) {
+  if (!Array.isArray(actions) || actions.length > layoutLimit)
+    throw new Error('摆放记录无效或超过 4096 步')
+  let run = beginLayout(site, original, leaky)
+  const levels = [run.water.actual.inner],
+    schedule = []
+  let walking = 0,
+    driving = 0
+  for (const [index, action] of actions.entries()) {
+    try {
+      run = stepLayout(site, run, action)
+    } catch (error) {
+      throw new Error('试摆第 ' + (index + 1) + ' 步 · ' + error.message)
+    }
+    if (external.has(action)) schedule.push(action)
+    if (action === 'tick') {
+      const t = trial(site, run.parts)
+      if (t.walk) walking++
+      if (t.cart) driving++
+      levels.push(run.water.actual.inner)
+    }
+  }
+  const end = layoutReading(site, run)
+  return {
+    run,
+    schedule,
+    levels,
+    seconds: run.water.seconds,
+    peak: Math.max(...levels),
+    inner: levels.at(-1),
+    walking,
+    driving,
+    load: end.load,
+    moves: actions.length - schedule.length,
+  }
+}
+
+// Replay A and B from the same conditions. A net change in external water is
+// insufficient: the order and timing of every rise and fall must also agree.
+export function compareLayouts(site, original, leaky, left, right) {
+  const a = replayLayout(site, original, leaky, left)
+  const b = replayLayout(site, original, leaky, right)
+  const mismatch = b.schedule.findIndex((action, i) => a.schedule[i] !== action)
+  const next = mismatch < 0 ? a.schedule[b.schedule.length] : undefined
+  const matched = mismatch < 0 && !next
+  return { a, b, matched, next, mismatch }
+}
