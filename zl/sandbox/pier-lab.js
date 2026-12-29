@@ -1,5 +1,7 @@
 import { sweepPier } from './pier-trial.js'
-import { crossing } from './river.js'
+import { crossing, stationTitle } from './river.js'
+import { commissionPier } from './blueprints.js'
+import { gateState } from './gate.js'
 
 function profile(sample, row) {
   const { width, parts } = sample
@@ -34,7 +36,7 @@ function profile(sample, row) {
  <path d="M${lane + 2} 113v8m0-4h${w - 4}m0-4v8" stroke="${color}" stroke-width="2"/>
  <text x="${lane + w / 2}" y="138" fill="${color}">航道 ${result.channel} m</text></g></svg>`
 }
-export function pierLab(root, site, scene, enter, active) {
+export function pierLab(root, site, scene, enter, active, { world, build, preset, limits }) {
   const { width } = crossing(site.station)
   root.innerHTML = `<summary>移动桥墩 · 试承重与通船</summary>
  <div class="pierBody">
@@ -45,6 +47,8 @@ export function pierLab(root, site, scene, enter, active) {
  <div class="pierRead" role="status"></div>
  <div class="pierOptions"></div>
  <div class="drawingButtons pierActions"><button>恢复中墩</button><button class="primary">三维移墩</button><button>样桥试车</button><button>样桥试航</button></div>
+ <button class="pierEstimate">核算样桥施工</button>
+ <div class="pierBudget" hidden><div role="status"></div><button class="primary">确认按此墩位建桥</button></div>
  </div>`
   const [position, weight, beam, raised] = root.querySelectorAll('input')
   const [reset, view, truck, boat] = root.querySelectorAll('button')
@@ -52,8 +56,74 @@ export function pierLab(root, site, scene, enter, active) {
   const info = get('.pierRead'),
     options = get('.pierOptions'),
     diagram = get('.pierProfile')
-  let row
+  const estimate = get('.pierEstimate'),
+    budget = get('.pierBudget'),
+    message = get('.pierBudget div'),
+    confirm = get('.pierBudget button')
+  if (preset) {
+    position.value = preset.pierAt
+    weight.value = preset.kg
+    beam.checked = preset.beam
+    raised.checked = preset.raised
+    root.open = true
+  }
+  const request = () => ({
+    pierAt: position.valueAsNumber,
+    kg: weight.valueAsNumber,
+    beam: beam.checked,
+    raised: raised.checked,
+  })
+  let row, reviewed
+  function evaluate(final) {
+    const input = request()
+    const token = JSON.stringify(input)
+    budget.hidden = false
+    confirm.hidden = true
+    try {
+      const info = commissionPier(world, input, limits)
+      if (info.reason) throw new Error(info.reason)
+      if (final && reviewed === token) {
+        reviewed = null
+        build(info)
+        return
+      }
+      reviewed = token
+      const r = info.recipe
+      const heading = stationTitle(site.station) + ' · 桥墩距左岸 ' + input.pierAt + ' 米'
+      const passage = r.boat
+        ? gateState(world).closed
+          ? '桥洞可通船，上游仍需开闸。'
+          : '桥洞可通船。'
+        : '桥洞不通船。'
+      message.className = 'drawingBudget'
+      message.textContent =
+        heading +
+        '。承重 ' +
+        r.load +
+        ' kg，试载 ' +
+        input.kg +
+        ' kg 通过。' +
+        passage +
+        '施工 ' +
+        info.steps.length +
+        ' 步，使用 ' +
+        r.wood +
+        ' 旧木 / ' +
+        r.stone +
+        ' 石，不砍树。'
+      confirm.hidden = false
+    } catch (e) {
+      reviewed = null
+      message.className = 'drawingWarning'
+      message.textContent = e.message
+    }
+    budget.scrollIntoView({ block: 'nearest' })
+  }
+  estimate.onclick = () => evaluate(false)
+  confirm.onclick = () => evaluate(true)
   function refresh() {
+    reviewed = null
+    budget.hidden = true
     const at = position.valueAsNumber
     get('output').textContent = '距左岸 ' + at + ' 米'
     const live = active()
@@ -80,7 +150,7 @@ export function pierLab(root, site, scene, enter, active) {
         site.stone +
         ' 石。' +
         error.message
-      view.disabled = truck.disabled = boat.disabled = true
+      view.disabled = truck.disabled = boat.disabled = estimate.disabled = true
       if (live)
         scene.stage(
           { deck: 0, beam: false, pier: false, raised: false },
@@ -93,7 +163,7 @@ export function pierLab(root, site, scene, enter, active) {
     const base = sample.positions[sample.center - 1].result
     diagram.innerHTML = profile(sample, row)
     if (live) scene.stage(sample.parts, t)
-    view.disabled = false
+    view.disabled = estimate.disabled = false
     truck.disabled = !row.truck.ok
     boat.disabled = !t.boat
     info.className = 'pierRead ' + (row.both ? 'drawingBudget' : 'drawingWarning')

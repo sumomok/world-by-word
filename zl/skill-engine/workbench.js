@@ -90,11 +90,12 @@ export function replaySites(site, parts) {
 // A real bridge consumes only bridge components. The experiment's separate
 // sluice, water levels and material balances never become world inventory.
 export function bridgeRecipe(width, components, protect = false) {
-  const { beam, pier, raised } = components
+  const { beam, pier, raised, pierAt } = components
   const station = widths.indexOf(width)
   const t = measure(
     { station, wood: 0, stone: 0 },
     { beam, pier, raised, deck: width, boards: 0, inner: 0, outer: 0 },
+    pierAt,
   )
   const { cart, boat, load, clearance, channel } = t
   return {
@@ -106,7 +107,7 @@ export function bridgeRecipe(width, components, protect = false) {
     load,
     clearance,
     channel,
-    components: { beam, pier, raised },
+    components: { beam, pier, raised, ...(pierAt === undefined ? {} : { pierAt }) },
   }
 }
 export function verifyRecipe(width, recipe) {

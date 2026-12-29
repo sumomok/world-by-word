@@ -1,4 +1,4 @@
-import { readDrawing } from './blueprints.js'
+import { readDrawing, componentsAt } from './blueprints.js'
 import { bridgeRecipe, firstTrial, benchAt } from './workbench.js'
 import { stations } from './river.js'
 import { gateState } from './gate.js'
@@ -22,8 +22,10 @@ export function fitDrawing(world, input, { load, boat = false, noPier = false, n
   const locked = !!(site.stock || site.delivered || site.placed || site.dug || site.built)
   const rows = stations.map((row) => {
     const variants = []
+    const pierAt = componentsAt(drawing, row.width)?.pierAt
     for (let mask = 0; mask < 8; mask++) {
       const components = { beam: !!(mask & 1), pier: !!(mask & 2), raised: !!(mask & 4) }
+      if (components.pier && pierAt !== undefined) components.pierAt = pierAt
       const recipe = bridgeRecipe(row.width, components, true)
       const changes = drawing.components
         ? flags.filter((k) => drawing.components[k] !== components[k])
@@ -40,7 +42,7 @@ export function fitDrawing(world, input, { load, boat = false, noPier = false, n
       else if (
         row.station === world.station &&
         site.plan &&
-        flags.some((k) => site.plan.components?.[k] !== components[k])
+        [...flags, 'pierAt'].some((k) => site.plan.components?.[k] !== components[k])
       )
         reasons.push('当前工地已有不同方案')
       const parts = reasons.length

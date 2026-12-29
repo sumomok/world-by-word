@@ -66,6 +66,15 @@ export function openBench(
   { preset, testMass, goalText, limits } = {},
 ) {
   const site = benchAt(world)
+  // A joint-specific plan belongs to the movable sample only. Do not let
+  // generic bench edits, drafts or guides turn it into a central pier.
+  const pierPreset = preset?.pierAt === undefined ? undefined : { ...preset, kg: testMass }
+  const pierLimits = pierPreset ? limits : undefined
+  if (pierPreset) {
+    preset = undefined
+    limits = undefined
+    testMass = undefined
+  }
   let parts = preset ?? firstTrial(site),
     pinned,
     targetKg
@@ -209,6 +218,7 @@ export function openBench(
     scene,
     () => enter(true),
     () => root.classList.contains('pierView'),
+    { world, preset: pierPreset, limits: pierLimits, build: finishBuild },
   )
   toggle.onclick = () => (stage.hidden ? enter(false) : leave())
   function enter(pier) {
@@ -353,6 +363,10 @@ export function openBench(
   get('.commission button').onclick = () => {
     const info = commission(world, parts, protect, targetKg, limits)
     if (info.reason) return budget()
+    finishBuild(info)
+  }
+  function finishBuild(info) {
+    water.stop()
     leave()
     dialog.close()
     build(info)
@@ -433,4 +447,5 @@ export function openBench(
     load.setGoal(testMass)
   }
   if (goalText) guide.preview(goalText)
+  if (pierPreset) get('.pierLab').scrollIntoView({ block: 'start' })
 }

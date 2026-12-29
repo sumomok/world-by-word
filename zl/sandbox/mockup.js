@@ -3,7 +3,7 @@
 export function mockup(parts, result, box, guides = true) {
   const { width, clearance } = result
   const half = width / 2
-  const pier = (result.pierAt ?? Math.floor(width / 2)) - half
+  const pier = (result.pierAt ?? parts.pierAt ?? Math.floor(width / 2)) - half
   const top = clearance + (parts.beam ? 0.26 : 0) + 0.17
   // Centre the sailing line in the larger opening. Ties use the right lane.
   const lane = parts.pier ? (pier + (pier > 0 ? -1 : 1) * (half + 0.5)) / 2 : 0

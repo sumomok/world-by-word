@@ -28,6 +28,8 @@ function figure(parent, d) {
   // All SVG coordinates are bounded design parameters. Display names are separate text nodes.
   const h = d.boat ? 8 : 40
   const elevation = recipe.components?.raised ? 34 : 57
+  const at = recipe.components?.pierAt ?? Math.floor(width / 2)
+  const pierX = 14 + (131 * at) / width
   const shape = recipe.components
     ? '<path d="M9 ' +
       elevation +
@@ -36,7 +38,9 @@ function figure(parent, d) {
       'V81M145 ' +
       elevation +
       'V81' +
-      (recipe.components.pier ? 'M74 ' + elevation + 'V81H86V' + elevation : '') +
+      (recipe.components.pier
+        ? 'M' + (pierX - 6) + ' ' + elevation + 'V81H' + (pierX + 6) + 'V' + elevation
+        : '') +
       '"/>' +
       (recipe.components.beam ? '<path d="M14 ' + (elevation + 14) + 'H145" stroke-width="4"/>' : '')
     : d.kind === 'gate'
@@ -60,6 +64,7 @@ function figure(parent, d) {
   el(info, 'div', recipe.wood + ' 木 / ' + recipe.stone + ' 石')
   if (recipe.components)
     el(info, 'div', '航道 ' + recipe.channel + ' 米 · ' + (recipe.components.beam ? '加梁' : '无横梁'))
+  if (recipe.components?.pierAt !== undefined) el(info, 'div', '桥墩距左岸 ' + at + ' 米')
   if (d.kind === 'bridge') el(info, 'div', recipe.load + ' kg · 净空 ' + recipe.clearance + ' 米')
 }
 export function openLibrary({ modal, world, protect, run, adapt }) {
@@ -132,6 +137,20 @@ export function openLibrary({ modal, world, protect, run, adapt }) {
         ? '与原图相同'
         : '比原图' + (info.extra > 0 ? '多' : '少') + Math.abs(info.extra) + ' 木'
     el(p, 'div', '新用量 ' + info.recipe.wood + ' 木 / ' + info.recipe.stone + ' 石，' + change)
+    if (info.recipe.components?.pierAt !== undefined) {
+      el(
+        p,
+        'div',
+        '新墩位距左岸 ' +
+          info.recipe.components.pierAt +
+          ' 米 · 承重 ' +
+          info.recipe.load +
+          ' kg · 航道 ' +
+          info.recipe.channel +
+          ' 米',
+        'drawingBudget',
+      )
+    }
     if (info.reason) el(p, 'div', info.reason, 'drawingWarning')
     else {
       const w = info.world

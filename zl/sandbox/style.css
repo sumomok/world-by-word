@@ -2790,7 +2790,7 @@ dialog:has(.layoutBoard) {
 .modelView .bench.pierView details.pierLab {
   display: block;
 }
-.pierView .pierLab summary {
+.pierView .pierLab > summary {
   display: none;
 }
 .pierView .benchHead {
@@ -2801,4 +2801,13 @@ dialog:has(.layoutBoard) {
 }
 .pierView .pierActions button {
   white-space: nowrap;
+}
+
+.pierLab .pierEstimate {
+  background: #d6e6d9;
+  color: #1b573e;
+}
+.pierLab .pierBudget button {
+  width: 100%;
+  margin-top: 8px;
 }

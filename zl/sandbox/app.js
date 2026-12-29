@@ -320,6 +320,9 @@ function beginSurvey(options = preferences('bridge'), fit) {
           ' 木 · ' +
           choice.recipe.stone +
           ' 石' +
+          (choice.recipe.components?.pierAt
+            ? ' · 墩距左岸 ' + choice.recipe.components.pierAt + ' 米'
+            : '') +
           (choice.cut ? ' · 伐 ' + choice.cut + ' 木' : ' · 免伐')
         : '人行桥需 ' + cost.wood + ' 木，通船高桥需 ' + (cost.wood + 2) + ' 木')
     scene?.update(candidate)
@@ -370,6 +373,9 @@ function shortcuts() {
             w.bridge.plan.clearance +
             ' 米' +
             (w.bridge.plan.components ? ' · 航道 ' + w.bridge.plan.channel + ' 米' : '') +
+            (w.bridge.plan.components?.pierAt
+              ? ' · 墩距左岸 ' + w.bridge.plan.components.pierAt + ' 米'
+              : '') +
             '\n试着让不同的行人、车辆和船只经过河谷。',
         )
         function tryRoute(mode, label, kg) {

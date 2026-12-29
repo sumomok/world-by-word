@@ -1,3 +1,4 @@
+import { sweepPier } from './pier-trial.js'
 import { bridgeRecipe, trial, benchAt, checkCrossing } from './workbench.js'
 // Blueprints are data-only recipes. Do not serialize world state, commands, or model text.
 import { design, title } from './engine.js'
@@ -43,12 +44,24 @@ export function describe(input) {
   const recipe = design(d.kind, { width }, d)
   return { width, origin, recipe, type: title(d.kind, recipe) }
 }
+// A custom pier is anchored to the nearer bank. If centred, follow the
+// new centre. A legacy drawing has no explicit joint and stays automatic.
+export function componentsAt(drawing, width) {
+  const parts = drawing.components
+  if (parts?.pierAt === undefined) return parts
+  const original = crossing(drawing.station).width
+  const left = parts.pierAt,
+    right = original - left
+  const pierAt = left === right ? Math.floor(width / 2) : left < right ? left : width - right
+  return { ...parts, pierAt }
+}
 export function estimate(world, input, protect = false) {
   const d = readDrawing(input),
     site = world[d.kind]
   const original = describe(d)
   const options = { cart: d.cart, boat: d.boat, protect: !!(protect || site.plan?.protect) }
-  const recipe = design(d.kind, site, { ...options, components: d.components })
+  const components = componentsAt(d, site.width)
+  const recipe = design(d.kind, site, { ...options, components })
   const extra = recipe.wood - original.recipe.wood
   const need = site.placed ? 0 : Math.max(0, recipe.wood - site.stock - site.delivered)
   const cut = Math.max(0, need - world.salvage)
@@ -66,7 +79,7 @@ export function estimate(world, input, protect = false) {
   if (
     site.plan &&
     (site.plan.components || d.components) &&
-    JSON.stringify(site.plan.components) !== JSON.stringify(d.components)
+    JSON.stringify(site.plan.components) !== JSON.stringify(components)
   )
     return { ...detail, reason: '已有不同的工程方案，请先手动回收。' }
   if (site.verified) return { ...detail, reason: '工地已有验收通过的设施。复建前请手动拆除。' }
@@ -87,13 +100,13 @@ export function estimate(world, input, protect = false) {
   const result = simulate(
     world,
     { summary: '按图复建', actions: [action] },
-    { protect: options.protect, components: d.components },
+    { protect: options.protect, components },
   )
   return { ...detail, ...result }
 }
 
 export function commission(world, parts, protect = false, kg, limits) {
-  const test = trial(benchAt(world), parts)
+  const test = trial(benchAt(world), parts, parts.pierAt)
   if (!test.walk) return { reason: '先铺满桥面，再预演正式施工。' }
   if (kg !== undefined) {
     const result = checkCrossing(test, parts, kg, limits)
@@ -109,8 +122,17 @@ export function commission(world, parts, protect = false, kg, limits) {
       station: world.station,
       cart: test.cart,
       boat: test.boat,
-      components: { beam, pier, raised },
+      components: { beam, pier, raised, pierAt: parts.pierAt },
     },
     protect,
   )
+}
+
+// Always rebuild the sample from inputs. No UI result can grant materials,
+// clearance or capacity, and this path never permits logging.
+export function commissionPier(world, request, limits = {}) {
+  const sample = sweepPier(benchAt(world), request)
+  const position = sample.positions.find((row) => row.left === request.pierAt)
+  if (!position) throw new Error('请选择两岸之间的有效墩位。')
+  return commission(world, { ...sample.parts, pierAt: position.left }, true, request.kg, limits)
 }

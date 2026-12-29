@@ -101,7 +101,9 @@ function validateAction(action, previewStep = false) {
   // Components are attached by the local simulator, never decoded from model actions.
   const custom = previewStep && kind === 'bridge' && Object.hasOwn(options ?? {}, 'components')
   if (custom) {
-    record(options.components, ['beam', 'pier', 'raised'], '桥梁部件')
+    record(options.components, ['beam', 'pier', 'raised', 'pierAt'], '桥梁部件')
+    const { pierAt, pier } = options.components
+    if (pierAt !== undefined) check(pier && Number.isInteger(pierAt) && pierAt >= 1, '桥墩位置无效')
     check(
       ['beam', 'pier', 'raised'].every((k) => typeof options.components[k] === 'boolean'),
       '部件选项必须是布尔值',
@@ -145,6 +147,8 @@ export function decodePlan(raw) {
 // A previously simulated step may also carry its preview text. Never trust that text as a result.
 export function applyAction(world, action) {
   validateAction(action, true)
+  const at = action.options?.components?.pierAt
+  if (at !== undefined) check(at < world.bridge.width, '桥墩必须位于两岸之间')
   const { id, kind, options } = action
   if (id === chooseSite) {
     const next = relocate(world, options.station)
