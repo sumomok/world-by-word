@@ -62,3 +62,39 @@ export function streetLayout(active) {
   }
   return { paths: values(paths), sites: values(sites) }
 }
+
+// The first object in each pair moves. The lantern shares the *short*
+// footing with its plant, so its two sides are reversed in the browser.
+const furniture = {
+  supply: ['汲水池', '五谷仓', '叠泉'],
+  craft: ['圆锯台', '备料架', '落锤砧'],
+  trade: ['果蔬车', '货箱', '钱纹货亭'],
+  life: ['风向灯', '街边长椅', '路口转灯'],
+}
+const address = (p) => 'ABCDEFG'[p.x] + (p.z + 1)
+export function streetExhibits(entry, sites) {
+  const exhibits = []
+  for (const { a, b, x, z } of streetLayout([entry]).paths) {
+    // A shared crossing may actually serve another member of the layout.
+    const site = sites.find((s) => s.x === x && s.z === z)
+    if (!site) continue
+    const { type, along } = site
+    const pair = address(a) + ' · ' + address(b)
+    const category = pair + ' · ' + services[type].metric
+    const shared = serviceFor(entry.link.bonus) === type ? '' : ' · 共用路口'
+    const narrow = type === 'life'
+    const sides = along === 'corner' ? ['corner'] : narrow ? ['short', 'long'] : ['long', 'short']
+    for (const [index, side] of sides.entries()) {
+      const name = furniture[type][side === 'corner' ? 2 : index]
+      const id = [address(a), address(b), type, side].join('-')
+      exhibits.push({
+        id,
+        name,
+        category,
+        effect: entry.link.name + ' · ' + category + shared,
+        fixture: { site, side },
+      })
+    }
+  }
+  return exhibits
+}

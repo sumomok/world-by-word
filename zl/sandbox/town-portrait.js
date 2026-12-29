@@ -4,7 +4,8 @@ import { modelFor } from './town-kit.js'
 import { selectableModel } from './town-selection.js'
 import { rotorReport } from './town-plan.js'
 import { hasMotion, rigModel, poseMotion } from './town-motion.js'
-import { illuminateBuilding, localLights, prepareLighting } from './town-lighting.js'
+import { streetSpecimen } from './town-alleys.js'
+import { illuminateBuilding, localLights, prepareLighting, lightTerrain } from './town-lighting.js'
 
 // The showcase uses one GL context, one depth buffer and a shared camera
 // orientation for all three specimens. Effects run only when a frame changes.
@@ -42,6 +43,7 @@ const styles = {
 function disposeTree(root) {
   const drop = new Set()
   root.traverse((o) => {
+    if (o.isInstancedMesh) drop.add(o)
     if (o.geometry) drop.add(o.geometry)
     if (o.material) drop.add(o.material)
     o.shadow?.dispose()
@@ -344,11 +346,13 @@ function createSpecimen(renderer, style) {
     rim.color.set(night ? 0x689bff : dusk ? 0xffaf68 : tech ? 0x8ce6ff : 0xffe3bd)
     fill.intensity = night ? 0.57 : dusk ? 0.78 : tech ? 0.78 : 0.47
     fill.color.set(night ? 0xffb371 : dusk ? 0xa4b8fc : tech ? 0xffcaaa : 0xc7daff)
-    aim(illuminateBuilding(model, region, style, phase), tech)
+    if (fixture) lightTerrain(model, phase)
+    else aim(illuminateBuilding(model, region, style, phase), tech)
   }
   const base = pedestal(style, p)
   world.add(hemi, sun, sun.target, rim, fill, base, ...lanterns)
   let model,
+    fixture,
     selection,
     closeup,
     joints,
@@ -377,7 +381,10 @@ function createSpecimen(renderer, style) {
       closeup = null
       base.visible = true
       selection = editing ? selectableModel(theme, { ...b, style }) : null
-      model = selection?.model ?? modelFor(theme, { ...b, style })
+      fixture = b.fixture
+      model = fixture
+        ? streetSpecimen(theme, style, fixture)
+        : (selection?.model ?? modelFor(theme, { ...b, style }))
       if (b.emphasis)
         model.traverse((mesh) => {
           if (!mesh.isMesh) return
@@ -405,15 +412,24 @@ function createSpecimen(renderer, style) {
           m.depthWrite = false
         })
       joints = null
-      moving = !selection && !b.gap && hasMotion(model)
+      moving = fixture ? !!model.userData.pose : !selection && !b.gap && hasMotion(model)
       world.add(model)
       region = theme
       previous = null
       triangles = 0
       model.traverse((o) => {
-        if (o.isMesh) triangles += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3
+        if (o.isMesh)
+          triangles +=
+            ((o.isInstancedMesh ? o.count : 1) *
+              (o.geometry.index?.count ?? o.geometry.attributes.position.count)) /
+            3
       })
       bounds = new T.Box3().setFromObject(model)
+      // A pump at full extension or a lifted hammer rises above its rest box.
+      if (fixture?.site.type === 'craft' && fixture.side === 'corner')
+        bounds.max.y = model.scale.y * 0.635
+      if (fixture?.site.type === 'supply' && fixture.side === 'long')
+        bounds.max.y = model.scale.y * 0.633
       if (b.gap) model.add(gapGuide(b.gap))
       // Keep the frame steady even if a long blade is horizontal at rest.
       if (b.rotors)
@@ -429,6 +445,11 @@ function createSpecimen(renderer, style) {
     },
     spin(seconds) {
       if (!moving) return
+      if (fixture) {
+        model.userData.pose(seconds)
+        sun.shadow.needsUpdate = true
+        return
+      }
       if (!joints) {
         prepareLighting(model)
         joints = rigModel(model)
@@ -461,9 +482,6 @@ function createSpecimen(renderer, style) {
     },
     free() {
       release()
-      base.traverse((o) => {
-        if (o.isInstancedMesh) o.dispose()
-      })
       disposeTree(world)
     },
   }

@@ -74,6 +74,7 @@ export function openStudio({
   compare,
   play = false,
   crossing,
+  fixtures,
   download,
   updateAddress,
   use,
@@ -86,6 +87,16 @@ export function openStudio({
   document.body.append(dialog)
   const find = (s) => dialog.querySelector(s)
   const $ = (id) => find('#' + id)
+  if (fixtures) {
+    dialog.setAttribute('aria-label', '联动街景展厅')
+    find('.studioBrand').textContent = '联动街景'
+    for (const id of ['region', 'blueprint', 'binary', 'bring']) $(id).hidden = true
+    $('sample').setAttribute('aria-label', '选择街景设施')
+    $('prev').title = '上一件'
+    $('next').title = '下一件'
+    if (fixtures.length === 1) $('next').hidden = $('prev').hidden = true
+  }
+  const collection = () => fixtures ?? town.buildings
   const table = $('turntable')
   const observer = new ResizeObserver(() => {
     table.classList.toggle('stack', table.clientWidth < 710 && table.clientHeight > table.clientWidth)
@@ -138,7 +149,7 @@ export function openStudio({
   }
   const choices = new Map()
   function current() {
-    return town.buildings.find((b) => b.id === $('sample').value)
+    return collection().find((b) => b.id === $('sample').value)
   }
   function label() {
     for (const id of ['dusk', 'night']) $(id).setAttribute('aria-pressed', String(phase === id))
@@ -150,7 +161,7 @@ export function openStudio({
     })
     for (const [id, btn] of choices) btn.setAttribute('aria-pressed', String(id === look))
     $('motionTools').hidden = !view.movable()
-    $('clipMotion').hidden = !view.movable(look)
+    $('clipMotion').hidden = !!fixtures || !view.movable(look)
     $('compare').setAttribute('aria-pressed', String(compare))
     $('studyName').textContent = current().name + ' · ' + looks[look]
     $('studyInfo').textContent = part.rotors?.length
@@ -210,6 +221,8 @@ export function openStudio({
         })
       }
     }
+    const resume = fixtures && playing
+    const time = fixtures && $('motionTime').valueAsNumber
     const counts = view.load(town.id, specimen, styles)
     playing = false
     $('runMotion').setAttribute('aria-pressed', 'false')
@@ -227,7 +240,7 @@ export function openStudio({
     find('.sampleLabels').replaceChildren(...labels)
     $('tint').value = part.accent ?? '#ba713e'
     $('untint').disabled = !part.accent
-    $('finishing').hidden = !!part.replace
+    $('finishing').hidden = !!fixtures || !!part.replace
     for (const [i, b] of Array.from($('variants').children).entries())
       b.setAttribute('aria-pressed', String(i === part.variant))
     label()
@@ -235,6 +248,7 @@ export function openStudio({
       $('studyInfo').textContent =
         '第 ' + crossing.from + ' 件 → ' + crossing.targetName + ' · ' + crossing.gapCm + ' cm'
     if (show && view.movable()) run(false, crossing.firstSeconds)
+    if (fixtures && view.movable()) run(!!resume, time)
   }
   function select(id) {
     look = id
@@ -249,7 +263,7 @@ export function openStudio({
         if (data[field] !== undefined) part[field] = data[field]
     }
     $('counter').textContent =
-      String($('sample').selectedIndex + 1).padStart(2, '0') + ' / ' + town.buildings.length
+      String($('sample').selectedIndex + 1).padStart(2, '0') + ' / ' + collection().length
     view.camera()
     update()
   }
@@ -258,16 +272,22 @@ export function openStudio({
     const list = $('sample')
     list.replaceChildren()
     const categories = new Map()
-    for (const b of t.buildings) {
+    for (const b of collection()) {
       if (!categories.has(b.category)) {
         const group = document.createElement('optgroup')
         group.label = b.category
         list.append(group)
         categories.set(b.category, group)
       }
-      categories.get(b.category).append(new Option(b.name, b.id))
+      const name =
+        fixtures && fixtures.some((other) => other !== b && other.name === b.name)
+          ? b.name + ' ' + b.id.split('-').slice(0, 2).join('/')
+          : b.name
+      categories.get(b.category).append(new Option(name, b.id))
     }
-    list.value = t.buildings.find((b) => b.form === form)?.id ?? t.buildings[0].id
+    list.value = fixtures
+      ? first.id
+      : (t.buildings.find((b) => b.form === form)?.id ?? t.buildings[0].id)
     change()
   }
   for (const id of ids) {
@@ -329,7 +349,10 @@ export function openStudio({
   function plan() {
     return { version: 1, theme: town.id, style: look, buildings: [{ ...part, x: 3, z: 3 }] }
   }
-  const name = () => part.id + '-' + look + '-v' + (part.variant + 1)
+  const name = () =>
+    fixtures
+      ? town.id + '-street-' + part.id + '-' + look
+      : part.id + '-' + look + '-v' + (part.variant + 1)
   $('picture').onclick = () => {
     try {
       const bytes = atob(view.capture().split(',')[1])

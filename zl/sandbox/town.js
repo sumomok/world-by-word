@@ -25,7 +25,7 @@ import { modelFor, placedModels, exportGLB } from './town-kit.js'
 import { setEnvironment } from './town-surfaces.js'
 import { openStudio } from './town-studio.js'
 import { createTownScene } from './town-scene.js'
-import { services, serviceFor, streetLayout } from './town-routes.js'
+import { services, serviceFor, streetLayout, streetExhibits } from './town-routes.js'
 import { times } from './town-lighting.js'
 
 const app = document.getElementById('townRoot') ?? document
@@ -292,7 +292,11 @@ function setMotion(on) {
   scene.playback(on)
   motor.setAttribute('aria-pressed', String(!!on))
   motor.querySelector('span').textContent = on ? '暂停' : '运转'
-  motor.title = motor.disabled ? '当前沙盘没有可动机构或联动街景' : on ? '暂停建筑和街景' : '运转建筑和街景'
+  motor.title = motor.disabled
+    ? '当前沙盘没有可动机构或联动街景'
+    : on
+      ? '暂停建筑和街景'
+      : '运转建筑和街景'
   motor.setAttribute('aria-label', motor.title)
 }
 function expandMap(on) {
@@ -478,6 +482,28 @@ function linkCard(link, result) {
   card.style.setProperty('--service', services[card.dataset.service].color)
   const head = el('div', undefined, 'detail')
   head.append(el('h3', link.name), el('small', active ? '已联动' : '未联动'))
+  if (active) {
+    const inspect = button(
+      '看街景',
+      () => {
+        const fixtures = streetExhibits(active, streetLayout(result.active).sites)
+        if (!fixtures.length) return
+        openStudio({
+          town,
+          first: fixtures[0],
+          fixtures,
+          look: activeLook(),
+          phase,
+          play: !matchMedia('(prefers-reduced-motion: reduce)').matches,
+          download,
+          updateAddress: () => {},
+        })
+      },
+      'streetStudy',
+    )
+    inspect.title = '近看' + link.name + '的联动设施'
+    head.append(inspect)
+  }
   const detail = el('div', undefined, 'detail')
   detail.append(
     pills(link.bonus),
@@ -642,7 +668,7 @@ function render() {
     root.replaceChildren(
       el('h2', '联动 ' + result.active.length + ' / ' + town.links.length),
       button('预览全部 24 座建筑与 21 项联动', exhibit, 'primary'),
-      el('p', '按主要收益筛选。点「定位」同屏看参与建筑，再点「全景」返回。'),
+      el('p', '按主要收益筛选。「看街景」可慢放路边设施。「定位」同屏看参与建筑。'),
       legend,
       el('small', '相邻八格可连通，同一种效果只计一次。试排会保留已有建筑。'),
     )

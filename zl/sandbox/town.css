@@ -1965,3 +1965,19 @@ body[data-phase='night'] #photoSize[aria-pressed='true']{
 #body .fitIssue .trialDrop:hover:not(:disabled) {
   background: #124d41;
 }
+
+.link .streetStudy {
+  color: var(--green);
+  font-size: 12px;
+  border: 1px solid var(--border);
+  background: var(--paper);
+  white-space: nowrap;
+  padding: 5px 8px;
+}
+.link .detail:has(.streetStudy) {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.link .detail:has(.streetStudy) small {
+  margin-right: auto;
+}

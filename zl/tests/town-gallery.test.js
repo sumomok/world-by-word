@@ -56,6 +56,8 @@ test('单文件图鉴的三维展厅、静态和动画导出都由本地模块�
     'gallery/town-landing.js',
     'gallery/town-source.js',
     'gallery/town-studio.js',
+    'gallery/town-alleys.js',
+    'gallery/town-routes.js',
     'gallery/glb.js',
     'gallery/town-motion.js',
     'three',

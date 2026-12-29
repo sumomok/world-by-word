@@ -57,6 +57,17 @@ const water = '#3fcaca',
 // Instance by profile across the entire board, including the fittings.
 // Local dimensions are millimetres, +X down the lane, +Z towards the viewer.
 export function alleyModels(theme, style, sites) {
+  return buildStreet(theme, style, sites)
+}
+
+// The turntable replaces the road footing. Retain the source coordinate
+// for precisely the same phase and speed as the corresponding board item.
+export function streetSpecimen(theme, style, { site, side }) {
+  const group = buildStreet(theme, style, [site], side)
+  group.scale.setScalar(side === 'corner' ? 4.25 : side === 'short' ? 4 : 3.76)
+  return group
+}
+function buildStreet(theme, style, sites, side) {
   const group = new T.Group()
   if (!sites.length) return group
   const tech = style === 'tech',
@@ -128,6 +139,10 @@ export function alleyModels(theme, style, sites) {
     const offset = turned !== alternate ? 0.8 : -0.8
     yaw.setFromAxisAngle(T.Object3D.DEFAULT_UP, turned ? halfPi : 0)
     function pad(distance, width) {
+      if (side) {
+        yaw.identity()
+        return
+      }
       origin.set(distance, 0, 0).applyQuaternion(yaw)
       origin.x += x
       origin.z += z
@@ -144,11 +159,14 @@ export function alleyModels(theme, style, sites) {
     }
     // Leave the entire middle clear. Even the widest existing arched
     // crossing ends at 405 mm. The perpendicular canal starts at 1175 mm.
-    pad(offset, 682)
-    if (type === 'life') seat(kit, color)
-    if (type === 'trade') cart(kit, color)
-    if (type === 'supply') pump(kit, color)
-    if (type === 'craft') saw(kit, color)
+    if (side !== 'short') {
+      pad(offset, 682)
+      if (type === 'life') seat(kit, color)
+      if (type === 'trade') cart(kit, color)
+      if (type === 'supply') pump(kit, color)
+      if (type === 'craft') saw(kit, color)
+    }
+    if (side === 'long') continue
     pad(-offset, 578)
     if (type === 'life') {
       lantern(kit, 115, color)
