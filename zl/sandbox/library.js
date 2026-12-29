@@ -26,8 +26,19 @@ function figure(parent, d) {
   const card = el(parent, 'div', '', 'drawing')
   // All SVG coordinates are bounded design parameters. Display names are separate text nodes.
   const h = d.boat ? 8 : 40
-  const shape =
-    d.kind === 'gate'
+  const elevation = recipe.components?.raised ? 34 : 57
+  const shape = recipe.components
+    ? '<path d="M9 ' +
+      elevation +
+      'H151v9H9ZM14 ' +
+      elevation +
+      'V81M145 ' +
+      elevation +
+      'V81' +
+      (recipe.components.pier ? 'M74 ' + elevation + 'V81H86V' + elevation : '') +
+      '"/>' +
+      (recipe.components.beam ? '<path d="M14 ' + (elevation + 14) + 'H145" stroke-width="4"/>' : '')
+    : d.kind === 'gate'
       ? '<path d="M27 80V22H133V80M18 20H142M38 37H122V77H38ZM38 47H122M38 57H122M38 67H122M80 22V37"/>'
       : '<path d="M8 71Q80 ' +
         h +
@@ -46,6 +57,8 @@ function figure(parent, d) {
   const info = el(card, 'div', '')
   el(info, 'b', type + ' · ' + width + ' 米')
   el(info, 'div', recipe.wood + ' 木 / ' + recipe.stone + ' 石')
+  if (recipe.components)
+    el(info, 'div', '航道 ' + recipe.channel + ' 米 · ' + (recipe.components.beam ? '加梁' : '无横梁'))
   if (d.kind === 'bridge') el(info, 'div', recipe.load + ' kg · 净空 ' + recipe.clearance + ' 米')
 }
 export function openLibrary({ modal, world, protect, run }) {

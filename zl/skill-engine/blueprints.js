@@ -1,3 +1,4 @@
+import { bridgeRecipe, trial, benchAt } from './workbench.js'
 // Blueprints are data-only recipes. Do not serialize world state, commands, or model text.
 import { design, title } from './engine.js'
 import { crossing, stationTitle } from './river.js'
@@ -13,7 +14,14 @@ export function readDrawing(item) {
   if (typeof cart !== 'boolean' || typeof boat !== 'boolean') throw new Error('通行条件不完整')
   if (kind === 'bridge') crossing(station)
   else if (station !== null || cart || boat) throw new Error('水门图纸不能包含桥梁参数')
-  return { version: 1, kind, name, station, cart, boat }
+  const drawing = { version: 1, kind, name, station, cart, boat }
+  if (item.components !== undefined) {
+    if (kind !== 'bridge') throw new Error('水门图纸不能包含桥梁部件')
+    const recipe = bridgeRecipe(crossing(station).width, item.components)
+    if (recipe.cart !== cart || recipe.boat !== boat) throw new Error('部件图纸通行条件不匹配')
+    drawing.components = recipe.components
+  }
+  return drawing
 }
 export function draw(world, kind, name) {
   const site = world[kind]
@@ -25,6 +33,7 @@ export function draw(world, kind, name) {
     station: kind === 'bridge' ? world.station : null,
     cart: site.plan.cart,
     boat: site.plan.boat,
+    components: site.plan.components,
   })
 }
 export function describe(input) {
@@ -39,15 +48,29 @@ export function estimate(world, input, protect = false) {
     site = world[d.kind]
   const original = describe(d)
   const options = { cart: d.cart, boat: d.boat, protect: !!(protect || site.plan?.protect) }
-  const recipe = design(d.kind, site, options)
+  const recipe = design(d.kind, site, { ...options, components: d.components })
   const extra = recipe.wood - original.recipe.wood
   const need = site.placed ? 0 : Math.max(0, recipe.wood - site.stock - site.delivered)
   const cut = Math.max(0, need - world.salvage)
   const shortage = Math.max(0, cut - (options.protect ? 0 : world.forest))
   const stoneShort = site.placed ? 0 : Math.max(0, recipe.stone - world.stone)
   const detail = { recipe, original, extra, cut, shortage, stoneShort }
+  if (d.components && ((d.cart && !recipe.cart) || (d.boat && !recipe.boat)))
+    return {
+      ...detail,
+      reason:
+        '原部件在新桥址无法保持' +
+        (d.cart && !recipe.cart ? '货车承重' : '通船宽度') +
+        '，请在实验台调整。',
+    }
+  if (
+    site.plan &&
+    (site.plan.components || d.components) &&
+    JSON.stringify(site.plan.components) !== JSON.stringify(d.components)
+  )
+    return { ...detail, reason: '已有不同的工程方案，请先手动回收。' }
   if (site.verified) return { ...detail, reason: '工地已有验收通过的设施。复建前请手动拆除。' }
-  if (site.placed && (d.cart !== site.plan.cart || d.boat !== site.plan.boat))
+  if (site.placed && (recipe.cart !== site.plan.cart || recipe.boat !== site.plan.boat))
     return { ...detail, reason: '已安放部件与图纸不符，请先手动回收。' }
   if (shortage || stoneShort)
     return {
@@ -64,7 +87,26 @@ export function estimate(world, input, protect = false) {
   const result = simulate(
     world,
     { summary: '按图复建', actions: [action] },
-    { protect: options.protect },
+    { protect: options.protect, components: d.components },
   )
   return { ...detail, ...result }
+}
+
+export function commission(world, parts, protect = false) {
+  const test = trial(benchAt(world), parts)
+  if (!test.walk) return { reason: '先铺满桥面，再预演正式施工。' }
+  const { beam, pier, raised } = parts
+  return estimate(
+    world,
+    {
+      version: 1,
+      name: '实验台试搭',
+      kind: 'bridge',
+      station: world.station,
+      cart: test.cart,
+      boat: test.boat,
+      components: { beam, pier, raised },
+    },
+    protect,
+  )
 }

@@ -39,7 +39,9 @@ export function contextOf(payload) {
   )
   let world
   try {
-    world = copyShape(validateStation(payload.world), initial())
+    const checked = validateStation(payload.world)
+    world = copyShape(checked, initial())
+    if (checked.bridge.plan?.components) world.bridge.plan = checked.bridge.plan
   } catch {
     throw new RequestError(400, '桥址或存档格式无效，请刷新沙盘。')
   }

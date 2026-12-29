@@ -1,3 +1,4 @@
+import { bridgeRecipe, verifyRecipe } from './workbench.js'
 import { defaultStation, crossing, stationTitle } from './river.js'
 // All simulation state is JSON. No dependency on the UI, renderer or a model provider.
 const site = (width) => ({
@@ -26,11 +27,17 @@ export const initial = () => ({
   opened: false,
 })
 export const title = (kind, p) =>
-  kind === 'gate' ? '引水闸' : (p?.cart ? '车行' : '人行') + (p?.boat ? '高桥' : '木桥')
+  kind === 'gate'
+    ? '引水闸'
+    : p?.components
+      ? (p.components.pier ? '双跨' : '单跨') + (p.components.raised ? '高桥' : '板桥')
+      : (p?.cart ? '车行' : '人行') + (p?.boat ? '高桥' : '木桥')
 const requireThat = (ok, message) => {
   if (!ok) throw new Error(message)
 }
 export function design(kind, s, options) {
+  if (kind === 'bridge' && options.components)
+    return bridgeRecipe(s.width, options.components, options.protect)
   const bridge = kind === 'bridge'
   const cart = bridge && !!options.cart,
     boat = bridge && !!options.boat
@@ -57,6 +64,10 @@ export function relocate(world, station) {
 export function validateStation(world) {
   const station = world.station ?? defaultStation
   requireThat(world.bridge.width === crossing(station).width, '桥址与实测跨度不匹配')
+  if (world.bridge.plan?.components) {
+    const plan = verifyRecipe(world.bridge.width, world.bridge.plan)
+    return { ...world, station, bridge: { ...world.bridge, plan } }
+  }
   return { ...world, station }
 }
 const registry = []
@@ -155,6 +166,7 @@ register('build-water-gate', '建造水门', '安装可升降的闸板，调节�
   return '闸板安装完成，水门关闭，上游蓄水。'
 })
 register('verify-construction', '建造验收', '检查基础、连接、材料与通行条件', ({ s, p, kind, w }) => {
+  if (kind === 'bridge' && p.components) verifyRecipe(s.width, p)
   const need = design(kind, s, p)
   requireThat(s.built && s.dug && s.placed && s.joined, '结构尚未完工')
   requireThat(p.wood >= need.wood && p.stone >= need.stone, '用料未达到方案要求')
@@ -271,6 +283,8 @@ export function passage(w, mode) {
     return { ok: true, message: '载货车可沿加宽的桥面通过。' }
   }
   requireThat(mode === 'boat', '未知通行方式')
+  if (b.plan.components && b.plan.channel < 3)
+    return { ok: false, message: '桥墩挤占航道，剩余宽度 ' + b.plan.channel + ' 米，小船需要 3 米。' }
   if (b.plan.clearance < 1.5)
     return { ok: false, message: '船高 1.5 米，桥下净空不足。可拆除后建一座通船高桥。' }
   if (w.gate.built && !w.opened)

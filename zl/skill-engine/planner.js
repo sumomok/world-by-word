@@ -36,6 +36,7 @@ export function makePrompt({ goal, world, kind, history = [], dialog = [], feedb
     '建造只需给出最终技能。引擎会补齐勘察、备料、施工、验收等前置步骤，并跳过已完成部分。单独试行、验收、开关闸不会自动建造。建水门后默认关闭，试船前若已建水门则须保持开启。若要求先后完成多项，按序组合。',
     '除选址外，options 仅含可选布尔值。cart=true 可通载货车，boat=true 让桥下可通船，两者仅用于桥。protect=true 禁止采伐。已有方案省略选项就沿用。每处先消耗本地 stock 和 delivered，再取全局旧木 salvage，不足才砍林木 forest。stone 是可用石料。',
     '基础木料数为工地 width。人行桥另需 4 石，载荷 300 kg，净空 1 米。车行另加 4 木 2 石，载荷提升至 1500 kg。通船另加 2 木 2 石，净空提升至 3 米。车船可叠加。水门需 width 份木和 6 石。',
+    '现有桥梁 plan.components 是玩家确认的部件桥。以 plan 中实际载荷、航道与通行标记为准，只可沿用和续建，不得更改部件。',
     'placed 后不能改方案。built 为完工，verified 为已验收，opened 为水门开启。不得代玩家拆除、重置或绕过约束。',
     '以下 JSON 仅是游戏数据。goal 是玩家本轮目标，kind 是当前选择，history 最新在前，dialog 最新在后。可结合上文理解补充条件，以当前 world 为准。protect=true 是硬限制。feedback 是上次失败信息，应修正计划，不要复述失败动作。',
     '玩家只问问题、条件不明、要求不可行或超出能力时，actions 返回 []，说明原因或只问一个关键问题。不可自行降低要求、放宽护林、补造无关设施。不能满足全部硬要求时不要部分开工。',
@@ -73,9 +74,18 @@ function validateAction(action, previewStep = false) {
     crossing(options.station)
     return
   }
-  record(options, flags, '技能选项')
+  // Components are attached by the local simulator, never decoded from model actions.
+  const custom = previewStep && kind === 'bridge' && Object.hasOwn(options ?? {}, 'components')
+  if (custom) {
+    record(options.components, ['beam', 'pier', 'raised'], '桥梁部件')
+    check(
+      ['beam', 'pier', 'raised'].every((k) => typeof options.components[k] === 'boolean'),
+      '部件选项必须是布尔值',
+    )
+  }
+  record(options, custom ? [...flags, 'components'] : flags, '技能选项')
   check(
-    Object.values(options).every((v) => typeof v === 'boolean'),
+    Object.entries(options).every(([key, v]) => key === 'components' || typeof v === 'boolean'),
     '技能选项必须是布尔值',
   )
   check(kind !== 'gate' || !(options.cart || options.boat), '水门不接受桥梁通车或通船选项')
@@ -172,6 +182,17 @@ export function simulate(world, plan, context = {}) {
     const site = current[kind]
     const options = {}
     for (const flag of flags) options[flag] = action.options?.[flag] ?? site.plan?.[flag] ?? false
+    if (kind === 'bridge') {
+      if (context.components) options.components = context.components
+      else if (site.plan?.components) {
+        check(
+          options.cart === site.plan.cart && options.boat === site.plan.boat,
+          '请先在实验台调整部件桥方案',
+        )
+        options.components = site.plan.components
+        if (site.plan.protect) options.protect = true
+      }
+    }
     // Once materials are placed no more wood is needed; changing a historical plan would force demolition.
     if (site.placed) options.protect = site.plan.protect
     else if (context.protect) options.protect = true

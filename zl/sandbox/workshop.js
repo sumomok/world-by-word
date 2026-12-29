@@ -1,3 +1,4 @@
+import { commission } from './blueprints.js'
 import { experimentGuide } from './guide.js'
 import { notebook } from './notebook.js'
 import { benchAt, firstTrial, trial, replaySites } from './workbench.js'
@@ -50,7 +51,7 @@ function section(p, t) {
     '</svg>'
   )
 }
-export function openBench(modal, world, scene) {
+export function openBench(modal, world, scene, protect, build) {
   const site = benchAt(world)
   let parts = firstTrial(site),
     pinned
@@ -66,6 +67,7 @@ export function openBench(modal, world, scene) {
  <div class="benchStatus" aria-live="polite"></div>
  <div class="benchCompare" hidden></div>
  <div class="drawingButtons"><button>记下对照</button><button>还原对照</button><button>重来</button></div>
+ <details class="commission"><summary>把试搭方案建到河谷</summary><div></div><button class="primary">确认建桥</button></details>
  <details class="guide"></details>
  <details class="notebook"></details>
  <details class="replay"><summary>换一处河段，方案还管用吗？</summary>
@@ -77,7 +79,7 @@ export function openBench(modal, world, scene) {
  游戏载荷为 2400 除以最长跨度并向下取整，行人需 80 kg，货车需 1200 kg。小船需 3 米宽、1.5 米高的桥洞。本实验只测桥洞，忽略上游水门。关闭后实验结束。
  </details>`
   const get = (s) => root.querySelector(s)
-  const [pin, restore, reset] = root.querySelectorAll('button')
+  const [pin, restore, reset] = get('.drawingButtons').querySelectorAll('button')
   const clearGuide = experimentGuide(
     get('.guide'),
     site,
@@ -203,6 +205,46 @@ export function openBench(modal, world, scene) {
       t.boat ? '可通船' : '船只未通过',
     ].join(' · ')
   }
+  function budget() {
+    const text = get('.commission div'),
+      button = get('.commission button')
+    button.hidden = true
+    try {
+      const info = commission(world, parts, protect)
+      if (info.reason) {
+        text.textContent = info.reason
+        return
+      }
+      const { recipe, steps, world: after } = info
+      text.textContent =
+        '将按当前桥址建造 ' +
+        recipe.wood +
+        ' 木 / ' +
+        recipe.stone +
+        ' 石的部件桥。' +
+        '本次 ' +
+        steps.length +
+        ' 步，消耗旧木 ' +
+        Math.max(0, world.salvage - after.salvage) +
+        '、石料 ' +
+        (world.stone - after.stone) +
+        '，采伐 ' +
+        (world.forest - after.forest) +
+        '。' +
+        '只建桥，试验渠、挡板和水位不带入河谷。' +
+        (recipe.boat && world.gate.built && !world.opened ? '上游水门关闭，仍需开闸才能全程通航。' : '')
+      button.hidden = false
+    } catch (e) {
+      text.textContent = e.message
+    }
+  }
+  get('.commission button').onclick = () => {
+    const info = commission(world, parts, protect)
+    if (info.reason) return budget()
+    leave()
+    dialog.close()
+    build(info)
+  }
   function update(next) {
     let t,
       note = ''
@@ -242,6 +284,7 @@ export function openBench(modal, world, scene) {
           })
           .join('\n')
       : '先铺满当前桥面，再比较各地的承重和通航结果。'
+    budget()
     clearGuide()
     showLessons(pinned, parts)
     restore.disabled = !pinned

@@ -1,6 +1,6 @@
 // Small, reversible experiments with a copy of the available loose materials.
 // Water levels are in half-metre increments. These are game rules, not engineering formulae.
-import { crossing, stations } from './river.js'
+import { crossing, stations, widths } from './river.js'
 
 export function benchAt(world) {
   return { station: world.station, wood: world.salvage, stone: world.stone }
@@ -81,4 +81,33 @@ export function replaySites(site, parts) {
     if (missing > 0) return { station, width, missing }
     return { station, ...trial({ ...site, station }, { ...parts, deck: width }) }
   })
+}
+
+// A real bridge consumes only bridge components. The experiment's separate
+// sluice, water levels and material balances never become world inventory.
+export function bridgeRecipe(width, components, protect = false) {
+  const { beam, pier, raised } = components
+  const station = widths.indexOf(width)
+  const t = measure(
+    { station, wood: 0, stone: 0 },
+    { beam, pier, raised, deck: width, boards: 0, inner: 0, outer: 0 },
+  )
+  const { cart, boat, load, clearance, channel } = t
+  return {
+    cart,
+    boat,
+    protect: !!protect,
+    wood: -t.wood,
+    stone: -t.stone,
+    load,
+    clearance,
+    channel,
+    components: { beam, pier, raised },
+  }
+}
+export function verifyRecipe(width, recipe) {
+  const expected = bridgeRecipe(width, recipe.components, recipe.protect)
+  for (const [k, value] of Object.entries(expected))
+    if (k !== 'components' && recipe[k] !== value) throw new Error('部件桥参数与实际跨度或用料不符')
+  return expected
 }

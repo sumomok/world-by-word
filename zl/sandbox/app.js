@@ -119,9 +119,25 @@ function modal(label, body, accept, action) {
   dialog.showModal()
 }
 $('close').onclick = () => dialog.close()
+function runLocal(goal, info) {
+  cancel()
+  const w = state.w
+  const snapshot = {
+    goal,
+    steps: info.steps,
+    revision: w.revision,
+    protect: info.recipe.protect,
+    remaining: 0,
+    local: true,
+  }
+  preview = snapshot
+  showPlan(goal, '预演通过', '按当前河宽重算材料，按现场进度继续施工。')
+  showSteps(info.steps, w, info.world)
+  launch(snapshot)
+}
 $('workshop').onclick = () => {
   if (job || preview || requesting || !$('survey').hidden) return
-  openBench(modal, state.w, scene)
+  openBench(modal, state.w, scene, prefs.protect, (info) => runLocal('按试搭方案建桥', info))
 }
 $('drawings').onclick = () => {
   if (job || preview || requesting || !$('survey').hidden) return
@@ -130,22 +146,7 @@ $('drawings').onclick = () => {
     modal,
     world: w,
     protect: prefs.protect,
-    run: (item, info) => {
-      cancel()
-      const goal = '按图复建 · ' + item.name
-      const snapshot = {
-        goal,
-        steps: info.steps,
-        revision: w.revision,
-        protect: info.recipe.protect,
-        remaining: 0,
-        local: true,
-      }
-      preview = snapshot
-      showPlan(goal, '预演通过', '按当前河宽重算材料，按现场进度继续施工。')
-      showSteps(info.steps, w, info.world)
-      launch(snapshot)
-    },
+    run: (item, info) => runLocal('按图复建 · ' + item.name, info),
   })
 }
 $('history').onclick = () =>
@@ -278,7 +279,9 @@ function shortcuts() {
             w.bridge.plan.load +
             ' kg · 净空 ' +
             w.bridge.plan.clearance +
-            ' 米\n试着让不同的行人、车辆和船只经过河谷。',
+            ' 米' +
+            (w.bridge.plan.components ? ' · 航道 ' + w.bridge.plan.channel + ' 米' : '') +
+            '\n试着让不同的行人、车辆和船只经过河谷。',
         )
         for (const [mode, label] of [
           ['walk', '行人过桥'],
@@ -567,6 +570,17 @@ function start(kind, id, options = {}) {
     cart: !!options.cart,
     boat: !!options.boat,
     protect: !!options.protect || prefs.protect,
+  }
+  const plan = state.w[kind].plan
+  if (kind === 'bridge' && plan?.components) {
+    if ((flags.cart && !plan.cart) || (flags.boat && !plan.boat)) {
+      report('需要调整', '现有部件桥不支持该条件。请先手动回收并在实验台调整。')
+      return
+    }
+    flags.components = plan.components
+    flags.cart = plan.cart
+    flags.boat = plan.boat
+    flags.protect = flags.protect || plan.protect
   }
   if (state.w[kind].placed) flags.protect = state.w[kind].plan.protect
   const ids = sequence(state.w, kind, id, flags)

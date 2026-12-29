@@ -1318,3 +1318,23 @@ dialog.modelView:has(.bench) {
     padding: 4px 7px;
   }
 }
+
+.bench .commission {
+  background: #f7efd7;
+  border-radius: 11px;
+  padding: 10px;
+  color: #654c26;
+}
+.commission summary {
+  font-weight: 650;
+}
+.commission div {
+  margin-top: 7px;
+}
+.commission button {
+  width: 100%;
+  margin-top: 8px;
+}
+.commission button[hidden] {
+  display: none;
+}

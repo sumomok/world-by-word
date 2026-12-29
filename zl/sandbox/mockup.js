@@ -1,6 +1,6 @@
 // Local bridge section in metres. Camera and trial vehicles share the same
 // deck, clearances and widest navigable channel as the workshop probes.
-export function mockup(parts, result, box) {
+export function mockup(parts, result, box, guides = true) {
   const { width, clearance } = result
   const half = width / 2
   const pier = Math.floor(width / 2) - half
@@ -47,7 +47,7 @@ export function mockup(parts, result, box) {
         for (const offset of [-0.25, 0.25]) box('#abfff1', x + offset, top, d * 1.18, 0.32, 0.045, 0.064)
       }
     }
-    if (result.walk)
+    if (guides && result.walk)
       for (let j = -5; j <= 5; j++) {
         box(result.boat ? '#c5ffe7' : '#ff994f', lane + d * 1.5, 0.07, j * 0.56, 0.065, 0.028, 0.31)
       }

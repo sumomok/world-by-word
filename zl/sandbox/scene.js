@@ -9,7 +9,10 @@ const V = (...a) => new T.Vector3(...a)
 const bank = (z, sign) => bend(z) + sign * radius(z)
 
 const ground = 0.76
-const deckHeight = (plan, t) => 0.99 + (plan?.boat ? 2.41 : 0.46) * (1 - t * t)
+const deckHeight = (plan, t) =>
+  plan?.components
+    ? plan.clearance + (plan.components.beam ? 0.26 : 0) + 0.17
+    : 0.99 + (plan?.boat ? 2.41 : 0.46) * (1 - t * t)
 const yard = (kind) => (kind === 'bridge' ? -7.2 : -6)
 const dock = (z) => bank(z, -1) - 1.2
 export function createScene(canvas, markers, select) {
@@ -394,7 +397,51 @@ export function createScene(canvas, markers, select) {
       if (o.isInstancedMesh) o.dispose()
     })
   }
+  let customDeck
+  function assemble(s, x, z, ghost = false) {
+    const parts = { ...s.plan.components, deck: s.width }
+    const pose = mockup(
+      parts,
+      { ...s.plan, width: s.width },
+      (color, a, y, b, ...size) => box(ghost ? mint : color, x + a, y, z + b, ...size),
+      false,
+    )
+    // The fixed valley includes short earthen approaches to the elevated abutments.
+    const run = 2.2,
+      rise = pose.top - ground
+    for (const sign of [-1, 1]) {
+      const length = Math.hypot(run, rise),
+        angle = -sign * Math.atan2(rise, run)
+      const center = x + sign * (pose.half + 1.1 + run / 2)
+      box(
+        ghost ? mint : '#d3a268',
+        center,
+        ground + rise / 2 - 0.055,
+        z,
+        length,
+        0.13,
+        2.35,
+        0,
+        0,
+        angle,
+      )
+      for (let i = 0; i < 10; i++) {
+        const height = rise * (1 - (i + 0.5) / 10)
+        box(
+          ghost ? mint : '#b99367',
+          x + sign * (pose.half + 1.1 + (run * (i + 0.5)) / 10),
+          ground + height / 2 - 0.07,
+          z,
+          run / 10 + 0.01,
+          height,
+          2.25,
+        )
+      }
+    }
+    return { ...pose, run, rise }
+  }
   function update(w) {
+    customDeck = null
     clearCue()
     previous = current
     current = w
@@ -464,7 +511,7 @@ export function createScene(canvas, markers, select) {
       for (const d of [-1, 1]) {
         const a = x + d * (r + 0.43)
         if (s.dug) box('#825334', a, 0.78, z, 1.35, 0.043, bridge ? width + 0.54 : 1.85)
-        if (s.placed) {
+        if (s.placed && !(p.components && s.joined)) {
           for (let i = 0; i < 3; i++)
             box(
               i % 2 ? '#8d897d' : '#aca591',
@@ -488,7 +535,9 @@ export function createScene(canvas, markers, select) {
       const moving = old?.stock && old.delivered + old.stock === s.delivered && !s.stock
       logs(dock(z), z + 2.65, 0, moving ? old.delivered : s.delivered)
       if (moving) shipment = { z, first: old.delivered, last: s.delivered }
-      if (s.joined && bridge) {
+      if (s.joined && bridge && p.components) {
+        customDeck = assemble(s, x, z)
+      } else if (s.joined && bridge) {
         const span = 2 * r + 1.62
         for (let i = 0; i < 30; i++) {
           const t = (i + 0.5) / 15 - 1,
@@ -673,7 +722,8 @@ export function createScene(canvas, markers, select) {
       for (const { x, z, h } of grove.slice(0, current.forest)) halo(x, z, 0.45, mint, h + ground)
     } else if (id === 'plan-construction' && plan) {
       duration = 3800
-      if (bridge) {
+      if (bridge && plan.components) assemble(current.bridge, x, z, true)
+      else if (bridge) {
         for (let i = 0; i < 30; i++) {
           const t = (i + 0.5) / 15 - 1
           const a = x + t * span * 0.5,
@@ -853,15 +903,26 @@ export function createScene(canvas, markers, select) {
     boat.visible = crossing && trialMode === 'boat'
     if (crossing) {
       const v = (t - trial) / 3800 - 1
-      const height = current.bridge.plan.boat ? 2.41 : 0.46
-      const y = 1.1 + height * (1 - v * v)
+      const height = customDeck ? 0 : current.bridge.plan.boat ? 2.41 : 0.46
+      const ramp = customDeck
+        ? max(
+            0,
+            (abs(v) * (customDeck.half + 1.1 + customDeck.run) - customDeck.half - 1.1) / customDeck.run,
+          )
+        : 0
+      const y = customDeck ? customDeck.top - ramp * customDeck.rise : 1.1 + height * (1 - v * v)
       const center = sites.bridge,
-        half = radius(center) + 0.81
+        half = customDeck ? customDeck.half + 1.1 + customDeck.run : radius(center) + 0.81
       traveler.position.set(bend(center) + half * v, y + abs(sin(t * 0.009)) * 0.11, center)
       cart.position.set(bend(center) + half * v, y, center)
-      cart.rotation.z = Math.atan((-height * 2 * v) / half)
+      cart.rotation.z =
+        ramp > 0
+          ? -Math.sign(v) * Math.atan2(customDeck.rise, customDeck.run)
+          : Math.atan((-height * 2 * v) / half)
       const z = 1 - v * 12
-      boat.position.set(bend(z), 0.06 + sin(t * 0.004) * 0.033, z)
+      const turn = max(0, min(1, (5 - abs(z - center)) / 3))
+      const offset = (customDeck?.lane ?? 0) * turn * turn * (3 - 2 * turn)
+      boat.position.set(bend(z) + offset, 0.06 + sin(t * 0.004) * 0.033, z)
       boat.rotation.y = Math.atan(-0.11 - 0.3168 * sin(z * 0.36))
     }
     if (preview) animateProbe(t)
