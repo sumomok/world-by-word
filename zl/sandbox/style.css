@@ -901,3 +901,113 @@ body:has(#survey:not([hidden])) canvas {
     bottom: 225px;
   }
 }
+.actions #drawings {
+  width: auto;
+  font-size: 13px;
+  padding: 0 8px;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+body:has(#survey:not([hidden])) #drawings {
+  display: none;
+}
+.drawings {
+  display: grid;
+  gap: 10px;
+  line-height: 1.6;
+  white-space: normal;
+}
+.drawings button {
+  background: #e8eddf;
+  min-height: 40px;
+  border-radius: 10px;
+  flex: 1;
+  padding: 7px 10px;
+}
+.drawings button:hover {
+  background: #d9e6cd;
+}
+.drawings button.primary {
+  background: var(--green);
+  color: white;
+}
+.drawings button.primary:hover {
+  background: #267259;
+}
+.drawings input {
+  background: #fff;
+  border-radius: 10px;
+  border: 1px solid #bcccbc;
+  width: 100%;
+  padding: 10px;
+}
+.drawings input:focus {
+  outline: 2px solid var(--green);
+}
+.drawingButtons,
+.drawingRow,
+.drawing {
+  display: flex;
+  gap: 9px;
+}
+.drawingRow {
+  text-align: left;
+  justify-content: space-between;
+}
+.drawingRow b,
+#dialogTitle {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.drawingRow span {
+  font-size: 12px;
+  color: #587061;
+}
+.drawingError:empty {
+  display: none;
+}
+.drawingError,
+.drawingWarning {
+  color: #954619;
+}
+.drawingBudget,
+.drawingWarning {
+  padding: 10px;
+  background: #edf1e2;
+  border-radius: 10px;
+  font-size: 13px;
+}
+.drawingWarning {
+  background: #fbedd5;
+}
+.drawing {
+  align-items: center;
+  font-size: 13px;
+  gap: 15px;
+}
+.schematic {
+  width: 40%;
+  border-radius: 12px;
+  background-color: #246461;
+  color: #edffd9;
+  background-image:
+    linear-gradient(#ffffff12 1px, transparent 1px),
+    linear-gradient(90deg, #ffffff12 1px, transparent 1px);
+  background-size: 14px 14px;
+  padding: 8px;
+}
+.schematic svg {
+  display: block;
+  width: 100%;
+}
+@media (max-width: 810px) {
+  .actions #drawings {
+    width: 34px;
+    padding: 0;
+  }
+  .actions #drawings span {
+    display: none;
+  }
+}

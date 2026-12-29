@@ -1,3 +1,4 @@
+import { openLibrary } from './library.js'
 import { applyAction, simulate } from './planner.js'
 import {
   prefs,
@@ -117,6 +118,31 @@ function modal(label, body, accept, action) {
   dialog.showModal()
 }
 $('close').onclick = () => dialog.close()
+$('drawings').onclick = () => {
+  if (job || preview || requesting || !$('survey').hidden) return
+  const w = state.w
+  openLibrary({
+    modal,
+    world: w,
+    protect: prefs.protect,
+    run: (item, info) => {
+      cancel()
+      const goal = '按图复建 · ' + item.name
+      const snapshot = {
+        goal,
+        steps: info.steps,
+        revision: w.revision,
+        protect: info.recipe.protect,
+        remaining: 0,
+        local: true,
+      }
+      preview = snapshot
+      showPlan(goal, '预演通过', '按当前河宽重算材料，按现场进度继续施工。')
+      showSteps(info.steps, w, info.world)
+      launch(snapshot)
+    },
+  })
+}
 $('history').onclick = () =>
   modal('执行记录', state.history.join('\n\n') || '还没有操作。选择左侧技能或输入指令开始。')
 $('help').onclick = () =>
@@ -140,7 +166,7 @@ function cancel() {
   $('report').hidden = true
 }
 $('reset').onclick = () =>
-  modal('重置河谷？', '两处工程、库存和本地执行记录将恢复到初始状态。', '确认重置', () => {
+  modal('重置河谷？', '两处工程、库存和执行记录将重置，图纸保留。', '确认重置', () => {
     cancel()
     state = { w: initial(), kind: 'bridge', history: [] }
     try {
@@ -229,6 +255,7 @@ window.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') endSurvey()
 })
 function shortcuts() {
+  $('drawings').disabled = !!(job || preview || requesting)
   $('shortcuts').replaceChildren()
   if (!job && !requesting && !preview) {
     const { w, kind } = state
@@ -510,10 +537,7 @@ function advance() {
           : '正在执行 · ' + task.done + ' / ' + task.total,
     )
     if (done)
-      controls([
-        ['完成', finishPanel],
-        ['调整目标', () => edit(task.goal)],
-      ])
+      controls([['完成', finishPanel], ...(task.local ? [] : [['调整目标', () => edit(task.goal)]])])
   }
   if (done) stopTimer()
   else {
