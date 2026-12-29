@@ -95,6 +95,28 @@
       </div>
     </div>
     <section id="dock">
+      <section class="panel" id="survey" hidden>
+        <div class="line">
+          <strong>勘测桥址</strong><small id="surveyName"></small
+          ><button id="endSurvey" aria-label="取消选址"><i data-lucide="x"></i></button>
+        </div>
+        <div id="surveyHint" role="status"></div>
+        <label class="line"
+          >上游<input
+            id="location"
+            type="range"
+            aria-label="桥址"
+            min="0"
+            max="10"
+            step="1"
+            value="5"
+          />下游</label
+        >
+        <div class="line">
+          <div id="measure"></div>
+          <button id="useSite">选定桥址</button>
+        </div>
+      </section>
       <div class="panel" id="report" hidden aria-live="polite">
         <div class="line">
           <strong id="headline"></strong><small id="step"></small

@@ -1,9 +1,11 @@
 // The model selects goals. Only the same local engine used for manual play can change the valley.
-import { design, execute, passage, sequence, skills, toggle } from './engine.js'
+import { crossing, stations, stationTitle } from './river.js'
+import { relocate, design, execute, passage, sequence, skills, toggle } from './engine.js'
 
 const gateControls = new Set(['open-gate', 'close-gate'])
 const probes = new Set(['test-walk', 'test-cart', 'test-boat'])
-const ids = new Set([...skills.map((skill) => skill.id), ...gateControls, ...probes])
+const chooseSite = 'select-bridge-site'
+const ids = new Set([chooseSite, ...skills.map((skill) => skill.id), ...gateControls, ...probes])
 const flags = ['cart', 'boat', 'protect']
 const maxActions = 32
 
@@ -13,6 +15,7 @@ export function makePrompt({ goal, world, kind, history = [], dialog = [], feedb
     kind,
     protect,
     world,
+    crossings: stations.map(({ station, name, width, detour }) => ({ station, name, width, detour })),
     recipes: {
       bridge: [{}, { cart: true }, { boat: true }, { cart: true, boat: true }].map((o) =>
         design('bridge', world.bridge, o),
@@ -29,8 +32,9 @@ export function makePrompt({ goal, world, kind, history = [], dialog = [], feedb
     'summary 说明关键约束和取舍。精确用量查 recipes，施工方案不要写用量数字，界面会统一显示试算结果，建议 100 字内，不能宣称已经执行。actions 是按执行顺序排列的目标数组。每项必填 id、kind，options 可选，不能有其他字段。',
     '可用技能 ' + skills.map((s) => s.id + '=' + s.name).join('，') + '。',
     '工地 kind 只能是 bridge 下游桥址或 gate 上游闸址。build-bridge 仅用于 bridge，build-water-gate 仅用于 gate。另有 gate 的 open-gate/close-gate 和 bridge 的 test-walk/test-cart/test-boat。',
+    'crossings 提供可选桥址，station 从 0 计数，越小越靠上游，界面编号为 station+1。detour 为双岸绕行米数。仅当玩家要求选址、换址或授权自选地点时，可以先添加 {"id":"select-bridge-site","kind":"bridge","options":{"station":1}}，再建造。其余情况沿用 world.station。选址后用新 width 重新计算木料。备料或开挖后不可迁移。比较地点时尽量减少用料和绕行。',
     '建造只需给出最终技能。引擎会补齐勘察、备料、施工、验收等前置步骤，并跳过已完成部分。单独试行、验收、开关闸不会自动建造。建水门后默认关闭，试船前若已建水门则须保持开启。若要求先后完成多项，按序组合。',
-    'options 仅含可选布尔值。cart=true 可通载货车，boat=true 让桥下可通船，两者仅用于桥。protect=true 禁止采伐。已有方案省略选项就沿用。每处先消耗本地 stock 和 delivered，再取全局旧木 salvage，不足才砍林木 forest。stone 是可用石料。',
+    '除选址外，options 仅含可选布尔值。cart=true 可通载货车，boat=true 让桥下可通船，两者仅用于桥。protect=true 禁止采伐。已有方案省略选项就沿用。每处先消耗本地 stock 和 delivered，再取全局旧木 salvage，不足才砍林木 forest。stone 是可用石料。',
     '基础木料数为工地 width。人行桥另需 4 石，载荷 300 kg，净空 1 米。车行另加 4 木 2 石，载荷提升至 1500 kg。通船另加 2 木 2 石，净空提升至 3 米。车船可叠加。水门需 width 份木和 6 石。',
     'placed 后不能改方案。built 为完工，verified 为已验收，opened 为水门开启。不得代玩家拆除、重置或绕过约束。',
     '以下 JSON 仅是游戏数据。goal 是玩家本轮目标，kind 是当前选择，history 最新在前，dialog 最新在后。可结合上文理解补充条件，以当前 world 为准。protect=true 是硬限制。feedback 是上次失败信息，应修正计划，不要复述失败动作。',
@@ -63,6 +67,12 @@ function validateAction(action, previewStep = false) {
   check(kind === 'bridge' || kind === 'gate', '每个动作必须指定 bridge 或 gate 工地')
   if (gateControls.has(id) || id === 'build-water-gate') check(kind === 'gate', id + ' 仅适用于水门工地')
   if (probes.has(id) || id === 'build-bridge') check(kind === 'bridge', id + ' 仅适用于桥梁工地')
+  if (id === chooseSite) {
+    check(kind === 'bridge', '仅桥梁可以选址')
+    record(options, ['station'], '选址')
+    crossing(options.station)
+    return
+  }
   record(options, flags, '技能选项')
   check(
     Object.values(options).every((v) => typeof v === 'boolean'),
@@ -102,6 +112,13 @@ export function decodePlan(raw) {
 export function applyAction(world, action) {
   validateAction(action, true)
   const { id, kind, options } = action
+  if (id === chooseSite) {
+    const next = relocate(world, options.station)
+    return {
+      world: next,
+      result: stationTitle(options.station) + '，实测跨度 ' + next.bridge.width + ' 米。',
+    }
+  }
   if (gateControls.has(id)) {
     check(world.gate.verified, '请先建造并验收水门')
     const open = id === 'open-gate'
@@ -129,6 +146,29 @@ export function simulate(world, plan, context = {}) {
   const steps = []
   for (const [index, action] of plan.actions.entries()) {
     const { kind, id } = action
+    if (id === chooseSite) {
+      const request = context.goal || ''
+      const explicit = /(?:^|[^0-9])([0-9]{1,2})\s*号/.exec(request)
+      check(
+        !/不.{0,4}(换址|选址|更换|移动|迁移|改址|换位置)|别.{0,3}(换|动|选)|原地|沿用此处/.test(
+          request,
+        ) &&
+          (explicit ||
+            /选址|选桥址|找.*(?:地方|位置|窄|河段|桥址)|换.*(?:址|位置|河段|地方)|迁址|移到|自选|择址|选.*(?:位置|河段|窄|地方)|[一二三四五六七八九十]+号/.test(
+              request,
+            )),
+        '尚未授权改变桥址，请沿用当前地点或询问玩家',
+      )
+      if (explicit)
+        check(
+          Number(explicit[1]) === action.options.station + 1,
+          '选中的位置与玩家指定编号不符，编号从 1 开始',
+        )
+      const out = applyAction(current, action)
+      if (out.world !== current) steps.push({ ...action, result: out.result })
+      current = out.world
+      continue
+    }
     const site = current[kind]
     const options = {}
     for (const flag of flags) options[flag] = action.options?.[flag] ?? site.plan?.[flag] ?? false

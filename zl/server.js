@@ -10,6 +10,7 @@ const files = {
   '/app.js': 'sandbox/app.js',
   '/assistant.js': 'sandbox/assistant.js',
   '/scene.js': 'sandbox/scene.js',
+  '/river.js': 'skill-engine/river.js',
   '/engine.js': 'skill-engine/engine.js',
   '/planner.js': 'skill-engine/planner.js',
   '/icons.js': 'node_modules/lucide/dist/umd/lucide.min.js',

@@ -18,6 +18,7 @@ const examples = [
 ]
 const labels = Object.fromEntries(skills.map((s) => [s.id, s.name]))
 Object.assign(labels, {
+  'select-bridge-site':'选择桥址',
   'open-gate': '打开水门',
   'close-gate': '关闭水门',
   'test-cart': '货车过桥',

@@ -1,24 +1,47 @@
+import { bend, radius, crossing as riverSection, stations } from './river.js'
 import * as T from 'three'
 import { OrbitControls } from '/orbit.js'
 import { passage } from './engine.js'
 
 const { sin, cos, PI, abs, max, min } = Math
 const V = (...a) => new T.Vector3(...a)
-const bend = (z) => 0.88 * cos(z * 0.36) - 0.11 * z + 1
-const radius = (z) =>
-  z < -6
-    ? 3.25 + 0.48 * sin((z + 6) * 0.55)
-    : z < 3
-      ? 3.25 + (z + 6) / 9
-      : 4.25 + 0.36 * sin((z - 3) * 0.54)
 const bank = (z, sign) => bend(z) + sign * radius(z)
-const sites = { bridge: 3, gate: -6 }
+
 const ground = 0.76
 const deckHeight = (plan, t) => 0.99 + (plan?.boat ? 2.41 : 0.46) * (1 - t * t)
 const yard = (kind) => (kind === 'bridge' ? -7.2 : -6)
 const dock = (z) => bank(z, -1) - 1.2
 export function createScene(canvas, markers, select) {
+  const sites = { bridge: 3, gate: -6 }
   const scene = new T.Scene()
+  let onSurvey = null,
+    pickStart
+  const ray = new T.Raycaster(),
+    waterPlane = new T.Plane(V(0, 1, 0), 0)
+  canvas.addEventListener('pointerdown', (e) => {
+    pickStart = [e.clientX, e.clientY]
+  })
+  canvas.addEventListener('click', (e) => {
+    if (!onSurvey || !pickStart || Math.hypot(e.clientX - pickStart[0], e.clientY - pickStart[1]) > 7)
+      return
+    const rect = canvas.getBoundingClientRect()
+    ray.setFromCamera(
+      new T.Vector2(
+        (2 * (e.clientX - rect.left)) / rect.width - 1,
+        1 - (2 * (e.clientY - rect.top)) / rect.height,
+      ),
+      camera,
+    )
+    const point = ray.ray.intersectPlane(waterPlane, V())
+    if (
+      !point ||
+      Math.abs(point.x - bend(point.z)) > radius(point.z) + 0.25 ||
+      point.z < -2.5 ||
+      point.z >= 8.5
+    )
+      return onSurvey(null)
+    onSurvey(Math.round(point.z + 2))
+  })
   const camera = new T.PerspectiveCamera(34, 1, 0.2, 150)
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false })
   renderer.setPixelRatio(Math.min(1.8, devicePixelRatio))
@@ -140,7 +163,7 @@ export function createScene(canvas, markers, select) {
     for (let i = 0; i < 250; i++) {
       const z = rnd() * 68 - 39,
         x = bank(z, sign)
-      if (abs(z - 3) < 1.6 || abs(z + 6) < 1.4) continue
+      if ((z > -3.9 && z < 9.9) || abs(z + 6) < 1.4) continue
       const r = 0.15 + rnd() ** 3 * 1.2
       orb(pick(rocks), x + sign * (rnd() - 0.65), 0.18, z, r * 1.5, r, r * 1.5, rnd() * 3, rnd())
       if (i % 4 === 0) box('#cbf6e4', x - sign * (0.38 + rnd() * 0.5), 0.005, z, 0.07, 0.01, 1.3, 0.12)
@@ -283,7 +306,7 @@ export function createScene(canvas, markers, select) {
     [-6, -7, 3.2],
     [10, -8, 4.3],
     [9, -9, 3],
-    [-6, 7, 4],
+    [-7.1, 7, 3.4],
     [8, 7.5, 3.5],
     [13, 6, 4],
     [-14, 7, 5],
@@ -321,8 +344,6 @@ export function createScene(canvas, markers, select) {
   farm(10, -0.92)
   farm(-10, 7.3)
   for (const [x, z] of [
-    [-4.35, 2],
-    [6.85, 4.5],
     [-3.9, -6],
     [7, -5],
   ]) {
@@ -370,6 +391,7 @@ export function createScene(canvas, markers, select) {
     clearCue()
     previous = current
     current = w
+    sites.bridge = riverSection(w.station ?? 5).z
     clear(build)
     clear(gateLeaf)
     clear(cargo)
@@ -412,6 +434,23 @@ export function createScene(canvas, markers, select) {
         p = s.plan
       const bridge = kind === 'bridge',
         width = p?.cart ? 3.2 : 2.05
+      if (bridge) {
+        for (const sign of [-1, 1]) {
+          const a = x + sign * (r + 1.28),
+            b = z + sign * (width / 2 + 0.47)
+          box('#673b21', a, 1.92, b, 0.115, 2.34, 0.115)
+          box('#eabf74', a, 3.12, b, 0.76, 0.09, 0.1)
+          box('#d65824', a, 2.63, b, 0.59, 0.87, 0.08)
+          box('#ffe2a4', a, 2.68, b, 0.26, 0.26, 0.098, 0, 0, 0.78)
+          if (s.dug && z !== 3) {
+            const n = Math.abs(z - 3) * 6
+            for (let i = 0; i <= n; i++) {
+              const bz = z + ((3 - z) * i) / n
+              post('#dfbf7b', bank(bz, sign) + sign * 1.35, 0.777, bz, 1.85, 0.022, 1.69, 0.08 * i)
+            }
+          }
+        }
+      }
       for (const d of [-1, 1]) {
         const a = x + d * (r + 0.43)
         if (s.dug) box('#825334', a, 0.78, z, 1.35, 0.043, bridge ? width + 0.54 : 1.85)
@@ -584,12 +623,30 @@ export function createScene(canvas, markers, select) {
       for (const d of [-1, 1]) halo(x + d * (r + 0.42), z, 1.04, color, y)
     }
     let duration = 1500
-    if (id === 'observe-world') {
+    if (id === 'survey-site') {
+      duration = Infinity
+      for (const row of stations) {
+        const selected = row.z === z
+        const half = radius(row.z)
+        box(
+          selected ? gold : mint,
+          bend(row.z),
+          selected ? 0.46 : 0.09,
+          row.z,
+          half * 2,
+          0.04,
+          selected ? 0.18 : 0.048,
+        )
+        for (const d of [-1, 1])
+          halo(bend(row.z) + half * d, row.z, selected ? 0.98 : 0.42, selected ? gold : mint)
+      }
+      anchors(gold)
+    } else if (id === 'observe-world') {
       for (const site of Object.values(sites)) {
         halo(bend(site), site, 1.7, mint, 0.6)
         halo(bend(site), site, 2.4, white, 0.6)
       }
-    } else if (id === 'analyze-terrain') {
+    } else if (id === 'analyze-terrain' || id === 'select-bridge-site') {
       anchors(mint)
       box(white, x, 1.18, z, r * 2, 0.05, 0.08)
       const ticks = current[kind].width
@@ -711,10 +768,12 @@ export function createScene(canvas, markers, select) {
       const v = (t - trial) / 3800 - 1
       const height = current.bridge.plan.boat ? 2.41 : 0.46
       const y = 1.1 + height * (1 - v * v)
-      traveler.position.set(bend(3) + 5.1 * v, y + abs(sin(t * 0.009)) * 0.11, 3)
-      cart.position.set(bend(3) + 5.1 * v, y, 3)
-      cart.rotation.z = Math.atan((-height * 2 * v) / 5.1)
-      const z = -v * 10
+      const center = sites.bridge,
+        half = radius(center) + 0.81
+      traveler.position.set(bend(center) + half * v, y + abs(sin(t * 0.009)) * 0.11, center)
+      cart.position.set(bend(center) + half * v, y, center)
+      cart.rotation.z = Math.atan((-height * 2 * v) / half)
+      const z = 1 - v * 12
       boat.position.set(bend(z), 0.06 + sin(t * 0.004) * 0.033, z)
       boat.rotation.y = Math.atan(-0.11 - 0.3168 * sin(z * 0.36))
     }
@@ -735,6 +794,9 @@ export function createScene(canvas, markers, select) {
   return {
     update,
     cue,
+    survey: (callback) => {
+      onSurvey = callback
+    },
     home,
     zoom: (f) => {
       camera.position.sub(controls.target).multiplyScalar(f).add(controls.target)

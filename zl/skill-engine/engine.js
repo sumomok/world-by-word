@@ -1,3 +1,4 @@
+import { defaultStation, crossing, stationTitle } from './river.js'
 // All simulation state is JSON. No dependency on the UI, renderer or a model provider.
 const site = (width) => ({
   width,
@@ -19,7 +20,8 @@ export const initial = () => ({
   salvage: 8,
   stone: 16,
   observed: false,
-  bridge: site(8),
+  station: defaultStation,
+  bridge: site(crossing(defaultStation).width),
   gate: site(6),
   opened: false,
 })
@@ -42,6 +44,21 @@ export function design(kind, s, options) {
     clearance: boat ? 3 : 1,
   }
 }
+export function relocate(world, station) {
+  const section = crossing(station)
+  if (station === world.station) return world
+  const s = world.bridge
+  requireThat(
+    !s.placed && !s.dug && !s.stock && !s.delivered && !s.built,
+    '此处已备料或开挖，请先手动回收桥梁工地。',
+  )
+  return { ...world, station, bridge: site(section.width), revision: world.revision + 1 }
+}
+export function validateStation(world) {
+  const station = world.station ?? defaultStation
+  requireThat(world.bridge.width === crossing(station).width, '桥址与实测跨度不匹配')
+  return { ...world, station }
+}
 const registry = []
 function register(id, name, hint, run) {
   registry.push({ id, name, hint, run })
@@ -53,9 +70,10 @@ register('observe-world', '观察世界', '查看两岸、河水与工地现状'
     (w.gate.built ? (w.opened ? '水门已开启。' : '水门正拦水。') : '河水畅通。')
   )
 })
-register('analyze-terrain', '分析地形', '测量当前工地的跨度与岸高', ({ s, kind }) => {
+register('analyze-terrain', '分析地形', '测量当前工地的跨度与岸高', ({ w, s, kind }) => {
   s.terrain = true
   return (
+    (kind === 'bridge' ? stationTitle(w.station) + '，' : '') +
     '河宽 ' +
     s.width +
     ' 米，' +

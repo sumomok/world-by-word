@@ -853,3 +853,51 @@ form #mode svg {
     z-index: 4;
   }
 }
+#survey {
+  padding: 14px 18px;
+}
+#surveyHint {
+  font-size: 13px;
+  margin: 9px 0;
+  color: #576b60;
+}
+#survey label {
+  gap: 13px;
+  font-size: 13px;
+  font-weight: 600;
+}
+#survey input {
+  margin: 0;
+  height: 32px;
+  accent-color: var(--green);
+  cursor: ew-resize;
+}
+#measure {
+  white-space: pre-line;
+  line-height: 1.7;
+  font-size: 13px;
+}
+#useSite {
+  width: auto;
+  min-width: 88px;
+  color: white;
+  background: var(--green);
+  height: 39px;
+}
+#useSite:hover {
+  background: #2b8164;
+}
+#survey .line:last-child {
+  margin-top: 10px;
+}
+body:has(#survey:not([hidden])) :is(.marker, #shortcuts, #dock form, #library, #assistant) {
+  display: none;
+}
+body:has(#survey:not([hidden])) canvas {
+  cursor: crosshair;
+}
+@media (max-width: 810px) {
+  body:has(#survey:not([hidden])) .view {
+    bottom: 225px;
+  }
+}

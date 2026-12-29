@@ -10,7 +10,21 @@ import {
   progress,
   controls,
 } from './assistant.js'
-import { initial, passage, names, skills, parse, sequence, dismantle, toggle, title } from './engine.js'
+import { crossing, stationTitle } from './river.js'
+import {
+  validateStation,
+  relocate,
+  design,
+  initial,
+  passage,
+  names,
+  skills,
+  parse,
+  sequence,
+  dismantle,
+  toggle,
+  title,
+} from './engine.js'
 import { createScene } from './scene.js'
 const $ = (id) => document.getElementById(id)
 const icon = (name) => '<i data-lucide="' + name + '"></i>'
@@ -18,7 +32,10 @@ const storageKey = 'wbw-valley-v1'
 let state = { w: initial(), kind: 'bridge', history: [] }
 try {
   const saved = localStorage.getItem(storageKey)
-  if (saved) state = JSON.parse(saved)
+  if (saved) {
+    const old = JSON.parse(saved)
+    state = { ...old, w: validateStation(old.w) }
+  }
 } catch {}
 function preferences(kind) {
   return state.pending?.[kind] || state.w[kind].plan || {}
@@ -113,6 +130,7 @@ function stopTimer() {
   document.querySelectorAll('.grid .active').forEach((b) => b.classList.remove('active'))
 }
 function cancel() {
+  endSurvey()
   scene?.cue(null)
   requesting?.abort()
   requesting = null
@@ -151,10 +169,71 @@ function button(sym, label, action) {
   b.onclick = action
   $('shortcuts').append(b)
 }
+function endSurvey() {
+  if ($('survey').hidden) return
+  $('survey').hidden = true
+  $('location').oninput = null
+  scene?.survey(null)
+  refresh()
+}
+function beginSurvey() {
+  if (job || requesting || preview) return
+  cancel()
+  const bar = $('location')
+  $('survey').hidden = false
+  $('report').hidden = true
+  if (mobile()) {
+    collapse(true)
+    expand(false)
+  }
+  function measure(i) {
+    if (i === null) {
+      $('surveyHint').textContent = '请点河道内的青色测线，或拖动滑块。'
+      return
+    }
+    const candidate = relocate(state.w, i)
+    bar.value = i
+    const row = crossing(i)
+    $('surveyName').textContent = stationTitle(i)
+    $('surveyHint').textContent =
+      '点击河面测线或拖动滑块选址。' +
+      (i !== state.w.station && state.w.bridge.plan ? '换址将清除原桥图。' : '')
+    const cost = design('bridge', candidate.bridge, {})
+    $('measure').textContent =
+      '跨度 ' +
+      row.width +
+      ' 米 · 两岸绕行 ' +
+      row.detour +
+      ' 米\n人行桥需 ' +
+      cost.wood +
+      ' 木，通船高桥需 ' +
+      (cost.wood + 2) +
+      ' 木'
+    scene?.update(candidate)
+    scene?.cue('survey-site', 'bridge')
+  }
+  scene?.survey(measure)
+  bar.oninput = () => measure(bar.valueAsNumber)
+  measure(state.w.station)
+  $('useSite').onclick = () => {
+    const i = bar.valueAsNumber
+    if (i !== state.w.station && state.pending) delete state.pending.bridge
+    state.w = relocate(state.w, i)
+    state.kind = 'bridge'
+    endSurvey()
+    start('bridge', 'analyze-terrain')
+  }
+}
+$('endSurvey').onclick = endSurvey
+window.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') endSurvey()
+})
 function shortcuts() {
   $('shortcuts').replaceChildren()
   if (!job && !requesting && !preview) {
     const { w, kind } = state
+    if (!w.bridge.dug && !w.bridge.stock && !w.bridge.delivered && !w.bridge.placed)
+      button('map-pin', '勘测桥址', beginSurvey)
     if (!w.bridge.verified)
       button('construction', w.bridge.plan ? '继续造桥' : '建一座木桥', () =>
         start('bridge', 'build-bridge', preferences('bridge')),
@@ -220,7 +299,7 @@ function refresh() {
           ? '水门 · 放水'
           : '水门 · 蓄水'
       : k === 'bridge'
-        ? '桥梁工地'
+        ? '桥址 · ' + w.bridge.width + ' 米'
         : '水门工地'
   }
   scene?.update(w)
@@ -331,7 +410,7 @@ async function ask(goal, feedback = '', limit = 2) {
     if (requesting !== controller) return
     if (!res.ok) throw new Error(data.error || '服务暂不可用')
     if (state.w.revision !== data.revision) throw new Error('河谷已经改变，请重新规划。')
-    const { world, steps } = simulate(state.w, data.plan, { protect: data.protect })
+    const { world, steps } = simulate(state.w, data.plan, { goal, protect: data.protect })
     const summary = data.plan.summary
     state.dialog = [...(state.dialog || []), { user: goal, reply: summary }].slice(-3)
     save()
@@ -416,7 +495,8 @@ function advance() {
   state.kind = kind
   state.w = outcome.world
   task.revision = state.w.revision
-  if (id === 'plan-construction' && state.pending) delete state.pending[kind]
+  if ((id === 'plan-construction' || id === 'select-bridge-site') && state.pending)
+    delete state.pending[kind]
   task.done++
   remember(names[kind] + ' / ' + label, outcome.result)
   const done = task.done === task.total
