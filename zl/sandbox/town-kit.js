@@ -6,6 +6,7 @@ import { buildTechModel } from './tech-models.js'
 import { finishModel } from './town-surfaces.js'
 import { rigModel, motionClip } from './town-motion.js'
 import { packVertices } from './town-packing.js'
+import { roofParts, craftRoof } from './town-roofs.js'
 import { architecturalParts, craftPart } from './town-parts.js'
 import { cutBox } from './town-bevel.js'
 
@@ -50,6 +51,8 @@ function shape(type, style) {
 }
 const factories = { storybook: buildModel, tech: buildTechModel, real: buildRealModel }
 function inferFinish(shape, style, y, h) {
+  if (roofParts.includes(shape))
+    return style === 'tech' ? 'paint' : shape === 'ribDome' ? 'ceramic' : 'tile'
   if (architecturalParts.includes(shape)) {
     if (style === 'tech') return shape === 'door' ? 'paint' : 'metal'
     return shape === 'arch' || shape === 'stairs' ? 'stone' : 'wood'
@@ -69,8 +72,13 @@ export function modelFor(theme, building) {
   const g = building.replace ? new T.Group() : factories[style](theme, building)
   const batches = {}
   for (const [kind, paint, x, y, z, w, h, d, finish, degrees = 0] of building.parts ?? []) {
-    const crafted = architecturalParts.includes(kind)
-    const source = crafted ? craftPart(kind, style, w / 100, h / 100, d / 100) : shape(kind, style)
+    const builder = architecturalParts.includes(kind)
+      ? craftPart
+      : roofParts.includes(kind)
+        ? craftRoof
+        : null
+    const crafted = !!builder
+    const source = builder ? builder(kind, style, w / 100, h / 100, d / 100) : shape(kind, style)
     if (!crafted) source.scale(w / 100, h / 100, d / 100)
     if (degrees) source.rotateY((degrees * Math.PI) / 180)
     source.translate(x / 100, (y + h / 2) / 100, z / 100)

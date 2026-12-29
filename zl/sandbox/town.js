@@ -18,6 +18,7 @@ import { modelFor, placedModels, exportGLB } from './town-kit.js'
 import { setEnvironment } from './town-surfaces.js'
 import { openStudio } from './town-studio.js'
 import { createTownScene } from './town-scene.js'
+import { services, serviceFor, streetLayout } from './town-routes.js'
 import { times } from './town-lighting.js'
 
 const $ = (id) => document.getElementById(id)
@@ -148,7 +149,9 @@ let town,
   category,
   preview,
   controller,
-  trace = false
+  trace = false,
+  pinned = null,
+  service = null
 function saved(t) {
   town = t
   if (cache.has(t.id)) return cache.get(t.id)
@@ -168,8 +171,10 @@ function setTown(t) {
   plan = saved(t)
   cache.set(t.id, plan)
   if (!histories.has(t.id)) histories.set(t.id, [])
+  pinned = null
   focus = pick = preview = null
   trace = false
+  service = null
   category = t.buildings[0].category
   document.body.dataset.theme = t.id
   document.querySelector('h1').textContent = t.name
@@ -204,6 +209,7 @@ function commit(value, remember = true) {
   } catch {
     $('saveState').textContent = '仅本页保留'
   }
+  pinned = null
   focus = pick = preview = null
   feedback('')
   render()
@@ -238,7 +244,14 @@ $('undo').onclick = () => {
   const prev = histories.get(town.id).pop()
   if (prev) commit(prev, false)
 }
-$('home').onclick = () => scene.home()
+function leaveLink() {
+  if (pinned) {
+    pinned = null
+    render()
+  }
+  scene.home()
+}
+$('home').onclick = leaveLink
 $('plus').onclick = () => scene.zoom(1.22)
 $('minus').onclick = () => scene.zoom(1 / 1.22)
 $('locate').onclick = () => {
@@ -268,6 +281,11 @@ towns.forEach((t, i) => {
   $('themes').append(b)
 })
 function openTab(next) {
+  if (pinned) {
+    pinned = null
+    scene.home()
+  }
+  if (next !== 'links') service = null
   tab = next
   for (const b of document.querySelectorAll('[data-tab]')) {
     const on = b.dataset.tab === tab
@@ -284,10 +302,15 @@ for (const b of document.querySelectorAll('[data-tab]'))
     openTab(b.dataset.tab)
   }
 $('effects').onclick = () => {
-  trace = !trace
+  if (pinned) {
+    pinned = null
+    scene.home()
+    trace = true
+  } else trace = !trace
   render()
 }
 function choose(x, z) {
+  pinned = null
   if (preview) {
     const spot = preview.plan.buildings.find((b) => b.x === x && b.z === z)
     if (spot) {
@@ -314,7 +337,8 @@ function stats(result) {
     $('stats').append(div)
   })
   $('effects').querySelector('span').textContent = result.active.length + ' 联动'
-  $('effects').classList.toggle('active', trace)
+  $('effects').classList.toggle('active', trace || !!pinned)
+  $('effects').setAttribute('aria-pressed', String(trace || !!pinned))
   $('effects').title = '切换联动连线'
 }
 function pills(values) {
@@ -371,24 +395,20 @@ function thumbnail(b, cache = true) {
 function linkCard(link, result) {
   const active = result.active.find((a) => a.link === link)
   const card = el('div', undefined, 'link' + (active ? '' : ' inactive'))
+  card.dataset.service = serviceFor(link.bonus)
+  card.classList.toggle('pinned', pinned === link)
+  card.style.setProperty('--service', services[card.dataset.service].color)
   const head = el('div', undefined, 'detail')
   head.append(el('h3', link.name), el('small', active ? '已联动' : '未联动'))
   const detail = el('div', undefined, 'detail')
   detail.append(
     pills(link.bonus),
-    button(active ? '定位' : '试排', () => {
+    button(active ? (pinned === link ? '全景' : '定位') : '试排', () => {
       if (active) {
-        const cell = active.cells[0]
-        if (preview) {
-          preview.spot = preview.plan.buildings.find((b) => same(b, cell))
-          trace = false
-        } else {
-          trace = true
-          focus = cell
-          pick = null
-        }
+        if (pinned === link) return leaveLink()
+        pinned = link
+        trace = false
         render()
-        if (preview) scene.inspect(cell)
       } else {
         try {
           review(arrangeLink(plan, link.name, focus), link.name)
@@ -453,6 +473,10 @@ function catalog(result) {
     info.append(linkCard(link, result))
 }
 function review(value, label, exhibition = false) {
+  if (pinned) {
+    pinned = null
+    scene.home()
+  }
   const checked = readPlan(value, town.id)
   const result = evaluateTown(town, checked.buildings)
   const before = evaluateTown(town, plan.buildings)
@@ -482,13 +506,16 @@ function render() {
   const base = preview?.plan ?? plan
   const visible = target ? mergePlan(plan, { ...plan, buildings: [target] }) : base
   const result = evaluateTown(town, visible.buildings)
-  const lines = []
-  for (const { cells } of result.active) {
-    if (!trace && !cells.some((p) => same(p, focus) || same(p, preview?.spot))) continue
-    for (const [i, a] of cells.entries())
-      for (const b of cells.slice(i + 1))
-        if (Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z)) === 1) lines.push([a, b])
-  }
+  const featured = result.active.find((entry) => entry.link === pinned)
+  if (!featured) pinned = null
+  const streets = streetLayout(result.active)
+  const subset = result.active.filter(({ link, cells }) => {
+    if (pinned) return link === pinned
+    if (service && serviceFor(link.bonus) !== service) return false
+    return trace || cells.some((p) => same(p, focus) || same(p, preview?.spot))
+  })
+  const lines = subset.length === result.active.length ? streets.paths : streetLayout(subset).paths
+  actions(here, visible, result)
   scene.update(
     town.id,
     placedModels(town, { ...base, style: activeLook() }),
@@ -496,22 +523,44 @@ function render() {
     lines,
     activeLook(),
     phase,
+    streets.sites,
+    featured?.cells,
   )
   stats(result)
   $('single').disabled = !here || !!preview
   if ($('single').disabled) $('single').checked = false
   $('undo').disabled = !histories.get(town.id).length || !!preview
   $('locate').disabled = !!preview
-  actions(here, visible, result)
   if (tab === 'catalog') catalog(result)
   if (tab === 'links') {
     const root = $('links')
+    const legend = el('div', undefined, 'serviceLegend')
+    for (const [type, { metric, color }] of Object.entries(services)) {
+      const btn = button(metric, () => {
+        if (pinned) {
+          pinned = null
+          scene.home()
+        }
+        service = service === type ? null : type
+        trace = !!service
+        render()
+      })
+      btn.setAttribute('aria-pressed', String(service === type))
+      btn.style.setProperty('--service', color)
+      const n = result.active.filter((e) => serviceFor(e.link.bonus) === type).length
+      btn.append(el('span', String(n)))
+      btn.title = metric + '类已激活 ' + n + ' 项，点击筛选'
+      legend.append(btn)
+    }
     root.replaceChildren(
       el('h2', '联动 ' + result.active.length + ' / ' + town.links.length),
       button('预览全部 24 座建筑与 21 项联动', exhibit, 'primary'),
-      el('p', '相邻八格可连通，同一种效果只算一次。试排优先利用现有建筑，保留已有布局。'),
+      el('p', '按主要收益筛选。点「定位」同屏看参与建筑，再点「全景」返回。'),
+      legend,
+      el('small', '相邻八格可连通，同一种效果只计一次。试排会保留已有建筑。'),
     )
-    for (const link of town.links) root.append(linkCard(link, result))
+    for (const link of town.links)
+      if (!service || serviceFor(link.bonus) === service) root.append(linkCard(link, result))
   }
   icons()
 }
@@ -530,11 +579,32 @@ function actions(here, visible, result) {
     bar.append(box)
   }
   const clear = button('取消', () => {
+    if (pinned) {
+      pinned = null
+      scene.home()
+    }
     pick = focus = preview = null
     feedback('')
     render()
   })
-  bar.classList.toggle('idle', !preview && !pick && !focus)
+  bar.classList.toggle('idle', !preview && !pick && !focus && !pinned)
+  if (pinned) {
+    const entry = result.active.find((a) => a.link === pinned)
+    const values = Object.entries(pinned.bonus)
+      .map(([k, n]) => k + (n >= 0 ? '+' : '') + n)
+      .join(' · ')
+    describe(
+      pinned.name + ' · ' + values,
+      entry.cells.map((c) => address(c) + ' ' + nameOf(c.id)).join(' + '),
+    )
+    bar.append(button('返回全景', leaveLink))
+    if (preview)
+      bar.append(
+        clear,
+        button('应用图纸', () => commit(preview.plan), 'primary'),
+      )
+    return
+  }
   if (preview) {
     describe(
       preview.label + ' · ' + (preview.spot ? nameOf(preview.spot.id) : looks[activeLook()]),

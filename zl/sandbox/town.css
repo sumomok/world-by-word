@@ -978,3 +978,56 @@ body[data-phase='night'] #daylight button[data-phase='night'][aria-pressed='true
     gap: 5px;
   }
 }
+
+.serviceLegend {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  margin-block: 7px;
+}
+.serviceLegend button {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--ink);
+  padding: 7px 2px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.serviceLegend button[aria-pressed='true'] {
+  background: var(--ink);
+  color: white;
+}
+.serviceLegend button span {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.serviceLegend button::before,
+.link h3::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  display: inline-block;
+  border-radius: 50%;
+  background: var(--service);
+  box-shadow: 0 0 0 1px #143f3754;
+}
+.link h3::before {
+  margin-right: 8px;
+  vertical-align: 2px;
+}
+.link.inactive h3::before {
+  box-shadow:
+    inset 0 0 0 2px var(--service),
+    0 0 0 1px #143f371f;
+  background: var(--paper);
+}
+.link.pinned {
+  background: #e9f1e8;
+  border-radius: 12px;
+  padding-inline: 11px;
+}
+.link.pinned .detail button {
+  background: var(--ink);
+  color: white;
+}

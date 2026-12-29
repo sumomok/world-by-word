@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { alleyModels } from './town-alleys.js'
+import { routeOverlay } from './town-traces.js'
 import { OrbitControls } from './orbit.js'
 import { horizon, terrainFor } from './town-terrain.js'
 import { setEnvironment } from './town-surfaces.js'
@@ -487,49 +489,6 @@ function marker(color, opacity) {
   return group
 }
 
-// Show only the gap between neighbouring plots. Links are independent of the
-// model geometry and do not change the raycast target or obscure its roof.
-function linkPaths(lines) {
-  const group = new T.Group()
-  const seen = new Set()
-  const mat = (color, opacity) =>
-    new T.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false })
-  const ink = mat('#095348', 0.95),
-    glow = mat('#ffef9a', 1)
-  const line = new T.BoxGeometry(1, 1, 1)
-  const node = new T.SphereGeometry(0.113, 10, 6)
-  for (const [a, b] of lines) {
-    const signature = [key(a.x, a.z), key(b.x, b.z)].sort().join(':')
-    if (seen.has(signature)) continue
-    seen.add(signature)
-    const x = (centre(a.x) + centre(b.x)) / 2,
-      z = (centre(a.z) + centre(b.z)) / 2
-    const dx = a.x - b.x,
-      dz = a.z - b.z
-    const angle = Math.atan2(dz, dx)
-    const span = 0.95 * Math.hypot(dx, dz)
-    for (const m of [ink, glow]) {
-      const mesh = new T.Mesh(line, m)
-      mesh.scale.set(span, 0.04, m === ink ? 0.255 : 0.105)
-      mesh.position.set(x, 0.26, z)
-      mesh.rotation.y = -angle
-      mesh.renderOrder = m === ink ? 2 : 3
-      group.add(mesh)
-    }
-    for (const side of [-1, 1]) {
-      const dot = new T.Mesh(node, glow)
-      dot.position.set(x + side * 0.475 * dx, 0.26, z + side * 0.475 * dz)
-      dot.renderOrder = 4
-      const ring = dot.clone()
-      ring.material = ink
-      ring.scale.setScalar(1.55)
-      ring.renderOrder = 2
-      group.add(ring, dot)
-    }
-  }
-  return group
-}
-
 // A soft material-independent contact patch beneath each footprint adds the
 // indirect shade missing from a directional shadow, even on overcast sites.
 function contactShadows() {
@@ -624,6 +583,7 @@ export function createTownScene(canvas, makeModel, onCell) {
   scene.add(reflected.mesh, ...local.lights)
   scene.add(sun, ambient, rimLight, contact, focusMark, hoverMark)
   const plots = new Map()
+  let linkKey, groupSites, groupKey, groupCells, alleyKey, alleys
   let theme, terrain, links, ghost, look, clearEnvironment, inspecting, phase, ghostSources
   function lightBoard(style, changed) {
     const palette = palettes[theme]
@@ -687,20 +647,19 @@ export function createTownScene(canvas, makeModel, onCell) {
     if (disposed || frame) return
     frame = requestAnimationFrame(() => {
       frame = 0
-      if (inspecting) {
+      if (inspecting || groupSites) {
         const along = camera.position.clone().sub(controls.target).normalize()
         const flat = Math.hypot(along.x, along.z)
         const blocks = (x, z, h) => {
-          const dx = x - controls.target.x,
-            dz = z - controls.target.z
-          const depth = (dx * along.x + dz * along.z) / flat
-          const side = (dx * along.z - dz * along.x) / flat
-          return (
-            camera.zoom > 3.25 &&
-            depth > 0.95 &&
-            Math.abs(side) < 1.75 &&
-            h > (depth * along.y) / flat + 0.04
-          )
+          if (groupSites?.some((p) => p.x === x && p.z === z)) return false
+          if (camera.zoom < (groupSites ? 1.9 : 3.25)) return false
+          return (groupSites ?? [controls.target]).some((target) => {
+            const dx = x - target.x,
+              dz = z - target.z
+            const depth = (dx * along.x + dz * along.z) / flat
+            const side = (dx * along.z - dz * along.x) / flat
+            return depth > 0.95 && Math.abs(side) < 1.75 && h > (depth * along.y) / flat + 0.04
+          })
         }
         terrain?.userData.sightline?.(blocks)
         for (const { model, bounds } of plots.values()) {
@@ -711,7 +670,8 @@ export function createTownScene(canvas, makeModel, onCell) {
       // Keep the connection strokes thin at inspection scale. The anchors
       // stay in metres, only the stroke and terminal diameter compensate.
       const thickness = Math.min(1, 1.55 / camera.zoom)
-      for (const overlay of [focusMark, hoverMark, links]) {
+      links?.userData.fit?.(camera.zoom)
+      for (const overlay of [focusMark, hoverMark]) {
         if (!overlay?.visible) continue
         for (const obj of overlay.children) {
           if (!obj.renderOrder) continue
@@ -734,7 +694,8 @@ export function createTownScene(canvas, makeModel, onCell) {
     })
   }
   function endInspect() {
-    if (!inspecting) return
+    if (!inspecting && !groupSites) return
+    groupSites = groupKey = groupCells = undefined
     inspecting = undefined
     terrain?.userData.sightline?.()
     for (const { model } of plots.values()) obscure(model, false)
@@ -775,6 +736,79 @@ export function createTownScene(canvas, makeModel, onCell) {
     controls.update()
     draw()
   }
+  // Select a bearing that separates the linked facades horizontally.
+  // Fit in camera space, so rows and columns get the same visible margin.
+  function frameGroup(cells) {
+    endInspect()
+    groupCells = cells
+    groupSites = cells.map((p) => V(centre(p.x), 0, centre(p.z)))
+    const bounds = new T.Box3()
+    for (const p of cells) {
+      const m =
+        ghost?.userData.plot.x === p.x && ghost.userData.plot.z === p.z
+          ? ghost
+          : plots.get(key(p.x, p.z))?.model
+      if (m) bounds.expandByObject(m, true)
+    }
+    if (bounds.isEmpty()) {
+      endInspect()
+      return
+    }
+    const center = bounds.getCenter(V())
+    let yaw = 0.25,
+      best = -Infinity
+    for (let i = -12; i < 12; i++) {
+      const a = (i * PI) / 12
+      const offsets = groupSites.map((p) => p.x * cos(a) - p.z * sin(a)).sort((x, y) => x - y)
+      let gap = Infinity
+      for (let j = 1; j < offsets.length; j++) gap = Math.min(gap, offsets[j] - offsets[j - 1])
+      const score = gap + 0.21 * cos(a - 0.33)
+      if (score > best) {
+        yaw = a
+        best = score
+      }
+    }
+    const pitch = best < 2.6 ? 0.84 : 0.64
+    controls.target.copy(center)
+    camera.position
+      .copy(center)
+      .addScaledVector(V(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)), 44)
+    controls.update()
+    camera.updateMatrixWorld()
+    const size = V()
+    const projected = new T.Box3()
+    for (const p of cells) {
+      const obj =
+        ghost?.userData.plot.x === p.x && ghost.userData.plot.z === p.z
+          ? ghost
+          : plots.get(key(p.x, p.z))?.model
+      if (obj)
+        projected.union(new T.Box3().setFromObject(obj, true).applyMatrix4(camera.matrixWorldInverse))
+    }
+    projected.getSize(size)
+    const middle = projected.getCenter(V()).applyMatrix4(camera.matrixWorld).sub(center)
+    camera.position.add(middle)
+    controls.target.add(middle)
+    // On a phone the action bar may wrap into three rows. Fit between
+    // the actual HUD edges and offset the aim, not just the magnification.
+    const rect = canvas.getBoundingClientRect()
+    const upper = canvas.parentElement?.querySelector('.top')?.getBoundingClientRect()
+    const lower = canvas.parentElement?.querySelector('#action')?.getBoundingClientRect()
+    const h = Math.max(rect.height, 1)
+    const top = upper ? Math.max(0, upper.bottom - rect.top) : 0
+    const bottom = lower ? Math.max(0, rect.bottom - lower.top) : 0
+    const fill = Math.max(0.25, 1 - (top + bottom) / h)
+    const fitH = ((camera.top - camera.bottom) * Math.min(0.69, fill * 0.91)) / Math.max(3, size.y)
+    const fitW = ((camera.right - camera.left) * (rect.width < 500 ? 0.71 : 0.81)) / Math.max(3, size.x)
+    camera.zoom = T.MathUtils.clamp(Math.min(fitH, fitW), controls.minZoom, controls.maxZoom)
+    const shift = ((camera.top - camera.bottom) * (top - bottom)) / (2 * h * camera.zoom)
+    const offset = V(0, shift, 0).applyQuaternion(camera.quaternion)
+    camera.position.add(offset)
+    controls.target.add(offset)
+    camera.updateProjectionMatrix()
+    controls.update()
+    draw()
+  }
   function zoom(factor) {
     camera.zoom = T.MathUtils.clamp(camera.zoom * factor, controls.minZoom, controls.maxZoom)
     camera.updateProjectionMatrix()
@@ -791,6 +825,11 @@ export function createTownScene(canvas, makeModel, onCell) {
     camera.updateProjectionMatrix()
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2, Math.sqrt(3200000 / (w * h))))
     renderer.setSize(w, h, false)
+    if (groupCells) {
+      const previous = groupKey
+      frameGroup(groupCells)
+      groupKey = previous
+    }
     draw()
   }
   const observer = new ResizeObserver(resize)
@@ -817,7 +856,16 @@ export function createTownScene(canvas, makeModel, onCell) {
     scene.add(model)
     return model
   }
-  function update(themeId, items, focus, lines = [], style = 'storybook', time = 'day') {
+  function update(
+    themeId,
+    items,
+    focus,
+    lines = [],
+    style = 'storybook',
+    time = 'day',
+    sites = [],
+    framed = null,
+  ) {
     if (disposed) return
     const changed = themeId !== theme
     const styleChanged = look !== style
@@ -859,9 +907,21 @@ export function createTownScene(canvas, makeModel, onCell) {
         release(entry.model)
         plots.delete(id)
       }
-    release(links)
-    links = linkPaths(lines)
-    scene.add(links)
+    const sceneryKey = JSON.stringify(sites)
+    if (changed || styleChanged || alleyKey !== sceneryKey) {
+      release(alleys)
+      alleys = alleyModels(theme, style, sites)
+      scene.add(alleys)
+      alleyKey = sceneryKey
+      lightTerrain(alleys, phase)
+    } else if (lightChanged) lightTerrain(alleys, phase)
+    const nextKey = JSON.stringify(lines)
+    if (linkKey !== nextKey) {
+      release(links)
+      links = routeOverlay(lines)
+      scene.add(links)
+      linkKey = nextKey
+    }
     release(ghost)
     ghost = null
     hoverMark.visible = false
@@ -883,6 +943,11 @@ export function createTownScene(canvas, makeModel, onCell) {
       if (obj) inspecting = obj
       else endInspect()
     }
+    const targetKey = framed?.map((p) => key(p.x, p.z)).join('-')
+    if (framed && (groupKey !== targetKey || styleChanged || changed)) {
+      frameGroup(framed)
+      groupKey = targetKey
+    } else if (!framed && groupSites) endInspect()
     reflected.update(plots)
     stampShadows(contact, plots, style)
     renderer.shadowMap.needsUpdate = true

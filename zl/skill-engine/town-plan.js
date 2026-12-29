@@ -38,6 +38,9 @@ export const partCatalog = Object.freeze({
   stairs: ['台阶', '#a6a18e', 162, 54, 114, 'stone'],
   door: ['镶板门', '#8e3925', 101, 184, 16, 'wood'],
   shutter: ['百叶', '#26635b', 96, 132, 13, 'paint'],
+  tiledHip: ['四坡瓦顶', '#265568', 212, 69, 174, 'tile'],
+  tiledGable: ['双坡瓦顶', '#714535', 205, 75, 148, 'tile'],
+  ribDome: ['肋拱穹顶', '#1a7573', 198, 102, 198, 'ceramic'],
   box: ['长方体', '#bb8569', 126, 94, 110, 'plaster'],
   pillar: ['圆柱', '#884c30', 40, 193, 40, 'wood'],
   dome: ['穹顶', '#318881', 171, 96, 171, 'ceramic'],
@@ -265,6 +268,7 @@ export function townPrompt(plan, goal, focus) {
       finishes.join('、') +
       '。window 为夜间透光的室内窗，glass 用于普通玻璃和仪表，glow 用于灯芯或灯带。不写时依风格和构件形状匹配。',
     '精细形状可直接用一件构造。arch 是带拱石和拱脚的通透拱墙，lattice 是镂空格窗，railing 是带立柱的护栏，stairs 是从 +Z 向 -Z 上升的台阶，door 是有把手的镶板门，shutter 是百叶。窗格后可加一片薄的 window 材质，拱洞内不要再填整块实墙。',
+    'tiledHip 四坡瓦顶与 tiledGable 双坡瓦顶沿 X 起脊，ribDome 是分瓣带拱肋的穹顶。主屋面可用精细屋顶，内衬和小附房用基础形状即可，避免重叠同尺寸的顶面。',
     '第 9 项材质后可追加第 10 项绕 Y 轴的转角，整数度 -360..360，默认 0。正面 +Z，90 度朝 +X，-90 朝 -X，180 朝 -Z。在原地旋转后再由整栋 turn 带动。转 90 度时宽深互换。例 ["railing","#875b37",85,80,0,130,43,8,"wood",90]。',
     '双层亭示例 ' + JSON.stringify(examplePlan(town)),
     '本地名录 ' + JSON.stringify(town.buildings.map((b) => [b.id, b.name, b.effect, b.base])),

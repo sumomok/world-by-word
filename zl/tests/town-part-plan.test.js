@@ -13,6 +13,7 @@ import {
   townPrompt,
 } from '../skill-engine/town-plan.js'
 import { modelFor, placedModels } from '../sandbox/town-kit.js'
+import { roofParts } from '../sandbox/town-roofs.js'
 import { architecturalParts } from '../sandbox/town-parts.js'
 
 const diagram = (parts, replace = true) => ({
@@ -29,7 +30,7 @@ const dispose = (g) =>
 
 test('新构件与图册、提示词和旧版图纸共用校验规则', () => {
   const prompt = townPrompt(diagram([block]), '建造带格窗和穿堂拱门的商铺')
-  for (const key of architecturalParts) assert.ok(shapes.includes(key))
+  for (const key of [...architecturalParts, ...roofParts]) assert.ok(shapes.includes(key))
   for (const k of shapes) {
     assert.ok(prompt.includes(k))
     const row = partExample(k)
