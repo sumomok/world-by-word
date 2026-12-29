@@ -127,13 +127,26 @@ node skills/model-town/scripts/model.mjs check skills/model-town/assets/facade-r
 WBW_MODEL_URL=http://127.0.0.1:1234/v1/chat/completions WBW_MODEL_NAME=local-model npm start
 ```
 
-在 `zl/` 运行以下命令获取指令并校验示例。第一条也可用导出的 JSON 路径替换 dune 来指定现场。第二条可在末尾追加原图路径，查看合并后的真实变化。
+在 `zl/` 运行以下命令获取指令并校验示例。第一条也可用导出的 JSON 路径替换 dune 来指定现场。第三条可在末尾追加原图路径，查看合并后的真实变化。
 
 ```sh
 node skills/model-town/scripts/model.mjs prompt dune "设计一组能联动的驼队客舍" real
 node skills/model-town/scripts/model.mjs exhibit sky tech > sky-tech.json
 node skills/model-town/scripts/model.mjs check skills/model-town/assets/oasis.json
 ```
+
+### 独立建模包
+
+在 `zl/` 中运行 `npm run skill`，把生成的 `.runtime/model-town/` 整个目录交给其他助手即可。内置 Three.js、9 张图纸和 12 份场景指令，运行时只需 Node.js 22+。只有文本对话时，把 `prompts/` 中的对应指令交给模型，记得把末尾的示范现场和目标换成实际需求。自有布局可以在沙盘复制包含现场的建模指令。
+
+以下命令在独立包的 `model-town/` 内运行。第一条核对布局，第二条导出带动画的整组建筑。输出文件必须使用新路径。
+
+```sh
+node scripts/model.mjs check assets/motion-river.json
+node scripts/model.mjs glb assets/motion-river.json 水车米坊.glb real --animated
+```
+
+加 `--base 原图.json` 可先合并现场。加 `--plot D4` 可只取合并后指定格的一座建筑。省略 `--animated` 则导出静态初始姿态。回执的 `axes` 是导出动画的轨道数量。图纸保留在本机，指令与模型导出不会调用外部模型。
 
 ## 使用规划助手
 

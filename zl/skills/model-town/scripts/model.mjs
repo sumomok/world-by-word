@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs'
+import { parseArgs } from 'node:util'
+import { readFileSync, writeFileSync } from 'node:fs'
 import {
   readPlan,
   mergePlan,
@@ -29,6 +30,57 @@ try {
     const town = towns.find((t) => t.id === file)
     if (!town) throw Error('请指定 river、dune、snow 或 sky。')
     console.log(JSON.stringify(exhibitionPlan(town, option), null, 2))
+  } else if (mode === 'glb') {
+    const { values, positionals } = parseArgs({
+      args: process.argv.slice(4),
+      allowPositionals: true,
+      options: {
+        animated: { type: 'boolean', default: false },
+        base: { type: 'string' },
+        plot: { type: 'string' },
+      },
+    })
+    const [path, look] = positionals
+    if (!path?.toLowerCase().endsWith('.glb') || positionals.length > 2)
+      throw Error(
+        'glb <图纸.json> <新文件.glb> [storybook|tech|real] [--base 原图.json] [--plot A1] [--animated]',
+      )
+    const patch = load(file)
+    const layout = values.base ? mergePlan(load(values.base), patch) : patch
+    if (look) layout.style = look
+    const plan = readPlan(layout)
+    if (!plan.buildings.length) throw Error('图纸中没有建筑。')
+    if (values.plot !== undefined) {
+      const cell = values.plot.toUpperCase()
+      if (!/^[A-G][1-7]$/.test(cell)) throw Error('坐标范围为 A1 到 G7。')
+      plan.buildings = plan.buildings.filter((b) => 'ABCDEFG'[b.x] + (b.z + 1) === cell)
+      if (!plan.buildings.length) throw Error(cell + ' 地块没有建筑。')
+    }
+    const town = towns.find((t) => t.id === plan.theme)
+    const { glb } = await import('./node-glb.mjs')
+    const bytes = await glb(town, plan, values.animated)
+    const json = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)))
+    try {
+      writeFileSync(path, bytes, { flag: 'wx' })
+    } catch (e) {
+      if (e.code === 'EEXIST') throw Error('输出文件已存在，请提供新路径。')
+      throw e
+    }
+    console.log(
+      JSON.stringify(
+        {
+          path,
+          style: plan.style ?? 'storybook',
+          theme: plan.theme,
+          buildings: plan.buildings.length,
+          axes: json.animations?.[0]?.channels.length ?? 0,
+          textures: json.images?.length ?? 0,
+          bytes: bytes.length,
+        },
+        null,
+        2,
+      ),
+    )
   } else if (mode === 'sweep') {
     const plan = load(file)
     if (option) plan.style = option
@@ -78,7 +130,7 @@ try {
     )
   } else
     throw Error(
-      'prompt <river|dune|snow|sky|existing.json> [goal] [storybook|tech|real] 或 exhibit <river|dune|snow|sky> [storybook|tech|real] 或 parts [形状] 或 check proposed.json [existing.json] 或 sweep proposed.json [storybook|tech|real]',
+      'prompt <river|dune|snow|sky|existing.json> [goal] [storybook|tech|real] 或 exhibit <river|dune|snow|sky> [storybook|tech|real] 或 parts [形状] 或 check proposed.json [existing.json] 或 sweep proposed.json [storybook|tech|real] 或 glb proposed.json new.glb [storybook|tech|real] [--base original.json] [--plot A1] [--animated]',
     )
 } catch (e) {
   console.error(e.message)

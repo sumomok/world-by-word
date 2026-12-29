@@ -147,8 +147,8 @@ export function placedModels(town, plan) {
     },
   }))
 }
-export async function exportGLB(town, plan, { animated = false } = {}) {
-  const { GLTFExporter } = await import('./glb.js')
+export async function exportGLB(town, plan, { animated = false, Exporter } = {}) {
+  const GLTFExporter = Exporter ?? (await import('./glb.js')).GLTFExporter
   const group = new T.Group()
   group.name = town.name
   group.userData = { theme: town.id, style: plan.style ?? 'storybook' }
