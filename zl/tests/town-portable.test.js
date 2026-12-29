@@ -98,6 +98,10 @@ test('独立包在仓库外运行，提示词复用现场规则且不包含服�
   const source = join(dir, '原始布局.json')
   await writeFile(source, JSON.stringify(example))
   const motion = join(root, 'assets/motion-river.json')
+  const fit = cli('fit', motion, 'real')
+  assert.equal(fit.style, 'real')
+  assert.equal(fit.buildings[0].connected, 48)
+  assert.deepEqual(fit.buildings[0].groups, [])
   assert.ok(cli('sweep', motion, 'real').crossings.every((pair) => pair.type === 'water'))
   const out = '组合布局.glb'
   const details = cli('glb', motion, out, 'storybook', '--base', source)

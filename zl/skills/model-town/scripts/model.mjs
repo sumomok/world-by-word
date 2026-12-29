@@ -81,6 +81,26 @@ try {
         2,
       ),
     )
+  } else if (mode === 'fit') {
+    const input = load(file)
+    if (option) input.style = option
+    const plan = readPlan(input)
+    const { assemblyScan } = await import('../../../sandbox/town-clearance.js')
+    const buildings = []
+    const town = towns.find((t) => t.id === plan.theme)
+    for (const _ of assemblyScan(plan, buildings, town)) {
+    }
+    console.log(
+      JSON.stringify(
+        {
+          style: plan.style ?? 'storybook',
+          buildings,
+          note: '按静止姿态检查网格表面与地面的连接，容差 0.01 厘米。同一构件作为整体。groups 为未连到地面的构件组。from 和 to 指最近的两个构件序号，ground 为地面，base 为默认模型。pointsCm 是整栋旋转前的局部坐标，gapCm 为表面间距。完全内嵌和悬浮装饰需人工判断。不判断承重或运动间隙。',
+        },
+        null,
+        2,
+      ),
+    )
   } else if (mode === 'sweep') {
     const plan = load(file)
     if (option) plan.style = option
@@ -130,7 +150,7 @@ try {
     )
   } else
     throw Error(
-      'prompt <river|dune|snow|sky|existing.json> [goal] [storybook|tech|real] 或 exhibit <river|dune|snow|sky> [storybook|tech|real] 或 parts [形状] 或 check proposed.json [existing.json] 或 sweep proposed.json [storybook|tech|real] 或 glb proposed.json new.glb [storybook|tech|real] [--base original.json] [--plot A1] [--animated]',
+      'prompt <river|dune|snow|sky|existing.json> [goal] [storybook|tech|real] 或 exhibit <river|dune|snow|sky> [storybook|tech|real] 或 parts [形状] 或 check proposed.json [existing.json] 或 fit proposed.json [storybook|tech|real] 或 sweep proposed.json [storybook|tech|real] 或 glb proposed.json new.glb [storybook|tech|real] [--base original.json] [--plot A1] [--animated]',
     )
 } catch (e) {
   console.error(e.message)

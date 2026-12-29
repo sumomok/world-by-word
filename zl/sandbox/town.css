@@ -1210,3 +1210,17 @@ body[data-phase='night'] #playScene[aria-pressed='false'] {
 body[data-phase='night'] #photoSize[aria-pressed='true']{
   color: #10342c;
 }
+
+#ai .row:has(#fitParts:not([hidden])) {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#ai .row:has(#fitParts:not([hidden])) button {
+  padding-inline: 6px;
+  flex-basis: auto;
+}
+#body .pairJump {
+  line-height: 1.45;
+  white-space: normal;
+  text-align: left;
+}

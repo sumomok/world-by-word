@@ -163,32 +163,49 @@ export function openStudio({
     for (const btn of find('.sampleLabels').children)
       btn.setAttribute('aria-pressed', String(btn.dataset.style === look))
   }
+  const measuredStyle = look
+  const fit = !!crossing?.pointsCm
   let marked = !!crossing
   $('markPair').onclick = () => {
     const time = $('motionTime').valueAsNumber
     marked = !marked
     update()
-    run(false, time)
+    if (view.movable()) run(false, time)
   }
   function update() {
     $('studyError').hidden = true
     const styles = compare ? ids : [look]
     const specimen = { ...current(), ...part }
-    const show = crossing && part.id === first.id && part.rotors
+    const show =
+      crossing &&
+      part.id === first.id &&
+      (fit
+        ? !compare &&
+          look === measuredStyle &&
+          (part.variant ?? 0) === (data?.variant ?? first.variant ?? 0)
+        : part.rotors)
     $('markPair').hidden = !show
     if (show) {
       const [a, b] = crossing.parts
-      $('markPair').textContent = (marked ? '还原配色' : '标出构件') + ' · ' + a + ' / ' + b
+      $('markPair').textContent = fit
+        ? (marked ? '还原' : '间隙') + ' · ' + crossing.gapCm + ' cm'
+        : (marked ? '还原配色' : '标出构件') + ' · ' + a + ' / ' + b
       $('markPair').setAttribute('aria-pressed', String(marked))
       // Only the specimen receives a temporary paint overlay. The blueprint
       // and GLB continue to use the author's materials and original colours.
       if (marked) {
-        specimen.replace = true
+        specimen.replace = !fit || b !== 'base'
         specimen.emphasis = true
+        if (fit) {
+          specimen.gap = crossing.pointsCm
+          // A contact measurement is valid only in the audited rest pose.
+          delete specimen.rotors
+        }
         specimen.parts = part.parts.map((row, i) => {
           const changed = [...row]
-          changed[1] = i + 1 === a ? '#ff3154' : i + 1 === b ? '#14e7ff' : '#536871'
-          changed[8] = i + 1 === a ? 'glass' : i + 1 === b ? 'paint' : 'plaster'
+          const detached = fit ? crossing.component.includes(i + 1) : i + 1 === a
+          changed[1] = detached ? '#ff3154' : i + 1 === b ? '#14e7ff' : '#536871'
+          changed[8] = detached ? 'glass' : i + 1 === b ? 'paint' : 'plaster'
           return changed
         })
       }
@@ -214,6 +231,9 @@ export function openStudio({
     for (const [i, b] of Array.from($('variants').children).entries())
       b.setAttribute('aria-pressed', String(i === part.variant))
     label()
+    if (show && marked && fit)
+      $('studyInfo').textContent =
+        '第 ' + crossing.from + ' 件 → ' + crossing.targetName + ' · ' + crossing.gapCm + ' cm'
     if (show && view.movable()) run(false, crossing.firstSeconds)
   }
   function select(id) {

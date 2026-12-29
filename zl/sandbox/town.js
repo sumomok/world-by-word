@@ -598,7 +598,8 @@ function render() {
     setMotion(null)
   }
   stats(result)
-  $('probe').hidden = !preview?.audit
+  $('fitParts').hidden = !preview?.audit
+  $('probe').hidden = !preview?.audit?.buildings.some((b) => b.rotors)
   $('single').disabled = !here || !!preview
   if ($('single').disabled) $('single').checked = false
   $('undo').disabled = !histories.get(town.id).length || !!preview
@@ -837,9 +838,10 @@ $('preview').onclick = () => {
     const patch = readPlan($('code').value, town.id)
     review(mergePlan(plan, patch, $('replace').checked), '图纸预览')
     const moving = patch.buildings.find((b) => b.rotors)
-    if (moving) {
+    const item = moving ?? patch.buildings.find((b) => b.parts)
+    if (item) {
       preview.audit = patch
-      preview.spot = preview.plan.buildings.find((b) => same(b, moving))
+      preview.spot = preview.plan.buildings.find((b) => same(b, item))
       render()
     }
     const notes = partNotes(patch)
@@ -875,27 +877,83 @@ $('preview').onclick = () => {
 }
 // Do not start the geometric audit automatically. Large charts can take
 // several frames and closing the dialog should interrupt the work.
+function showFittings(report, plan, message) {
+  const missing = report.flatMap((b) => b.groups.map((g) => ({ ...g, building: b.building })))
+  const count = report.reduce((n, b) => n + b.count, 0)
+  const supported = report.reduce((n, b) => n + b.connected, 0)
+  message.textContent =
+    '检查了 ' +
+    report.length +
+    ' 座建筑。' +
+    supported +
+    ' / ' +
+    count +
+    ' 个构件可沿接触面连到地面。' +
+    (missing.length ? '另有 ' + missing.length + ' 组未接上。' : '')
+  const root = $('body')
+  if (missing.length)
+    root.append(
+      el('small', '点击记录，在展厅里看红色构件到最近支撑面的距离。黄色线段是两表面间的最短连线。'),
+    )
+  for (const issue of missing) {
+    const building = plan.buildings[issue.building - 1]
+    const to = issue.to === 'ground' ? '地面' : issue.to === 'base' ? '原建筑' : '第 ' + issue.to + ' 件'
+    const text = address(building) + ' · 第 ' + issue.from + ' 件 → ' + to + ' · ' + issue.gapCm + ' cm'
+    const action = button(
+      text,
+      () => {
+        $('dialog').close()
+        preview.spot = preview.plan.buildings.find((b) => same(b, building))
+        render()
+        showcase(building.id, false, false, {
+          ...issue,
+          component: issue.parts,
+          parts: [issue.from, issue.to],
+          targetName: to,
+          firstSeconds: 0,
+        })
+      },
+      'pairJump',
+    )
+    action.title =
+      '本组构件序号 ' +
+      issue.parts.join('、') +
+      '。局部坐标（厘米） ' +
+      issue.pointsCm.map((p) => p.join(', ')).join(' → ')
+    root.append(action)
+  }
+  root.append(
+    el(
+      'small',
+      '容差 0.01 厘米，按原始姿态检查，每个构件视作整体。完全包住的零件、悬置装饰和轴承需人工复核。接触不能证明承重，转动时的间隙请另做运转检查。',
+    ),
+  )
+}
 let auditToken = 0
-$('probe').onclick = async () => {
+$('probe').onclick = () => audit(true)
+$('fitParts').onclick = () => audit(false)
+async function audit(motion) {
   const draft = preview
   if (!draft?.audit) return
   const token = ++auditToken
   const plan = { ...draft.audit, style: activeLook() }
-  const message = el('p', '正在比较转动构件的表面…')
+  const message = el('p', motion ? '正在比较转动构件的表面…' : '正在查找构件的接触面…')
   message.setAttribute('role', 'status')
   const progress = el('progress')
-  const entries = plan.buildings.filter((b) => b.rotors)
-  showDialog('运转检查 · ' + looks[plan.style], message, progress)
+  const entries = plan.buildings.filter((b) => (motion ? b.rotors : b.parts))
+  showDialog((motion ? '运转检查 · ' : '装配检查 · ') + looks[plan.style], message, progress)
   const current = () =>
     token === auditToken && preview === draft && $('dialog').open && message.isConnected && !app.hidden
   try {
-    const { motionSweep } = await import('./town-clearance.js')
+    const { motionSweep, assemblyScan } = await import('./town-clearance.js')
     const report = []
+    const steps = motion ? motionSweep(plan, report) : assemblyScan(plan, report, town)
+    const total = motion ? 0 : entries.reduce((sum, b) => sum + 2 * b.parts.length, 0)
     let at = performance.now(),
       n = 0
-    for (const step of motionSweep(plan, report)) {
+    for (const step of steps) {
       if (!current()) return
-      progress.max = step.samples * entries.length
+      progress.max = motion ? step.samples * entries.length : total
       progress.value = ++n
       if (performance.now() - at >= 12) {
         await new Promise((resolve) => requestAnimationFrame(resolve))
@@ -905,6 +963,7 @@ $('probe').onclick = async () => {
     }
     if (!current()) return
     progress.remove()
+    if (!motion) return showFittings(report, plan, message)
     const solid = report.filter((r) => r.type !== 'water')
     const water = report.filter((r) => r.type === 'water')
     message.textContent =

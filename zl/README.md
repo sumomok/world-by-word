@@ -98,7 +98,13 @@ node skills/model-town/scripts/model.mjs parts railing
 node skills/model-town/scripts/model.mjs check skills/model-town/assets/facade-river.json
 ```
 
-网页预览和命令行会提示完全重合的构件，或完整自建模型中与地面分离的一组构件。检查看的是旋转后的外框，无法判断拱洞内是否实际相接，也不计算承载力。加装到默认建筑的部件只检查重合。通过校验后仍建议近看正面、背面和俯视图。
+### 检查悬空构件
+
+校验图纸时先用转向后的外框检查重合与脱离。要看拱洞里的横梁是否架到墙上，预览后点「装配检查」。它会按当前风格查找三角面之间的接触，沿相接的构件追到地面。给已有模型加装构件时，原建筑也视为支撑。
+
+点记录可看见整组悬空的红色构件和最近的支撑面。黄色线段连接两个最近点，标注以厘米为单位。点「还原」恢复外观。换风格后要重新测量，同一张图纸在三种造型下的拱洞大小可能不同。临时颜色和标线不写入图纸或 GLB。
+
+也可运行 `node skills/model-town/scripts/model.mjs fit skills/model-town/assets/facade-dune.json real`。返回的 `groups` 为空表示所有构件在初始姿态都能连到地面。容差为 0.01 厘米。每个构件按一个整体判断，完全包在另一物体内部的零件、设计上悬空的装饰和水面接触需要人工复核。接触不代表结构能承重。
 
 ### 自定义机械
 

@@ -83,7 +83,9 @@ function intersects(a, b, pa, pb, budget) {
 }
 
 function partMesh(row, style, theme) {
-  const model = modelFor(theme, { style, replace: true, parts: [row] })
+  return modelTree(modelFor(theme, { style, replace: true, parts: [row] }))
+}
+function modelTree(model) {
   const faces = []
   model.updateMatrixWorld()
   model.traverse((mesh) => {
@@ -180,5 +182,203 @@ export function* motionSweep(plan, report) {
             : 'intermittent',
       })
     }
+  }
+}
+
+// Find contacts in the actual mesh, including resting edges and coplanar
+// patches. Triangle distance is attained on a vertex/face, edge/edge or at
+// an edge which pierces the other face. Reported points stay in local space.
+const tolerance = 0.0001 // 0.1 millimetre
+const foot = v(),
+  other = v(),
+  aVec = v(),
+  bVec = v(),
+  delta = v(),
+  ray = new T.Ray()
+function boundGap(a, b) {
+  const x = Math.max(a.min.x - b.max.x, b.min.x - a.max.x, 0)
+  const y = Math.max(a.min.y - b.max.y, b.min.y - a.max.y, 0)
+  const z = Math.max(a.min.z - b.max.z, b.min.z - a.max.z, 0)
+  return x * x + y * y + z * z
+}
+function note(best, a, b) {
+  const d = a.distanceToSquared(b)
+  if (d < best.d) {
+    best.d = d
+    best.a.copy(a)
+    best.b.copy(b)
+  }
+  return d <= tolerance * tolerance
+}
+function pierce(start, end, target, best) {
+  ray.origin.copy(start)
+  ray.direction.subVectors(end, start)
+  const length = ray.direction.length()
+  if (length < 1e-10) return false
+  ray.direction.divideScalar(length)
+  return (
+    !!ray.intersectTriangle(target.a, target.b, target.c, false, foot) &&
+    start.distanceToSquared(foot) <= length * length + 1e-14 &&
+    note(best, foot, foot)
+  )
+}
+function facesNear(a, b, best) {
+  const p = [a.a, a.b, a.c],
+    q = [b.a, b.b, b.c]
+  for (let i = 0; i < 3; i++) {
+    if (pierce(p[i], p[(i + 1) % 3], b, best) || pierce(q[i], q[(i + 1) % 3], a, best)) return true
+    if (
+      note(best, p[i], b.closestPointToPoint(p[i], foot)) ||
+      note(best, a.closestPointToPoint(q[i], foot), q[i])
+    )
+      return true
+  }
+  // Endpoint minima, including parallel segments, were covered above.
+  for (let i = 0; i < 3; i++) {
+    aVec.subVectors(p[(i + 1) % 3], p[i])
+    for (let j = 0; j < 3; j++) {
+      bVec.subVectors(q[(j + 1) % 3], q[j])
+      delta.subVectors(p[i], q[j])
+      const aa = aVec.lengthSq(),
+        bb = bVec.lengthSq(),
+        ab = aVec.dot(bVec)
+      const f = aa * bb - ab * ab
+      if (f <= aa * bb * 1e-14) continue
+      const da = delta.dot(aVec),
+        db = delta.dot(bVec)
+      const s = (ab * db - bb * da) / f,
+        t = (aa * db - ab * da) / f
+      if (
+        s > 0 &&
+        s < 1 &&
+        t > 0 &&
+        t < 1 &&
+        note(best, foot.copy(p[i]).addScaledVector(aVec, s), other.copy(q[j]).addScaledVector(bVec, t))
+      )
+        return true
+    }
+  }
+  return false
+}
+function closest(a, b, best, budget) {
+  if (--budget.remaining < 0) throw Error('三角面之间的接触过多，请分开检查建筑。')
+  if (boundGap(a.bounds, b.bounds) >= best.d) return false
+  if (!a.faces) {
+    const first = boundGap(a.left.bounds, b.bounds) < boundGap(a.right.bounds, b.bounds)
+    return (
+      closest(first ? a.left : a.right, b, best, budget) ||
+      closest(first ? a.right : a.left, b, best, budget)
+    )
+  }
+  if (!b.faces) {
+    const first = boundGap(b.left.bounds, a.bounds) < boundGap(b.right.bounds, a.bounds)
+    return (
+      closest(a, first ? b.left : b.right, best, budget) ||
+      closest(a, first ? b.right : b.left, best, budget)
+    )
+  }
+  for (const f of a.faces)
+    for (const g of b.faces)
+      if (boundGap(f.bounds, g.bounds) < best.d && facesNear(f.original, g.original, best)) return true
+  return false
+}
+
+const cm = (x) => Math.round(x * 10000) / 100
+function nearestSupport(group, fixed, objects, budget) {
+  const best = { d: Infinity, a: v(), b: v() }
+  let from, to
+  for (const i of group) {
+    const tree = objects[i]
+    // Use a real vertex on the lowest triangle rather than the box centre
+    // which can be inside an opening or between two supporting posts.
+    if (tree.bounds.min.y ** 2 < best.d) {
+      let node = tree
+      while (!node.faces)
+        node = node.left.bounds.min.y <= node.right.bounds.min.y ? node.left : node.right
+      const tri = node.faces.find((f) => f.bounds.min.y === tree.bounds.min.y).original
+      const point = [tri.a, tri.b, tri.c].find((p) => p.y === tree.bounds.min.y)
+      note(best, point, foot.set(point.x, 0, point.z))
+      from = i
+      to = 'ground'
+    }
+    for (const j of fixed) {
+      const d = best.d
+      closest(tree, objects[j], best, budget)
+      if (best.d < d) {
+        from = i
+        to = j || 'base'
+      }
+    }
+  }
+  return {
+    parts: group,
+    from,
+    to,
+    gapCm: cm(Math.sqrt(best.d)),
+    pointsCm: [best.a.toArray().map(cm), best.b.toArray().map(cm)],
+  }
+}
+
+// This check measures geometric contact. Each row acts
+// as one assembly. Intentional levitation and fully enclosed parts need review.
+export function* assemblyScan(plan, report, town) {
+  const budget = { remaining: 5000000 }
+  const style = plan.style ?? 'storybook'
+  for (const [index, b] of plan.buildings.entries()) {
+    if (!b.parts?.length) continue
+    const objects = [null],
+      groups = []
+    if (!b.replace) {
+      const base = town?.buildings.find((x) => x.id === b.id)
+      if (!base || town.id !== plan.theme) throw Error('装配检查需要匹配当前场景的建筑清单。')
+      objects[0] = modelTree(
+        modelFor(plan.theme, { ...base, style, variant: b.variant, accent: b.accent }),
+      )
+    }
+    const support = new Set(objects[0] ? [0] : [])
+    const count = b.parts.length
+    for (const [i, row] of b.parts.entries()) {
+      const tree = partMesh(row, style, plan.theme)
+      objects.push(tree)
+      if (tree.bounds.min.y <= tolerance) support.add(i + 1)
+      yield { building: index + 1, part: i + 1, total: count * 2 }
+    }
+    const loose = new Set(Array.from({ length: count }, (_, i) => i + 1).filter((i) => !support.has(i)))
+    const best = { d: Infinity, a: v(), b: v() }
+    let checked = 0
+    function* grow(component) {
+      for (const i of component) {
+        for (const j of loose) {
+          best.d = tolerance * tolerance * 1.00001
+          if (closest(objects[i], objects[j], best, budget)) {
+            component.add(j)
+            loose.delete(j)
+          }
+        }
+        if (i) yield { building: index + 1, part: count + ++checked, total: count * 2 }
+      }
+    }
+    yield* grow(support)
+    while (loose.size) {
+      const i = loose.values().next().value
+      loose.delete(i)
+      const group = new Set([i])
+      yield* grow(group)
+      groups.push(
+        nearestSupport(
+          [...group].sort((a, b) => a - b),
+          support,
+          objects,
+          budget,
+        ),
+      )
+    }
+    report.push({
+      building: index + 1,
+      id: b.id,
+      count,
+      connected: count - groups.reduce((n, g) => n + g.parts.length, 0),
+      groups,
+    })
   }
 }

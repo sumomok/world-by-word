@@ -257,6 +257,37 @@ function makePass(renderer) {
     },
   }
 }
+function gapGuide(points) {
+  const [a, b] = points.map((p) => V(...p).multiplyScalar(0.01))
+  const length = a.distanceTo(b)
+  const group = new T.Group()
+  // Dark rim keeps the endpoints legible against light plaster and snow.
+  for (const [layer, color] of [0x211b29, 0xffcc17].entries()) {
+    const edge = layer ? 0 : 0.011
+    const line = new T.MeshBasicMaterial({
+      color,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+    })
+    const dot = new T.SphereGeometry(Math.min(0.038, Math.max(0.014, length * 0.105)) + edge, 16, 10)
+    const add = (geometry, point) => {
+      const o = new T.Mesh(geometry, line)
+      o.renderOrder = 20 + layer
+      o.position.copy(point)
+      group.add(o)
+      return o
+    }
+    add(dot, a)
+    add(dot, b)
+    if (length > 0.0001) {
+      const r = 0.011 + edge
+      const bridge = add(new T.CylinderGeometry(r, r, length, 8), a.clone().lerp(b, 0.5))
+      bridge.quaternion.setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize())
+    }
+  }
+  return group
+}
 function createSpecimen(renderer, style) {
   const p = styles[style],
     tech = style === 'tech'
@@ -337,13 +368,28 @@ function createSpecimen(renderer, style) {
           const m = mesh.material
           mesh.castShadow = false
           mesh.receiveShadow = false
+          if (b.gap && !b.replace && mesh.parent?.name !== '自定义构件') {
+            m.color.set('#14cde7')
+            m.vertexColors = false
+            m.transparent = true
+            m.opacity = 0.29
+            m.depthWrite = false
+            return
+          }
+          if (b.gap && mesh.name === 'glass') {
+            m.metalness = 0
+            m.roughness = 0.55
+            m.emissive.set(0xf10b25)
+            m.emissiveIntensity = 0.18
+            return
+          }
           if (mesh.name === 'paint') return
           m.transparent = true
           m.opacity = mesh.name === 'glass' ? 0.46 : 0.128
           m.depthWrite = false
         })
       joints = null
-      moving = hasMotion(model)
+      moving = !b.gap && hasMotion(model)
       world.add(model)
       region = theme
       previous = null
@@ -352,6 +398,7 @@ function createSpecimen(renderer, style) {
         if (o.isMesh) triangles += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3
       })
       bounds = new T.Box3().setFromObject(model)
+      if (b.gap) model.add(gapGuide(b.gap))
       // Keep the frame steady even if a long blade is horizontal at rest.
       if (b.rotors)
         for (const { axis, rotor, radiusCm } of rotorReport({ buildings: [b] })) {

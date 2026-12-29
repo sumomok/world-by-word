@@ -43,6 +43,14 @@ description: 为万言界四境营造生成可导入的三维建筑、构件和�
 - 在 48 件上限内先给主楼安排基座、墙身和屋面，再给侧墙和后墙留出足够的构件。把台基、廊檐和楼板分别标明高度，在图纸内从下往上排列。优先用一个结构构件替代多条碎木条。
 - [挑台茶铺](assets/facade-river.json) 示范楼板和栏杆。[拱廊客舍](assets/facade-dune.json) 示范转角连拱。[雪岭食堂](assets/facade-snow.json) 示范正交坡屋。[云海书阁](assets/facade-sky.json) 示范重檐与点灯。四张图纸均不锁定风格。
 
+## 检查装配
+
+完成 `check` 后用 `node scripts/model.mjs fit proposed.json real` 检查表面接触。最后一项换成实际风格。要交付三种风格时逐一检查，拱洞、百叶和檐口随造型而变。
+
+- 在每座建筑内依次读 `groups`。每组 `parts` 是互相连着却没有接到地面或原建筑的一组构件，序号从 1 开始。`from` 到 `to` 给出最近一对构件，`ground` 表示地面，`base` 表示原建筑。
+- 用 `pointsCm` 的第二点减第一点，得到最近接触方向和距离，均在整栋转向前的局部坐标内。优先补一根梁、延长支脚或移动整个组。不要只移动一件造成新缝隙。调整后重新跑 `check` 和 `fit`，有转轴时再跑 `sweep`。
+- 结果仅用于筛选。容差 0.01 厘米，每行按一个整体，在初始姿态检查。水、刻意的悬空和完全内嵌的零件需人工判断。接触不保证承重。
+
 ## 运动机构
 
 有旋转需求时给建筑加入 `rotors`。未加入的构件保持原状。可参考 [水车米坊](assets/motion-river.json)、[风磨塔](assets/motion-dune.json)、[矿井架](assets/motion-snow.json) 与 [浑天台](assets/motion-sky.json)。
