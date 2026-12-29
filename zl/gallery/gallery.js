@@ -92,6 +92,7 @@ function open(item) {
     compare: $('trio').checked,
     updateAddress: () => {},
     download: save,
+    place: (look, part, region, lighting) => enterBoard('place', region, look, part, lighting),
     use(look, part, region) {
       town = region
       style = look
@@ -103,7 +104,7 @@ function open(item) {
     },
   })
   const locate = $('bring')
-  locate.textContent = '在图鉴中定位'
+  locate.textContent = '定位'
   locate.title = '返回此场景并定位所选建筑'
 }
 function menu(id, items, selected, choose) {
@@ -153,5 +154,57 @@ function render() {
   }
   drawCards(jobs, token)
 }
+// Only one interface is visible at a time. Keep the live canvas and the
+// workshop's draft in place instead of reloading a file: URL on navigation.
+let board, bookmark
+function showBoard(on) {
+  $('townStyle').media = on ? 'all' : 'not all'
+  $('galleryStyle').media = on ? 'not all' : 'all'
+  $('townRoot').hidden = !on
+  $('collection').hidden = on
+  document.title = on ? '四境营造 · 离线沙盘' : '四境营造 · 三维建筑图鉴'
+}
+function returnToGallery(e) {
+  e.preventDefault()
+  if (!board) return
+  const current = board.boardSelection()
+  const changed = town !== current.town || style !== current.style
+  town = current.town
+  style = current.style
+  showBoard(false)
+  render()
+  scrollTo(0, changed ? 0 : bookmark.scroll)
+  const target = changed ? $('openTown') : bookmark.target
+  target?.focus({ preventScroll: true })
+}
+async function enterBoard(mode, region = town, look = style, part, lighting) {
+  bookmark = { scroll: scrollY, target: document.activeElement }
+  ++batch
+  if (preview) {
+    preview.dispose()
+    canvas.remove()
+    preview = canvas = undefined
+  }
+  try {
+    const root = $('townRoot')
+    if (!root.childElementCount) {
+      root.append($('boardMarkup').content)
+      for (const back of root.querySelectorAll('a[href="#gallery"]')) back.onclick = returnToGallery
+    }
+    showBoard(true)
+    board ??= await import('gallery/town.js')
+    board.openBoard(region, look, mode, part, lighting)
+    $('townRoot')
+      .querySelector(mode === 'ai' ? '#goal' : '[data-tab][aria-pressed="true"]')
+      ?.focus({ preventScroll: true })
+  } catch (e) {
+    showBoard(false)
+    render()
+    message('打开离线沙盘失败。' + e.message)
+  }
+}
+$('openDesign').onclick = () => enterBoard('ai')
+$('openTown').onclick = () => enterBoard('town')
+window.lucide?.createIcons()
 $('moving').onchange = render
 render()

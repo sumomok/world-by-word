@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildGallery } from '../gallery/build.mjs'
 import { towns } from '../skill-engine/towns.js'
-import { looks } from '../skill-engine/town-plan.js'
+import { looks, readPlan, partNotes } from '../skill-engine/town-plan.js'
 
 test('单文件图鉴的三维展厅、静态和动画导出都由本地模块支持', async () => {
   const { html, catalogue } = await buildGallery()
@@ -19,7 +19,31 @@ test('单文件图鉴的三维展厅、静态和动画导出都由本地模块�
   assert.ok(html.includes('three.js authors'))
   assert.ok(html.includes('Lucide Contributors'))
   const { imports } = JSON.parse(html.match(/<script type="importmap">([^<]*)<\/script>/)[1])
-  for (const key of ['gallery/town-studio.js', 'gallery/glb.js', 'gallery/town-motion.js', 'three'])
+  assert.match(html, /id="openDesign"/)
+  assert.match(html, /id="openTown"/)
+  const template = html.match(/<template id="boardMarkup">([\s\S]+?)<\/template>/)[1]
+  assert.match(template, /id="board"/)
+  assert.match(template, /id="partsLibrary"/)
+  assert.match(template, /id="animated"/)
+  assert.doesNotMatch(template, /src=|href="\/|<script/i)
+  const samples = JSON.parse(
+    html.match(/<script id="samples" type="application\/json">([^<]+)<\/script>/)[1],
+  )
+  for (const slug of ['oasis', ...towns.map((t) => 'facade-' + t.id)]) {
+    const p = readPlan(samples[slug], slug === 'oasis' ? 'dune' : slug.slice(7))
+    assert.equal(p.buildings[0].parts.length, 48)
+    assert.deepEqual(partNotes(p), [])
+  }
+  for (const key of [
+    'gallery/town.js',
+    'gallery/orbit.js',
+    'gallery/town-scene.js',
+    'gallery/town-source.js',
+    'gallery/town-studio.js',
+    'gallery/glb.js',
+    'gallery/town-motion.js',
+    'three',
+  ])
     assert.ok(Object.hasOwn(imports, key))
   for (const [k, v] of Object.entries(imports)) {
     assert.match(v, /^data:text\/javascript;base64,/)
@@ -29,5 +53,8 @@ test('单文件图鉴的三维展厅、静态和动画导出都由本地模块�
       assert.ok(Object.hasOwn(imports, dep[1]), k + ' needs ' + dep[1])
     }
     assert.doesNotMatch(code, /\/api\/town|process\.env/)
+    if (['gallery/town.js', 'gallery/town-source.js'].includes(k))
+      assert.doesNotMatch(code, /fetch\(|XMLHttpRequest|WebSocket/)
+    if (k === 'gallery/town-source.js') assert.match(code, /offline = true/)
   }
 })

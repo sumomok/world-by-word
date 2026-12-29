@@ -1,4 +1,5 @@
 import * as T from 'three'
+import * as source from './town-source.js'
 import { towns, metrics, evaluateTown } from './towns.js'
 import {
   readPlan,
@@ -21,7 +22,8 @@ import { createTownScene } from './town-scene.js'
 import { services, serviceFor, streetLayout } from './town-routes.js'
 import { times } from './town-lighting.js'
 
-const $ = (id) => document.getElementById(id)
+const app = document.getElementById('townRoot') ?? document
+const $ = (id) => app.querySelector('#' + id)
 const el = (tag, text, cls = '') => {
   const node = document.createElement(tag)
   node.className = cls
@@ -88,6 +90,7 @@ function updateAddress(
   region = town.id,
   options = preview?.exhibition ? { style: activeLook(), all: '1' } : { style },
 ) {
+  if (source.offline) return
   const args = new URLSearchParams({ time: phase, ...options })
   if (preview?.example && town.id === region) args.set('sample', preview.example)
   if (args.get('time') === 'day') args.delete('time')
@@ -115,6 +118,15 @@ for (const [id, name] of Object.entries(looks)) {
   action.prepend(icon(symbols[id]))
   $('looks').append(action)
 }
+function tryPlacement(next, part, destination, lighting) {
+  phase = lighting ?? phase
+  if (town !== destination) setTown(destination)
+  rememberStyle(next)
+  focus = preview = null
+  pick = part
+  category = building(part.id).category
+  openTab('catalog')
+}
 function showcase(id, compare = false) {
   const source = preview?.plan ?? plan
   const item = pick ?? preview?.spot ?? source.buildings.find((b) => same(b, focus))
@@ -129,15 +141,7 @@ function showcase(id, compare = false) {
     compare,
     download,
     updateAddress,
-    use(next, part, destination, lighting) {
-      phase = lighting ?? phase
-      if (town !== destination) setTown(destination)
-      rememberStyle(next)
-      focus = preview = null
-      pick = part
-      category = building(part.id).category
-      openTab('catalog')
-    },
+    use: tryPlacement,
   })
 }
 $('showcase').onclick = () => showcase()
@@ -177,7 +181,7 @@ function setTown(t) {
   service = null
   category = t.buildings[0].category
   document.body.dataset.theme = t.id
-  document.querySelector('h1').textContent = t.name
+  app.querySelector('h1').textContent = t.name
   $('subtitle').textContent = t.subtitle + ' · ' + t.buildings.length + ' 种建筑'
   for (const b of $('themes').children) b.setAttribute('aria-pressed', String(b.dataset.id === t.id))
   $('oasis').hidden = t.id !== 'dune'
@@ -287,7 +291,7 @@ function openTab(next) {
   }
   if (next !== 'links') service = null
   tab = next
-  for (const b of document.querySelectorAll('[data-tab]')) {
+  for (const b of app.querySelectorAll('[data-tab]')) {
     const on = b.dataset.tab === tab
     b.setAttribute('aria-pressed', String(on))
     $(b.dataset.tab).hidden = !on
@@ -295,7 +299,7 @@ function openTab(next) {
   $('panel').scrollTop = 0
   render()
 }
-for (const b of document.querySelectorAll('[data-tab]'))
+for (const b of app.querySelectorAll('[data-tab]'))
   b.onclick = () => {
     preview = null
     pick = null
@@ -422,7 +426,7 @@ function linkCard(link, result) {
   return card
 }
 function catalog(result) {
-  const filters = document.querySelector('.filters')
+  const filters = app.querySelector('.filters')
   filters.replaceChildren()
   for (const k of new Set(town.buildings.map((b) => b.category))) {
     filters.append(
@@ -665,8 +669,8 @@ function resetAsk() {
   $('provider').disabled = false
 }
 $('provider').onchange = resetAsk
-fetch('/api/town-provider')
-  .then((r) => r.json())
+source
+  .provider()
   .then((config) => {
     if (!config) return
     const option = el('option', config.model + ' · ' + config.host)
@@ -716,9 +720,7 @@ async function loadExample(asset) {
     draft !== $('code').value ||
     tab !== 'ai'
   try {
-    const response = await fetch('/' + asset + '.json')
-    if (!response.ok) throw Error('读取失败。')
-    const data = await response.json()
+    const data = await source.example(asset)
     if (stale()) return
     $('code').value = JSON.stringify(readPlan(data, town.id))
     $('replace').checked = false
@@ -797,15 +799,11 @@ $('ask').onclick = async () => {
     feedback('模型正在设计…')
     // Only the occupied sites and their catalogue IDs are needed by the model.
     const layout = { ...styled(), buildings: plan.buildings.map(({ id, x, z }) => ({ id, x, z })) }
-    const res = await fetch('/api/town', {
-      method: 'POST',
-      signal: stop.signal,
-      headers: { 'Content-Type': 'application/json', 'X-WBW': 'valley' },
-      body: JSON.stringify({ goal: query, plan: layout, focus: cell, provider: $('provider').value }),
-    })
-    const data = await res.json()
+    const data = await source.generate(
+      { goal: query, plan: layout, focus: cell, provider: $('provider').value },
+      stop.signal,
+    )
     if (controller !== stop) return
-    if (!res.ok) throw Error(data.error || '生成失败。')
     if (
       plan !== origin ||
       style !== originalStyle ||
@@ -983,16 +981,39 @@ $('partsLibrary').onclick = () => {
   showDialog('构件图册 · ' + looks[activeLook()], root)
 }
 
-setTown(towns.find((t) => t.id === location.hash.slice(1)) ?? towns[0])
+// The offline gallery mounts the same board lazily. Return visits keep its
+// camera, undo stack and pending draft while looking through the catalogue.
+export function openBoard(region, look, mode, part, lighting) {
+  if (part) return tryPlacement(look, part, region, lighting)
+  if (town !== region) {
+    style = look
+    setTown(region)
+    scene.home()
+  } else if (activeLook() !== look) {
+    if (preview) preview.plan.style = look
+    else style = look
+    render()
+  }
+  if (mode === 'ai') openTab('ai')
+}
+export function boardSelection() {
+  return { town, style: activeLook() }
+}
+if (source.offline) {
+  $('ask').hidden = $('onlineHelp').hidden = true
+  $('modelNotice').textContent = '离线使用。把模型返回的 JSON 粘贴到下方，或从本机打开文件。'
+} else {
+  setTown(towns.find((t) => t.id === location.hash.slice(1)) ?? towns[0])
 
-const deepLink = town.buildings.find((b) => b.form === query.get('model'))
-const sample = query.get('sample')
-if (sample === 'facade' || (sample === 'oasis' && town.id === 'dune')) {
-  openTab('ai')
-  loadExample(sample === 'oasis' ? 'oasis' : 'facade-' + town.id).then((ok) => {
-    if (!ok) return
-    if (deepLink) showcase(deepLink.id, query.has('compare'))
-    else if (preview?.spot) scene.inspect(preview.spot)
-  })
-} else if (deepLink) showcase(deepLink.id, query.has('compare'))
-else if (query.get('all') === '1') exhibit()
+  const deepLink = town.buildings.find((b) => b.form === query.get('model'))
+  const sample = query.get('sample')
+  if (sample === 'facade' || (sample === 'oasis' && town.id === 'dune')) {
+    openTab('ai')
+    loadExample(sample === 'oasis' ? 'oasis' : 'facade-' + town.id).then((ok) => {
+      if (!ok) return
+      if (deepLink) showcase(deepLink.id, query.has('compare'))
+      else if (preview?.spot) scene.inspect(preview.spot)
+    })
+  } else if (deepLink) showcase(deepLink.id, query.has('compare'))
+  else if (query.get('all') === '1') exhibit()
+}

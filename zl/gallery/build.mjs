@@ -4,7 +4,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { resolve, dirname } from 'node:path'
 import { towns } from '../skill-engine/towns.js'
-import { looks } from '../skill-engine/town-plan.js'
+import { looks, readPlan } from '../skill-engine/town-plan.js'
 import { modelFor } from '../sandbox/town-kit.js'
 import { hasMotion } from '../sandbox/town-motion.js'
 
@@ -18,6 +18,8 @@ export async function buildGallery(withPhotos = false) {
   // Relative imports need stable bare specifiers inside data: modules. Discover
   // only the browser renderer's dependency tree. The studio never imports town.js.
   const files = {
+    'orbit.js': 'node_modules/three/examples/jsm/controls/OrbitControls.js',
+    'town-source.js': 'gallery/local-source.js',
     'towns.js': 'skill-engine/towns.js',
     'town-plan.js': 'skill-engine/town-plan.js',
     'glb.js': 'node_modules/three/examples/jsm/exporters/GLTFExporter.js',
@@ -38,7 +40,23 @@ export async function buildGallery(withPhotos = false) {
     imports[key] = b64(code)
     for (const leaf of deps) await add(leaf)
   }
-  await add('town-studio.js')
+  await add('town.js')
+
+  const samples = {}
+  for (const slug of ['oasis', ...towns.map((t) => 'facade-' + t.id)]) {
+    samples[slug] = readPlan(await read('skills/model-town/assets/' + slug + '.json'))
+  }
+  // Keep the two interfaces in sync. Only the server page links back to
+  // the valley. In the single file both links return to the gallery.
+  const body = (await read('sandbox/town.html')).match(
+    /<body>([\s\S]+?)<script type="module" src="\/town.js">/,
+  )
+  if (!body) throw Error('找不到沙盘页面。')
+  const board = body[1]
+    .replaceAll('href="/"', 'href="#gallery"')
+    .replaceAll('返回河谷沙盘', '返回图鉴')
+    .replace('返回河谷', '返回图鉴')
+  if (/<script|(?:src|href)="\//i.test(board)) throw Error('离线沙盘中仍存在服务器资源。')
 
   const catalogue = {}
   for (const t of towns)
@@ -71,7 +89,11 @@ export async function buildGallery(withPhotos = false) {
     LICENSE:
       (await read('node_modules/three/LICENSE')) + '\n' + (await read('node_modules/lucide/LICENSE')),
     VERSION: version,
-    STYLE: (await read('gallery/style.css')) + '\n' + (await read('sandbox/town-studio.css')),
+    STYLE: await read('gallery/style.css'),
+    TOWNSTYLE: await read('sandbox/town.css'),
+    STUDIOSTYLE: await read('sandbox/town-studio.css'),
+    BOARD: board,
+    EXAMPLES: escapeJSON(samples),
     MAP: escapeJSON({ imports }),
     ICONS: b64(await read('node_modules/lucide/dist/umd/lucide.min.js')),
     CATALOGUE: escapeJSON(catalogue),

@@ -68,7 +68,7 @@
           <section id="links" hidden></section>
           <section id="ai" hidden>
             <h2>用任意模型设计</h2>
-            <p>写下需求，复制包含现场和规则的指令，交给 Codex 或其他模型。也可直接用本机 dsh。</p>
+            <p>写下需求，复制包含现场和规则的指令，交给 Codex 或其他模型。<span id="onlineHelp">也可直接用本机 dsh。</span></p>
             <textarea
               id="goal"
               rows="3"
@@ -83,7 +83,7 @@
               <button id="copy" class="primary"><i data-lucide="copy"></i>复制建模指令</button
               ><button id="ask">dsh 生成</button>
             </div>
-            <small>点击生成会将需求和布局发送给所选模型，可能计费。每次只请求一次。</small>
+            <small id="modelNotice">点击生成会将需求和布局发送给所选模型，可能计费。每次只请求一次。</small>
             <h2>导入三维图纸</h2>
             <div class="row compact">
               <button id="localExample"></button><button id="partsLibrary">构件图册</button>

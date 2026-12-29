@@ -74,6 +74,7 @@ export function openStudio({
   download,
   updateAddress,
   use,
+  place,
 }) {
   const dialog = document.createElement('dialog')
   dialog.id = 'studio'
@@ -298,6 +299,15 @@ export function openStudio({
   }
   $('binary').onclick = () => saveModel(false)
   $('clipMotion').onclick = () => saveModel(true)
+  if (place) {
+    const preview = choice('试放沙盘', () => {
+      exitStudio()
+      place(look, part, town, phase)
+    })
+    preview.id = 'tryBoard'
+    preview.title = '带入当前配色、变体和光照，选址并确认后才会建造'
+    $('bring').after(preview)
+  }
   $('bring').onclick = () => {
     exitStudio()
     use(look, part, town, phase)

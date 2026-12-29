@@ -9,8 +9,18 @@
     />
     <title>四境营造 · 三维建筑图鉴</title>
     <!-- @@LICENSE@@ -->
-    <style>
+    <style id="galleryStyle">
       @@STYLE@@
+    </style>
+    <style id="townStyle" media="not all">
+      @@TOWNSTYLE@@
+      #townRoot { display: contents }
+      @media (max-width: 370px) {
+        #townRoot .save { gap: 8px }
+      }
+    </style>
+    <style>
+      @@STUDIOSTYLE@@
     </style>
     <script type="importmap">
       @@MAP@@
@@ -18,43 +28,52 @@
     <script src="@@ICONS@@"></script>
   </head>
   <body>
-    <header>
-      <div class="brand">
-        <svg viewBox="0 0 62 62" fill="none" aria-hidden="true">
-          <path
-            stroke="currentColor"
-            stroke-width="2.8"
-            d="M6 20 31 6l25 14v24L31 57 6 44zM6 20l25 13 25-13M31 33v24M6 34l25-14 25 14M18 27v17m26-17v17"
-          />
-        </svg>
-        <div>
-          <h1>四境营造</h1>
-          <span>三维建筑图鉴</span>
+    <div id="collection">
+      <header>
+        <div class="brand">
+          <svg viewBox="0 0 62 62" fill="none" aria-hidden="true">
+            <path
+              stroke="currentColor"
+              stroke-width="2.8"
+              d="M6 20 31 6l25 14v24L31 57 6 44zM6 20l25 13 25-13M31 33v24M6 34l25-14 25 14M18 27v17m26-17v17"
+            />
+          </svg>
+          <div>
+            <h1>四境营造</h1>
+            <span>三维建筑图鉴</span>
+          </div>
         </div>
-      </div>
-      <div class="summary">
-        <strong id="total">288</strong> 款造型 <i></i><strong id="activeCount"></strong> 款可动
-      </div>
-    </header>
-    <main>
-      <div class="regions">
-        <nav aria-label="选择场景" id="regions"></nav>
-        <nav aria-label="选择风格" id="styles"></nav>
-      </div>
-      <div class="galleryTools">
-        <div class="caption"><b id="title"></b><output id="count" aria-live="polite"></output></div>
-        <div class="filters">
-          <label><input id="moving" type="checkbox" />仅看可动</label>
-          <label><input id="trio" type="checkbox" checked />打开时对照三风格</label>
+        <div class="summary">
+          <strong id="total">288</strong> 款造型 <i></i><strong id="activeCount"></strong> 款可动
         </div>
-      </div>
-      <p id="message" role="alert">正在打开图鉴。若浏览器不支持本地模块，请改用新版浏览器。</p>
-      <section id="cards" aria-label="建筑模型"></section>
-    </main>
-    <footer>
-      万言界　/　v@@VERSION@@
-      <span>点建筑进入展厅，拖动旋转，滚轮或双指缩放。可动模型可在展厅播放和导出动画。</span>
-    </footer>
+        <div class="launch">
+          <button id="openDesign" title="粘贴模型的 JSON 或导入图纸文件"><i data-lucide="drafting-compass"></i>图纸工坊</button>
+          <button id="openTown"><i data-lucide="blocks"></i>进入沙盘</button>
+        </div>
+      </header>
+      <main>
+        <div class="regions">
+          <nav aria-label="选择场景" id="regions"></nav>
+          <nav aria-label="选择风格" id="styles"></nav>
+        </div>
+        <div class="galleryTools">
+          <div class="caption"><b id="title"></b><output id="count" aria-live="polite"></output></div>
+          <div class="filters">
+            <label><input id="moving" type="checkbox" />仅看可动</label>
+            <label><input id="trio" type="checkbox" checked />打开时对照三风格</label>
+          </div>
+        </div>
+        <p id="message" role="alert">正在打开图鉴。若浏览器不支持本地模块，请改用新版浏览器。</p>
+        <section id="cards" aria-label="建筑模型"></section>
+      </main>
+      <footer>
+        万言界　/　v@@VERSION@@
+        <span>点建筑进入展厅，拖动旋转，滚轮或双指缩放。可动模型可在展厅播放和导出动画。</span>
+      </footer>
+    </div>
+    <div id="townRoot" hidden></div>
+    <template id="boardMarkup">@@BOARD@@</template>
+    <script id="samples" type="application/json">@@EXAMPLES@@</script>
     <script id="catalogue" type="application/json">
       @@CATALOGUE@@
     </script>

@@ -405,3 +405,65 @@ footer {
     display: none;
   }
 }
+header {
+  gap: 20px;
+}
+.launch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.launch button {
+  gap: 8px;
+  font-weight: 600;
+  padding: 10px 18px;
+  border: 1px solid #cfd9ce;
+  color: var(--pine);
+  border-radius: 10px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.launch svg {
+  width: 17px;
+  height: 17px;
+}
+.launch button:hover {
+  background: #e2e8de;
+}
+#openTown,
+#studio #tryBoard {
+  background: var(--pine);
+  border-color: var(--pine);
+  color: white;
+}
+#openTown:hover,
+#studio #tryBoard:hover {
+  background: #296757;
+}
+#studio #bring {
+  background: #364947;
+  color: #fff;
+}
+@media (max-width: 810px) {
+  header {
+    flex-wrap: wrap;
+    gap: 14px;
+  }
+  .launch {
+    width: 100%;
+  }
+  .launch button {
+    flex: 1;
+    padding-block: 7px;
+  }
+}
+@media (max-width: 485px) {
+  #studio .studyFiles button {
+    padding-inline: 5px;
+    font-size: 12px;
+  }
+  #studio .studyFiles svg {
+    display: none;
+  }
+}
