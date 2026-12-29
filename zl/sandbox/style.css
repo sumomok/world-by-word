@@ -965,6 +965,51 @@ body:has(#survey:not([hidden])) :is(#drawings, #workshop, #saves) {
   font-size: 12px;
   color: #587061;
 }
+.drawingFit,
+.drawingFit > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.drawingFit {
+  grid-template-columns: minmax(0, 1fr);
+}
+.drawingFit select {
+  width: 100%;
+  padding: 9px;
+  background: white;
+  border: 1px solid #bcccbc;
+  color: inherit;
+  border-radius: 10px;
+  font: inherit;
+}
+.fitFilters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  font-size: 13px;
+}
+.fitFilters label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.fitFilters input[type='number'] {
+  width: 80px;
+}
+.fitFilters input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--green);
+}
+.fitResult {
+  display: grid;
+  gap: 10px;
+}
+.drawingFit button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 .drawingError:empty {
   display: none;
 }

@@ -155,6 +155,7 @@ $('drawings').onclick = () => {
     modal,
     world: w,
     protect: prefs.protect,
+    adapt: (fit) => beginSurvey({}, fit),
     run: (item, info) => runLocal('按图复建 · ' + item.name, info),
   })
 }
@@ -252,7 +253,7 @@ function canSurvey() {
   const bridge = state.w.bridge
   return !bridge.dug && !bridge.stock && !bridge.delivered && !bridge.placed
 }
-function beginSurvey(options = preferences('bridge')) {
+function beginSurvey(options = preferences('bridge'), fit) {
   if (job || requesting || preview || !canSurvey()) return
   cancel()
   const bar = $('location')
@@ -269,21 +270,39 @@ function beginSurvey(options = preferences('bridge')) {
     bench: !!options.components,
   }
   let selected
-  $('compareSites').onclick = () =>
-    pickSite(modal, state.w, prefs.protect, filters, (row) => measure(row.station, row))
+  $('compareSites').textContent = fit ? '调整改搭' : '比较桥址'
+  $('compareSites').onclick = fit
+    ? () => {
+        endSurvey()
+        fit.back(bar.valueAsNumber)
+      }
+    : () => pickSite(modal, state.w, prefs.protect, filters, (row) => measure(row.station, row))
   function measure(i, choice) {
     if (i === null) {
       $('surveyHint').textContent = '请点河道内的青色测线，或拖动滑块。'
       return
     }
+    if (fit) choice = fit.find(i)
     selected = choice
-    $('useSite').textContent = !selected ? '选定桥址' : selected.parts ? '选址并试搭' : '选址并制图'
+    $('useSite').disabled = !!fit && !choice.parts
+    $('useSite').textContent =
+      fit && !choice.parts
+        ? '无法改搭'
+        : !selected
+          ? '选定桥址'
+          : selected.parts
+            ? '选址并试搭'
+            : '选址并制图'
     const candidate = relocate(state.w, i)
     bar.value = i
     const row = crossing(i)
     $('surveyName').textContent = stationTitle(i)
     $('surveyHint').textContent =
-      '点击河面测线或拖动滑块选址。' +
+      (fit
+        ? choice.parts
+          ? '改搭承重 ' + choice.recipe.load + ' kg，换址将重新选配部件。'
+          : choice.reasons.join('，') + '。'
+        : '点击河面测线或拖动滑块选址。') +
       (i !== state.w.station && state.w.bridge.plan ? '换址将清除原桥图。' : '')
     const cost = design('bridge', candidate.bridge, {})
     $('measure').textContent =
@@ -306,7 +325,7 @@ function beginSurvey(options = preferences('bridge')) {
   }
   scene?.survey(measure)
   bar.oninput = () => measure(bar.valueAsNumber)
-  measure(state.w.station)
+  measure(fit?.station ?? state.w.station)
   $('useSite').onclick = () => {
     const i = bar.valueAsNumber
     if (i !== state.w.station && state.pending) delete state.pending.bridge

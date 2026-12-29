@@ -1,0 +1,65 @@
+import { readDrawing } from './blueprints.js'
+import { bridgeRecipe, firstTrial, benchAt } from './workbench.js'
+import { stations } from './river.js'
+import { gateState } from './gate.js'
+
+const flags = ['beam', 'pier', 'raised']
+
+// Adapt the use of the drawing, not the old measurements. Trial inventory
+// contains loose materials only, even if regular construction permits logging.
+export function fitDrawing(world, input, { load, boat = false, noPier = false } = {}) {
+  const drawing = readDrawing(input)
+  if (drawing.kind !== 'bridge') throw new Error('只能改搭桥梁图纸。')
+  const minimum = drawing.cart ? 1200 : 80
+  if (load === undefined) load = minimum
+  if (!Number.isInteger(load) || load < minimum || load > 1600)
+    throw new Error('载荷需为 ' + minimum + ' 至 1600 之间的整数。')
+  if (typeof boat !== 'boolean' || typeof noPier !== 'boolean') throw new Error('请确认通船和桥墩条件。')
+  const needBoat = drawing.boat || boat
+  const inventory = benchAt(world)
+  const site = world.bridge
+  const locked = !!(site.stock || site.delivered || site.placed || site.dug || site.built)
+  const rows = stations.map((row) => {
+    const variants = []
+    for (let mask = 0; mask < 8; mask++) {
+      const components = { beam: !!(mask & 1), pier: !!(mask & 2), raised: !!(mask & 4) }
+      const recipe = bridgeRecipe(row.width, components, true)
+      const changes = drawing.components
+        ? flags.filter((k) => drawing.components[k] !== components[k])
+        : []
+      const reasons = []
+      if (noPier && components.pier) reasons.push('需要桥墩')
+      if (recipe.load < load) reasons.push('承重差 ' + (load - recipe.load) + ' kg')
+      if (needBoat && recipe.channel < 3) reasons.push('航道窄 ' + (3 - recipe.channel) + ' 米')
+      if (needBoat && recipe.clearance < 1.5) reasons.push('净空差 ' + (1.5 - recipe.clearance) + ' 米')
+      if (recipe.wood > inventory.wood) reasons.push('缺 ' + (recipe.wood - inventory.wood) + ' 旧木')
+      if (recipe.stone > inventory.stone) reasons.push('缺 ' + (recipe.stone - inventory.stone) + ' 石')
+      if (locked) reasons.push('请先回收当前桥梁工地')
+      else if (
+        row.station === world.station &&
+        site.plan &&
+        flags.some((k) => site.plan.components?.[k] !== components[k])
+      )
+        reasons.push('当前工地已有不同方案')
+      const parts = reasons.length
+        ? null
+        : {
+            ...firstTrial({ ...inventory, station: row.station }),
+            boards: 0,
+            deck: row.width,
+            ...components,
+          }
+      variants.push({ mask, recipe, changes, parts, reasons })
+    }
+    variants.sort(
+      (a, b) =>
+        a.reasons.length - b.reasons.length ||
+        a.changes.length - b.changes.length ||
+        a.recipe.wood - b.recipe.wood ||
+        a.recipe.stone - b.recipe.stone ||
+        a.mask - b.mask,
+    )
+    return { ...row, variants, count: variants.filter((v) => v.parts).length }
+  })
+  return { rows, minimum, load, needBoat, closed: needBoat && gateState(world).closed, locked }
+}

@@ -1,4 +1,5 @@
 import { readDrawing, draw, describe, estimate } from './blueprints.js'
+import { fitDrawing } from './drawing-fit.js'
 import { stationTitle } from './river.js'
 import { title } from './engine.js'
 
@@ -61,7 +62,7 @@ function figure(parent, d) {
     el(info, 'div', '航道 ' + recipe.channel + ' 米 · ' + (recipe.components.beam ? '加梁' : '无横梁'))
   if (d.kind === 'bridge') el(info, 'div', recipe.load + ' kg · 净空 ' + recipe.clearance + ' 米')
 }
-export function openLibrary({ modal, world, protect, run }) {
+export function openLibrary({ modal, world, protect, run, adapt }) {
   let list
   try {
     list = read()
@@ -159,6 +160,7 @@ export function openLibrary({ modal, world, protect, run }) {
         true,
       )
     }
+    if (item.kind === 'bridge') button(p, '按用途改搭', () => adaptPage(i))
     const row = el(p, 'div', '', 'drawingButtons')
     button(row, '返回', shelf)
     button(row, '重命名', () => nameSheet(item.kind, i))
@@ -169,6 +171,147 @@ export function openLibrary({ modal, world, protect, run }) {
       button(bar, '取消', () => view(i))
       button(bar, '确认删除', () => write(list.filter((_, n) => n !== i)), true)
     })
+  }
+  function adaptPage(i) {
+    const item = list[i]
+    const p = page('按用途改搭')
+    p.classList.add('drawingFit')
+    const original = describe(item).recipe
+    const minimum = item.cart ? 1200 : 80
+    el(
+      p,
+      'div',
+      '原图「' +
+        item.name +
+        '」 · ' +
+        original.load +
+        ' kg · ' +
+        original.wood +
+        ' 木 / ' +
+        original.stone +
+        ' 石',
+    )
+    el(
+      p,
+      'div',
+      '保留' +
+        (item.cart ? '货车' : '行人') +
+        (item.boat ? '和船只' : '') +
+        '通行，承重可另设。仅用库存 ' +
+        world.salvage +
+        ' 旧木 / ' +
+        world.stone +
+        ' 石，不改原图。',
+      'note',
+    )
+    const controls = el(p, 'div', '', 'fitFilters')
+    const load = el(el(controls, 'label', '最低承重 (kg)'), 'input', '')
+    Object.assign(load, { type: 'number', min: minimum, max: 1600, value: minimum })
+    function check(label, required = false) {
+      const field = el(controls, 'label', '')
+      const box = el(field, 'input', '')
+      Object.assign(box, { type: 'checkbox', checked: required, disabled: required })
+      field.append(label)
+      return box
+    }
+    const boat = check('通船', item.boat)
+    const noPier = check('不设墩')
+    function select(label) {
+      const field = el(p, 'select', '')
+      field.setAttribute('aria-label', label)
+      return field
+    }
+    const site = select('改搭桥址')
+    const variant = select('改搭部件')
+    const result = el(p, 'div', '', 'fitResult')
+    result.setAttribute('aria-live', 'polite')
+    const bar = el(p, 'div', '', 'drawingButtons')
+    button(bar, '返回图纸', () => view(i))
+    const next = button(bar, '预览桥址与部件', preview, true)
+    let fit
+    function refresh() {
+      const station = site.value || String(world.station)
+      result.replaceChildren()
+      next.disabled = site.disabled = variant.disabled = true
+      try {
+        fit = fitDrawing(world, item, {
+          load: load.valueAsNumber,
+          boat: boat.checked,
+          noPier: noPier.checked,
+        })
+      } catch (e) {
+        el(result, 'div', e.message, 'drawingWarning')
+        return
+      }
+      site.replaceChildren()
+      for (const row of fit.rows)
+        el(
+          site,
+          'option',
+          stationTitle(row.station) + ' · ' + row.width + ' 米 · 可搭 ' + row.count + ' 种',
+        ).value = row.station
+      site.disabled = variant.disabled = false
+      site.value = station
+      chooseSite()
+    }
+    function chooseSite() {
+      variant.replaceChildren()
+      for (const { parts, recipe, mask } of fit.rows[site.value].variants) {
+        const { beam, pier, raised } = recipe.components
+        const label = [beam ? '加梁' : '无梁', pier ? '加墩' : '无墩', raised ? '垫高' : '低座'].join(
+          ' / ',
+        )
+        el(variant, 'option', (parts ? '✓ ' : '× ') + label + ' · ' + recipe.load + ' kg').value = mask
+      }
+      show()
+    }
+    function current() {
+      return fit.rows[site.value].variants.find((v) => v.mask === Number(variant.value))
+    }
+    function show() {
+      result.replaceChildren()
+      const { recipe, changes, reasons, parts } = current()
+      const { components, cart, boat } = recipe
+      figure(result, { ...item, station: Number(site.value), components, cart, boat })
+      const labels = {
+        beam: components.beam ? '加梁' : '去梁',
+        pier: components.pier ? '加墩' : '去墩',
+        raised: components.raised ? '垫高' : '降低支座',
+      }
+      const delta = item.components
+        ? changes.map((k) => labels[k]).join('、') || '沿用原部件'
+        : '常规桥转为部件桥'
+      el(
+        result,
+        'div',
+        delta + ' · ' + (parts ? '满足要求。' : reasons.join('，')),
+        parts ? 'drawingBudget' : 'drawingWarning',
+      )
+      if (fit.closed) el(result, 'div', '水门仍关闭，实船试行前请开闸。', 'drawingWarning')
+      next.disabled = !parts
+    }
+    function preview() {
+      const chosen = current()
+      if (!chosen.parts) return
+      const station = Number(site.value)
+      document.querySelector('dialog').close()
+      adapt({
+        station,
+        find: (n) => (n === station ? chosen : fit.rows[n].variants[0]),
+        back(n) {
+          modal('按用途改搭', '')
+          root.replaceChildren(p)
+          if (n !== station) {
+            site.value = n
+            chooseSite()
+          }
+        },
+      })
+    }
+    controls.oninput = refresh
+    site.onchange = chooseSite
+    variant.onchange = show
+    refresh()
   }
   function shelf() {
     const p = page('我的图纸')

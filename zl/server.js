@@ -34,6 +34,7 @@ const files = {
   '/site-options.js': 'skill-engine/site-options.js',
   '/site-picker.js': 'sandbox/site-picker.js',
   '/river.js': 'skill-engine/river.js',
+  '/drawing-fit.js': 'skill-engine/drawing-fit.js',
   '/blueprints.js': 'skill-engine/blueprints.js',
   '/guide.js': 'sandbox/guide.js',
   '/experiment-planner.js': 'skill-engine/experiment-planner.js',
