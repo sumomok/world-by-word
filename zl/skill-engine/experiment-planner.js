@@ -1,0 +1,167 @@
+import { measure, trial } from './workbench.js'
+import { compileLesson, outcomes, reached, readLesson } from './lessons.js'
+
+const labels = { boards: '挡板', deck: '桥面', beam: '横梁', pier: '桥墩', raised: '高支座' }
+const keys = Object.keys(labels)
+const signature = (p) => keys.map((k) => Number(p[k])).join('/')
+const lossNames = (before, after, p) =>
+  Object.keys(outcomes)
+    .filter((k) => reached(before, k, p) && !reached(after, k, p))
+    .map((k) => outcomes[k])
+const describe = (before, after) =>
+  keys
+    .filter((k) => before[k] !== after[k])
+    .map((k) =>
+      typeof after[k] === 'boolean'
+        ? (after[k] ? '安装' : '拆下') + labels[k]
+        : labels[k] + ' ' + before[k] + ' → ' + after[k] + ' 块',
+    )
+
+export function checkTargets(targets) {
+  if (
+    !Array.isArray(targets) ||
+    !targets.length ||
+    targets.length > 5 ||
+    targets.some((k) => typeof k !== 'string' || !Object.hasOwn(outcomes, k))
+  )
+    throw new Error('请选择有效的实验目标')
+  if (new Set(targets).size !== targets.length) throw new Error('实验目标重复')
+  if (targets.includes('block') && targets.includes('drain'))
+    throw new Error('阻止倒灌和向外排水需要相反的水位差，请分开试验。')
+  return [...targets]
+}
+
+// Known skills execute against the preceding result, never the original snapshot.
+// Only consider the most recent valid lessons and a bounded number of states.
+function learnedRoutes(records, site, current, accept) {
+  const skills = []
+  for (const raw of records) {
+    try {
+      const item = readLesson(raw)
+      skills.push({ name: item.name, ...compileLesson(item) })
+    } catch {
+      continue
+    }
+    if (skills.length === 16) break
+  }
+  const queue = [{ p: current, steps: [] }]
+  const visited = new Set([signature(current)])
+  for (const { p, steps } of queue) {
+    if (steps.length >= 3) continue
+    for (const skill of skills) {
+      const next = skill.apply(site, p)
+      if (next.reason || visited.has(signature(next.parts))) continue
+      visited.add(signature(next.parts))
+      const path = [
+        ...steps,
+        { name: skill.name, parts: next.parts, changes: describe(p, next.parts), losses: next.losses },
+      ]
+      if (!accept(next.parts, path)) queue.push({ p: next.parts, steps: path })
+      if (visited.size >= 128) return
+    }
+  }
+}
+
+export function suggest(site, current, request, records = []) {
+  const targets = checkTargets(request)
+  const before = trial(site, current)
+  const ok = (t, p) => targets.every((k) => reached(t, k, p))
+  if (ok(before, current)) return { reason: '现场已满足所选目标，无需调整。', plans: [] }
+  if (targets.includes('drain') && current.inner <= current.outer)
+    return { reason: '内水必须高于外水才能向外排水。规划不会替你更改水位。', plans: [] }
+  if (targets.includes('block') && current.inner >= current.outer)
+    return { reason: '当前没有外高内低的水位差，无法验证防倒灌效果。', plans: [] }
+  let method, local, shortage
+  function consider(parts, steps = []) {
+    const after = measure(site, parts)
+    if (!ok(after, parts)) return false
+    const wood = Math.max(0, -after.wood),
+      stone = Math.max(0, -after.stone)
+    if (wood || stone) {
+      if (!shortage || wood + stone < shortage.wood + shortage.stone) shortage = { wood, stone }
+      return false
+    }
+    const changes = describe(current, parts)
+    const losses = lossNames(before, after, parts)
+    // Favour keeping useful effects, then fewer changes, then materials left over.
+    const moved = keys.reduce((n, key) => n + Math.abs(Number(parts[key]) - Number(current[key])), 0)
+    const score =
+      losses.length * 10000 +
+      changes.length * 1000 +
+      moved * 50 -
+      after.wood -
+      after.stone +
+      steps.length
+    const candidate = { parts, after, changes, losses, steps, score }
+    if (steps.length) {
+      if (!method || score < method.score) method = candidate
+    } else if (!local || score < local.score) local = candidate
+    return true
+  }
+  for (let deck = 0; deck <= before.width; deck++)
+    for (let boards = 0; boards <= 6; boards++)
+      for (let mask = 0; mask < 8; mask++)
+        consider({
+          deck,
+          boards,
+          beam: !!(mask & 1),
+          pier: !!(mask & 2),
+          raised: !!(mask & 4),
+          inner: current.inner,
+          outer: current.outer,
+        })
+  if (!local) {
+    const reason = shortage
+      ? '最接近的方案还缺 ' +
+        [shortage.wood && shortage.wood + ' 木', shortage.stone && shortage.stone + ' 石']
+          .filter(Boolean)
+          .join('、') +
+        '。'
+      : before.width === 6
+        ? '货车需要桥墩，但剩下的航道不足 3 米，无法兼顾通船。'
+        : '这处河段即使加梁、加墩也达不到货车所需的 1200 kg。'
+    return { reason, plans: [] }
+  }
+  learnedRoutes(records, site, current, consider)
+  if (!method) return { plans: [local] }
+  if (signature(method.parts) === signature(local.parts)) return { plans: [method] }
+  return { plans: method.losses.length <= local.losses.length ? [method, local] : [local, method] }
+}
+
+// The model may only address the anonymized lesson list by position. Every
+// invocation is simulated, including intermediate resource and water checks.
+export function replayRoute(site, current, targets, records, route) {
+  checkTargets(targets)
+  if (
+    !Array.isArray(route) ||
+    route.length > 3 ||
+    new Set(route).size !== route.length ||
+    route.some((i) => !Number.isInteger(i) || i < 0 || i >= records.length)
+  )
+    throw new Error('技能编号或顺序无效')
+  const before = trial(site, current)
+  if (!route.length) return null
+  let parts = current
+  const steps = []
+  for (const i of route) {
+    const lesson = readLesson(records[i])
+    const out = compileLesson(lesson).apply(site, parts)
+    if (out.reason) throw new Error(out.reason)
+    steps.push({
+      name: lesson.name,
+      parts: out.parts,
+      changes: describe(parts, out.parts),
+      losses: out.losses,
+    })
+    parts = out.parts
+  }
+  const after = trial(site, parts)
+  if (!targets.every((k) => reached(after, k, parts))) throw new Error('组合未达到全部实验目标')
+  return {
+    parts,
+    after,
+    changes: describe(current, parts),
+    losses: lossNames(before, after, parts),
+    steps,
+  }
+}

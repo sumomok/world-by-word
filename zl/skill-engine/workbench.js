@@ -22,7 +22,7 @@ function count(n, max) {
   if (!Number.isInteger(n) || n < 0 || n > max) throw new Error('实验参数超出范围')
   return n
 }
-export function trial(site, parts) {
+export function measure(site, parts) {
   const { width } = crossing(site.station)
   const { boards, deck, inner, outer, pier, beam, raised } = parts
   count(boards, 6)
@@ -37,8 +37,6 @@ export function trial(site, parts) {
     (deck || beam || pier || raised ? 4 : 0) -
     (pier ? 4 : 0) -
     (raised ? 2 : 0)
-  if (wood < 0 || stone < 0)
-    throw new Error(wood < 0 ? '没有多余木板，先抽板或拆梁' : '石料不足，先回收支座')
   const flow =
     inner === outer || Math.max(inner, outer) <= boards
       ? '静水'
@@ -63,6 +61,14 @@ export function trial(site, parts) {
     cart: load >= 1200,
     boat: complete && clearance >= 1.5 && channel >= 3,
   }
+}
+
+// Only trials within budget can be applied. The planner may measure a shortage.
+export function trial(site, parts) {
+  const result = measure(site, parts)
+  if (result.wood < 0 || result.stone < 0)
+    throw new Error(result.wood < 0 ? '没有多余木板，先抽板或拆梁' : '石料不足，先回收支座')
+  return result
 }
 
 // Try the same connections with a full deck at every crossing. No materials are carried

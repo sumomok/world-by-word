@@ -1,3 +1,4 @@
+import { experimentTurn } from './ai/experiment.js'
 import http from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
@@ -12,6 +13,8 @@ const files = {
   '/scene.js': 'sandbox/scene.js',
   '/river.js': 'skill-engine/river.js',
   '/blueprints.js': 'skill-engine/blueprints.js',
+  '/guide.js': 'sandbox/guide.js',
+  '/experiment-planner.js': 'skill-engine/experiment-planner.js',
   '/lessons.js': 'skill-engine/lessons.js',
   '/notebook.js': 'sandbox/notebook.js',
   '/workshop.js': 'sandbox/workshop.js',
@@ -59,7 +62,8 @@ export function createServer({ ask } = {}) {
     if (!['127.0.0.1:' + port, 'localhost:' + port].includes(host))
       return reply(403, { error: '仅支持本机访问' })
     try {
-      if (url === '/api/plan' && req.method === 'POST') {
+      const handler = url === '/api/plan' ? planTurn : url === '/api/experiment' ? experimentTurn : null
+      if (handler && req.method === 'POST') {
         if (req.headers.origin !== 'http://' + host || req.headers['x-wbw'] !== 'valley')
           return reply(403, { error: '仅接受沙盘内的指令' })
         const body = await readPayload(req)
@@ -73,14 +77,14 @@ export function createServer({ ask } = {}) {
         busy = true
         try {
           requests.push(Date.now())
-          const result = await planTurn(body, { signal: ctrl.signal, ask })
+          const result = await handler(body, { signal: ctrl.signal, ask })
           if (!res.destroyed) reply(200, result)
         } finally {
           busy = false
         }
         return
       }
-      if (req.method !== 'GET' || url === '/api/plan') return reply(405, { error: '方法不支持' })
+      if (req.method !== 'GET' || handler) return reply(405, { error: '方法不支持' })
       if (url === '/api/status') return reply(200, await status())
       const file = files[url]
       if (typeof file !== 'string') return res.writeHead(404).end()

@@ -1165,3 +1165,52 @@ dialog:has(.bench) {
 .notebook .drawingButtons[hidden] {
   display: none;
 }
+.bench .guide {
+  background: #e4efe7;
+  border-radius: 12px;
+  padding: 10px;
+}
+.guide > summary {
+  font-weight: 650;
+  color: #15513e;
+}
+.guideGoals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 8px 0;
+}
+.guideGoals label {
+  cursor: pointer;
+}
+.guideGoals input {
+  width: 17px;
+  height: 17px;
+}
+.guideOutput p {
+  margin: 8px 0 0;
+}
+.guideCard {
+  padding: 10px;
+  display: grid;
+  gap: 5px;
+  background: white;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+  margin-top: 8px;
+}
+.guideCard button,
+.guide > button {
+  width: 100%;
+}
+.guideAI {
+  margin-top: 10px;
+}
+.guideAI button:not([hidden]) {
+  width: 100%;
+  background: white;
+  margin-top: 6px;
+}
+.guideAI button[hidden] {
+  display: none;
+}

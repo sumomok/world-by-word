@@ -2,6 +2,15 @@ import { learn, readLesson, reviewLesson } from './lessons.js'
 import { stationTitle } from './river.js'
 
 const storage = 'wbw-lessons-v1'
+export function savedLessons() {
+  try {
+    const records = JSON.parse(localStorage.getItem(storage) ?? '[]')
+    return Array.isArray(records) ? records : []
+  } catch {
+    return []
+  }
+}
+
 export function notebook(root, site, run) {
   const el = (tag, text, cls = '') => {
     const node = document.createElement(tag)

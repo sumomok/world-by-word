@@ -5,7 +5,7 @@ import { crossing, stations } from './river.js'
 
 const componentKeys = ['boards', 'deck', 'beam', 'pier', 'raised']
 const flags = { beam: '横梁', pier: '桥墩', raised: '高支座' }
-const outcomes = {
+export const outcomes = {
   walk: '行人过河',
   cart: '货车过桥',
   boat: '小船通行',
@@ -22,7 +22,7 @@ const stateOf = ({ boards, deck, beam, pier, raised, inner, outer }) => ({
   outer,
 })
 
-function reached(t, key, p) {
+export function reached(t, key, p) {
   if (key === 'drain') return t.flow === '向外排水'
   if (key === 'block') return p.outer > p.inner && t.flow === '静水'
   return t[key]
@@ -53,7 +53,7 @@ export function readLesson(record) {
   if (record?.version !== 1) throw new Error('技能记录版本不兼容')
   return learn(record.site, record.from, record.to, record.name)
 }
-function compile(input) {
+export function compileLesson(input) {
   const { from, to, site } = readLesson(input)
   const width = crossing(site.station).width
   const goals = gains(trial(site, from), trial(site, to), to)
@@ -105,7 +105,7 @@ function compile(input) {
   return { apply, actions, evidence, targets: goals.map((k) => outcomes[k]) }
 }
 export function reviewLesson(record, site, current) {
-  const { apply, actions, targets, evidence } = compile(record)
+  const { apply, actions, targets, evidence } = compileLesson(record)
   const width = trial(site, current).width
   const examples = stations.map(({ station, width: w }) => {
     const here = { ...site, station }
