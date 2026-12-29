@@ -544,16 +544,63 @@ export function buildModel(theme, building) {
     }
     for (const y of [0.24, 0.46]) box(trim, 0, y, z, w, 0.088, 0.065)
   }
-  function awning(y, z, w, d) {
-    for (let i = 0; i < 7; i++) {
-      const c = i % 2 ? ivory : flag,
-        x = ((i - 3) * w) / 7
-      box(c, x, y, z, w / 7, 0.081, d, 0.19)
-      box(c, x, y - 0.094 * d - 0.06, z + d * 0.48, w / 7, 0.19, 0.066)
-      orb(c, x, y - 0.094 * d - 0.139, z + d * 0.48, w / 6.84, 0.153, 0.065)
-      box(trim, x, y - 0.094 * d - 0.118, z + d * 0.48, w / 7, 0.018, 0.073)
+  // Each stall has a clear working bay. Merchandise sits beyond the eaves
+  // so it is visible both at street level and from the usual aerial angle.
+  function counter(x, y, z, w, d) {
+    box(post, x, y + 0.229, z, w, 0.458, d)
+    for (let i = -2; i <= 2; i++) {
+      const a = x + i * w * 0.19
+      box(i % 2 ? wall : trim, a, y + 0.258, z + d / 2, w * 0.16, 0.323, 0.045)
     }
-    for (const s of sides) box(post, s * w * 0.45, y * 0.46, z + d * 0.39, 0.063, y * 0.91, 0.063)
+    box(dark, x, y + 0.052, z, w + 0.055, 0.081, d + 0.043)
+    box(trim, x, y + 0.494, z, w + 0.084, 0.091, d + 0.078)
+    box(roofColor, x, y + 0.445, z + d / 2 + 0.024, w + 0.029, 0.069, 0.037)
+    for (const s of sides) box(dark, x + s * w * 0.47, y + 0.251, z + d / 2 + 0.014, 0.051, 0.396, 0.048)
+  }
+  function rug(x, y, z, w, d) {
+    box(flag, x, y + 0.02, z, w, 0.04, d)
+    for (const s of sides) {
+      box(trim, x, y + 0.042, z + s * d * 0.404, w * 0.922, 0.017, 0.047)
+      for (let i = -3; i <= 3; i++)
+        box(ivory, x + i * w * 0.121, y + 0.019, z + s * d * 0.512, w * 0.058, 0.028, 0.092)
+    }
+    for (let i = -1; i <= 1; i++) {
+      const u = x + i * w * 0.286
+      const r = Math.min(w * 0.166, d * 0.312)
+      box(ivory, u, y + 0.043, z, r, 0.021, r, 0, PI / 4)
+      box(roofColor, u, y + 0.055, z, r * 0.57, 0.017, r * 0.57, 0, PI / 4)
+    }
+  }
+  function oilLight(x, y, z) {
+    ring(dark, x, y, z, 0.122, 0.066, 0.094, 6)
+    opening(ring, light, x, y + 0.062, z, 0.089, 0.178, 0.071, 6)
+    for (const s of sides) box(post, x + s * 0.084, y + 0.153, z, 0.024, 0.206, 0.027)
+    ring(dark, x, y + 0.232, z, 0.12, 0.093, 0.041, 6)
+    orb(trim, x, y + 0.328, z, 0.067)
+  }
+  function teaPot(x, y, z, r, c) {
+    const at = (u, h) => [x + r * u, y + r * h, z]
+    ring(c, x, y, z, r * 0.69, r * 0.736, r, 10)
+    ring(c, x, y + r * 0.727, z, r, r * 0.709, r * 0.646, 10)
+    ring(trim, x, y + r * 1.428, z, r * 0.716, r * 0.119, r * 0.652, 10)
+    ring(c, x, y + r * 1.523, z, r * 0.66, r * 0.228, r * 0.245, 10)
+    orb(gold, ...at(0, 1.815), r * 0.423)
+    beam(c, at(-0.738, 0.682), at(-1.34, 1.348), r * 0.416)
+    beam(c, at(-1.3, 1.274), at(-1.638, 1.451), r * 0.317)
+    const arc = (a) => at(0.837 + cos(a) * 0.693, 0.802 + sin(a) * 0.547)
+    for (let i = -3; i < 3; i++) beam(c, arc(i * 0.534), arc((i + 1) * 0.534), r * 0.214)
+  }
+  function cup(x, y, z, r) {
+    ring(ivory, x, y, z, r * 0.733, r * 1.048, r, 8)
+    ring(0x98501c, x, y + r * 1.043, z, r * 0.831, 0.008, r * 0.832, 8)
+  }
+  function terrace(x, y, z, w) {
+    for (const i of [-2, -1, 0, 1, 2]) {
+      const a = x + (i * w) / 4
+      box(post, a, y + 0.189, z, 0.066, 0.389, 0.066)
+      orb(trim, a, y + 0.41, z, 0.098)
+    }
+    for (const h of [0.113, 0.327]) box(post, x, y + h, z, w, 0.056, 0.064)
   }
   function wheel(x, y, z, r, c, n = 12) {
     for (let i = 0; i < n; i++) {
@@ -799,13 +846,177 @@ export function buildModel(theme, building) {
   }
 
   switch (form) {
-    case 'house':
-      room(-0.234, 0, -0.059, 1.28, 1.45, 1.105 + v * 0.05, 0.595)
-      room(0.674, 0, 0.187, 0.665, 0.92, 0.734, 0.416)
-      if (snow) chimney(-0.695, -0.48, 2.13)
-      else tree(0.714, -0.674, 1.61)
-      lamp(-0.78, 0.878, 0.849)
+    case 'house': {
+      const latch = (x, y, z) => box(trim, x, y, z + 0.046, 0.149, 0.042, 0.025)
+      if (river) {
+        // A laundry line and a narrow waterside landing beside the door.
+        box(water, 0, 0.036, -0.034, 2.365, 0.072, 2.43)
+        for (const s of sides) {
+          box(frost, s * 0.347, 0.074, -1.181, 0.362, 0.012, 0.024)
+          box(frost, s * 1.114, 0.074, -0.601, 0.023, 0.012, 0.433)
+        }
+        box(base, -0.185, 0.132, -0.293, 1.893, 0.264, 1.574)
+        room(-0.185, 0.251, -0.298, 1.508, 1.274, 1.27, 0.593)
+        latch(-0.185, 0.771, 0.339)
+        for (let i = -4; i <= 4; i++)
+          box(i % 2 ? post : 0xb46538, -0.19 + i * 0.204, 0.231, 0.655, 0.194, 0.089, 0.796)
+        for (const x of [-1.063, 0.677]) {
+          ring(dark, x, 0, 0.979, 0.064, 0.546, 0.062, 8)
+          ring(trim, x, 0.45, 0.979, 0.075, 0.052, 0.076, 8)
+        }
+        for (const s of sides) box(post, -0.185 + s * 0.294, 0.334, 0.514, 0.054, 0.138, 0.191)
+        box(base, -0.185, 0.338, 0.508, 0.584, 0.115, 0.224)
+        box(post, -0.185, 1.316, 0.372, 0.45, 0.114, 0.083)
+        // Laundry poles are rooted in the landing, away from the steps.
+        for (const z of [-0.848, 0.863]) {
+          ring(dark, 0.87, 0, z, 0.083, 0.247, 0.083, 6)
+          box(post, 0.87, 0.884, z, 0.062, 1.412, 0.062)
+          orb(gold, 0.87, 1.592, z, 0.084)
+        }
+        box(trim, 0.873, 1.49, 0, 0.048, 0.045, 1.884)
+        for (let i = -1; i <= 1; i++) {
+          const h = i ? 0.548 : 0.744
+          const z = i * 0.504
+          box(i ? ivory : flag, 0.893, 1.51 - h / 2, z, 0.049, h, 0.433)
+          for (const s of sides) box(dark, 0.905, 1.49, z + s * 0.149, 0.073, 0.107, 0.036)
+          box(i ? flag : trim, 0.893, 1.593 - h, z, 0.057, 0.044, 0.439)
+        }
+        vessel(0.424, 0.273, 0.729, 0.154, 0x2b8886)
+        ring(post, -0.812, 0.269, 0.748, 0.137, 0.177, 0.183, 8)
+        tuft(-0.812, 0.438, 0.748, 0.239, 0.287, 7)
+        box(dark, -0.822, 1.467, 0.467, 0.042, 0.36, 0.043)
+        lamp(-0.822, 1.186, 0.467)
+        for (const s of sides) {
+          box(post, -0.185 + s * 0.622, 0.436, -1.024, 0.137, 0.541, 0.117)
+          ring(dark, -0.185 + s * 0.622, 0.696, -1.024, 0.11, 0.046, 0.112, 6)
+        }
+        terrace(-0.185, 0.253, -1.094, 1.294)
+      } else if (dune) {
+        // Windcatcher house. A ladder leads to the rug on the roof.
+        room(-0.145, 0, -0.266, 1.543, 1.306, 1.291, 0.355)
+        latch(-0.145, 0.446, 0.387)
+        const x = -0.612,
+          z = -0.572
+        box(wall, x, 1.935, z, 0.593, 1.288, 0.638)
+        box(post, x, 1.965, z, 0.649, 0.093, 0.686)
+        for (const s of sides) {
+          box(dark, x + s * 0.292, 2.261, z, 0.034, 0.422, 0.465)
+          box(dark, x, 2.261, z + s * 0.319, 0.424, 0.422, 0.032)
+          for (const t of sides) {
+            box(trim, x + s * 0.318, 2.261, z + t * 0.088, 0.039, 0.46, 0.036)
+            box(trim, x + t * 0.082, 2.261, z + s * 0.342, 0.043, 0.46, 0.042)
+          }
+        }
+        box(roofColor, x, 2.538, z, 0.741, 0.089, 0.763)
+        box(trim, x, 2.611, z, 0.661, 0.067, 0.697)
+        corners((s, t) => box(post, x + s * 0.284, 2.644, z + t * 0.29, 0.106, 0.175, 0.101))
+        rug(0.161, 1.436, 0.091, 0.793, 0.465)
+        for (const s of sides) box(flag, 0.21 + s * 0.186, 1.513, -0.32, 0.318, 0.156, 0.258)
+        for (const s of sides) box(post, 0.817, 0.751, -0.522 + s * 0.164, 0.061, 1.502, 0.064)
+        for (let i = 0; i < 7; i++) box(trim, 0.811, 0.142 + i * 0.19, -0.522, 0.059, 0.049, 0.388)
+        // Slung cloth above the entrance and a low-walled courtyard.
+        for (let i = -3; i <= 3; i++)
+          box(i % 2 ? ivory : flag, -0.145 + i * 0.207, 1.113, 0.691, 0.206, 0.055, 0.727, 0.168)
+        for (const s of sides) {
+          box(post, -0.145 + s * 0.632, 0.529, 0.954, 0.064, 1.058, 0.064)
+          box(wall, -0.145 + s * 0.721, 0.162, 0.785, 0.116, 0.324, 0.841)
+          box(trim, -0.145 + s * 0.721, 0.347, 0.785, 0.141, 0.051, 0.889)
+        }
+        box(base, -0.145, 0.066, 0.722, 0.633, 0.132, 0.686)
+        for (const s of sides) {
+          box(trim, -0.145 + s * 0.536, 0.817, -0.951, 0.045, 1.106, 0.073)
+          for (let j = 0; j < 3; j++)
+            box(
+              roofColor,
+              -0.145 + s * 0.536,
+              0.586 + j * 0.205,
+              -0.997,
+              0.094,
+              0.094,
+              0.042,
+              0,
+              0,
+              PI / 4,
+            )
+        }
+        vessel(0.873, 0, 0.761, 0.219, roofColor)
+        tuft(0.87, 0.439, 0.764, 0.309, 0.424, 8)
+        oilLight(-0.865, 0.369, 1.069)
+      } else if (snow) {
+        // Split logs, a chopping stump and a pair of skis at a deep porch.
+        room(0, 0, -0.253, 1.624, 1.522, 1.384, 0.786)
+        latch(0, 0.555, 0.508)
+        chimney(-0.568, -0.663, 2.659)
+        for (const s of sides) {
+          box(post, s * 0.667, 0.498, -1.077, 0.078, 0.991, 0.061)
+          for (let i = 0; i < 3; i++)
+            beam(
+              trim,
+              [s * 0.664, 0.424 + i * 0.158, -1.079],
+              [s * 0.799, 0.538 + i * 0.158, -1.108],
+              0.047,
+            )
+        }
+        box(post, 0, 0.254, -1.111, 1.209, 0.142, 0.195)
+        box(frost, 0, 0.343, -1.109, 1.213, 0.068, 0.206)
+        for (const s of sides) {
+          box(post, s * 0.361, 0.756, -1.047, 0.166, 0.502, 0.081)
+          for (let i = 0; i < 5; i++)
+            ring(trim, s * 0.809, 0.258 + i * 0.218, 0.502, 0.083, 0.091, 0.084, 6)
+          box(post, s * 0.421, 0.613, 1.007, 0.085, 1.216, 0.085)
+          beam(trim, [s * 0.426, 0.843, 1.006], [s * 0.431, 1.217, 0.572], 0.064)
+        }
+        box(post, 0, 1.203, 0.811, 1.198, 0.125, 0.719, 0.152)
+        box(frost, 0, 1.269, 0.821, 1.244, 0.089, 0.753, 0.152)
+        box(post, 0, 0.073, 0.819, 0.968, 0.146, 0.617)
+        box(base, 0, 0.047, 1.124, 0.749, 0.094, 0.291)
+        stockpile(0.838, 0, 0.818, 0.491)
+        ring(post, -0.808, 0, 0.902, 0.222, 0.339, 0.191, 8)
+        ring(trim, -0.808, 0.335, 0.902, 0.184, 0.033, 0.191, 8)
+        beam(dark, [-0.835, 0.366, 0.898], [-0.726, 0.527, 0.882], 0.169, 0.064)
+        beam(trim, [-0.701, 0.515, 0.885], [-1.081, 0.796, 0.911], 0.049)
+        box(post, 0.864, 1.156, -0.212, 0.121, 0.064, 0.607)
+        box(base, 1.011, 0.044, -0.429, 0.301, 0.088, 0.542)
+        box(frost, 1.023, 0.092, -0.429, 0.289, 0.063, 0.536)
+        for (const i of [-1, 1]) {
+          const z = -0.438 + i * 0.116
+          beam(flag, [1.059, 0.098, z], [0.863, 1.234, z + 0.229], 0.085)
+          beam(trim, [0.911, 0.825, z + 0.15], [0.946, 0.953, z + 0.201], 0.109)
+          beam(flag, [0.867, 1.213, z + 0.229], [0.966, 1.315, z + 0.268], 0.083)
+        }
+        box(dark, 0, 1.614, 0.572, 0.347, 0.246, 0.102)
+        opening(box, light, 0, 1.621, 0.628, 0.276, 0.171, 0.032)
+        box(post, 0, 1.615, 0.653, 0.032, 0.184, 0.033)
+        lamp(0.444, 0.923, 1.087)
+      } else {
+        // A cliff-side dwelling, with a high verandah on a terraced crag.
+        ring(base, 0, 0, -0.366, 0.894, 0.655, 0.731, 8)
+        for (const s of sides) {
+          ring(base, s * 0.783, 0, -0.532, 0.368, 0.616, 0.236, 6)
+          ring(leaf, s * 0.783, 0.586, -0.532, 0.251, 0.094, 0.259, 6)
+          box(post, s * 0.792, 0.339, 0.486, 0.132, 0.678, 0.139)
+        }
+        box(post, 0, 0.673, -0.27, 2.023, 0.157, 1.633)
+        box(trim, 0, 0.757, -0.27, 2.082, 0.068, 1.655)
+        room(0, 0.763, -0.327, 1.547, 1.224, 1.237, 0.679)
+        latch(0, 1.196, 0.285)
+        for (let i = 0; i < 5; i++) {
+          const h = 0.171 * (i + 1)
+          box(i % 2 ? base : 0xe0d3c7, 0, h / 2, 1.179 - i * 0.151, 0.676, h, 0.151)
+        }
+        for (const s of sides) {
+          terrace(s * 0.676, 0.786, 0.489, 0.543)
+          box(post, s * 0.806, 1.345, 0.442, 0.079, 1.134, 0.074)
+          beam(trim, [s * 0.801, 1.693, 0.446], [s * 0.743, 2.021, 0.22], 0.066)
+          lamp(s * 0.804, 1.746, 0.538)
+          beam(trim, [s * 0.58, 0.359, -0.763], [s * 0.774, 0.651, -1.006], 0.071)
+          ring(0x77bf9c, s * 0.721, 0.049, -0.902, 0.195, 0.396, 0.034, 6)
+          orb(leaf, s * 0.813, 0.171, 0.923, 0.562, 0.402, 0.544)
+          blossom(s * 0.811, 0.345, 0.925, 0.092, 0xff9ca8)
+        }
+      }
       break
+    }
     case 'hall':
       room(0, 0.185, -0.128, 1.975, 1.56, 1.396, 0.703)
       box(base, 0, 0.12, -0.043, 2.318, 0.24, 1.935)
@@ -987,20 +1198,235 @@ export function buildModel(theme, building) {
         }
       }
       break
-    case 'shop':
-      room(0, 0, -0.46, 1.63, 0.954, 1.28, 0.403)
-      awning(1.157, 0.479, 1.936, 1.186)
-      box(post, 0, 0.307, 0.673, 1.666, 0.61, 0.511)
-      for (let i = -2; i <= 2; i++) box(i % 2 ? wall : trim, i * 0.313, 0.327, 0.937, 0.26, 0.432, 0.042)
-      box(flag, 0, 0.527, 0.964, 1.631, 0.069, 0.043)
-      box(trim, 0, 0.626, 0.644, 1.822, 0.104, 0.605)
-      for (let i = -2; i <= 2; i++) {
-        const x = i * 0.318
-        ring(dark, x, 0.675, 0.628, 0.101, 0.09, 0.15, 8)
-        orb([flag, leaf, light][(i + 2) % 3], x, 0.788, 0.628, 0.272, 0.203, 0.269)
+    case 'shop': {
+      box(base, 0, 0.073, -0.191, 1.998, 0.146, 1.798)
+      box(wall, 0, 0.801, -0.892, 1.779, 1.523, 0.119)
+      box(dark, 0, 1.578, -0.329, 1.984, 0.117, 1.431)
+      corners((s, t) => {
+        const x = s * 0.855,
+          z = -0.336 + t * 0.573
+        box(post, x, 0.847, z, 0.11, 1.46, 0.112)
+        box(trim, x, 1.467, z, 0.157, 0.109, 0.156)
+        beam(post, [x, 1.224, z], [x - s * 0.354, 1.553, z], 0.075)
+      })
+      // Rear serving hatch and side shelves, with clear space in the middle.
+      if (sky) {
+        box(post, 0, 1.384, -0.956, 1.502, 0.055, 0.069)
+        for (let i = -1; i <= 1; i++) {
+          const r = i ? 0.29 : 0.428
+          box(post, i * 0.516, 0.993, -0.967, r, r, 0.053, 0, 0, PI / 4)
+          opening(box, 0x48a29d, i * 0.516, 0.993, -0.997, r * 0.769, r * 0.769, 0.042, 0, 0, PI / 4)
+        }
+      } else if (dune) {
+        for (let i = -1; i <= 1; i++) {
+          const x = i * 0.492
+          box(post, x, 0.733, -0.974, 0.418, 0.609, 0.068)
+          opening(box, roofColor, x, 0.728, -1.017, 0.322, 0.518, 0.036)
+          box(trim, x, 0.734, -1.045, 0.035, 0.577, 0.026)
+          for (const s of sides) beam(trim, [x + s * 0.198, 1.007, -1.022], [x, 1.211, -1.027], 0.066)
+        }
+        box(trim, 0, 0.407, -1.003, 1.513, 0.073, 0.169)
+        for (let j = -3; j <= 3; j++)
+          box(j % 2 ? ivory : flag, j * 0.221, 1.249, -1.089, 0.217, 0.078, 0.327, -0.143)
+      } else if (snow) {
+        backWall(0, 0.081, -0.947, 1.588, 1.483)
+        for (const s of sides) {
+          box(dark, 0.369 * s, 0.865, -0.972, 0.151, 0.538, 0.062)
+          box(post, 0.67 * s, 0.777, -0.957, 0.105, 1.275, 0.094)
+        }
+        box(base, 0, 0.188, -1.002, 1.544, 0.158, 0.197)
+        box(frost, 0, 0.282, -1.012, 1.567, 0.072, 0.197)
+      } else {
+        box(post, 0, 0.954, -0.953, 1.359, 0.611, 0.087)
+        opening(box, 0x545460, 0, 0.952, -1.001, 1.252, 0.488, 0.027)
+        for (let i = -2; i <= 2; i++) box(trim, i * 0.245, 0.949, -1.022, 0.037, 0.538, 0.039)
+        box(trim, 0, 0.957, -1.025, 1.264, 0.039, 0.033)
+        box(post, 0, 0.641, -1.047, 1.534, 0.092, 0.305)
+        for (let i = -1; i <= 1; i++) cup(i * 0.38, 0.686, -1.132, 0.087)
       }
-      pennant(0.899, 0.32, -0.713, 1.639)
+      for (const s of sides) {
+        box(post, s * 0.835, 0.414, -0.314, 0.076, 0.539, 1.126)
+        box(trim, s * 0.835, 0.701, -0.314, 0.237, 0.083, 1.201)
+        box(trim, s * 0.835, 1.381, -0.314, 0.137, 0.061, 1.201)
+        box(post, s * 0.748, 1.485, 0.272, 0.064, 0.293, 0.068)
+        box(post, s * 0.748, 1.217, 0.283, 0.144, 0.317, 0.127)
+        opening(box, light, s * 0.748, 1.216, 0.303, 0.158, 0.214, 0.151)
+        ring(gold, s * 0.748, 1.043, 0.285, 0.126, 0.053, 0.097, 6)
+      }
+      counter(0, 0, 0.846, 1.912, 0.549)
+      if (river) {
+        roof(0, 1.622, -0.32, 2.239, 1.613, 0.444)
+        for (let i = -2; i <= 2; i++)
+          box(i % 2 ? post : 0xb67243, i * 0.309, 0.167, -0.032, 0.297, 0.047, 1.218)
+        // Steamed buns on the crest and in bamboo baskets at the counter.
+        const bun = (x, y, z, r) => {
+          orb(ivory, x, y + r * 0.681, z, r * 2.203, r * 1.689, r * 2.206)
+          orb(0xffde98, x, y + r * 1.374, z, r * 0.477, r * 0.346, r * 0.474)
+        }
+        const steamer = (x, y, z, r) => {
+          ring(0xd9883d, x, y, z, r, r * 0.648, r, 12)
+          ring(trim, x, y + r * 0.539, z, r * 1.036, r * 0.169, r * 1.036, 12)
+          ring(post, x, y + r * 0.699, z, r * 0.889, 0.013, r * 0.889, 12)
+        }
+        steamer(0, 2.007, -0.32, 0.416)
+        bun(0, 2.302, -0.32, 0.36)
+        for (let j = 0; j < 6; j++) {
+          const a = (j * turn) / 6
+          beam(
+            0xffdfad,
+            [cos(a) * 0.201, 2.701, -0.32 + sin(a) * 0.201],
+            [cos(a) * 0.043, 2.807, -0.32 + sin(a) * 0.043],
+            0.06,
+          )
+        }
+        for (const s of sides) {
+          orb(dark, s * 0.133, 2.551, -0.018, 0.075, 0.109, 0.081)
+          orb(0xf59484, s * 0.193, 2.499, -0.053, 0.099, 0.059, 0.112)
+        }
+        for (const s of sides) {
+          const x = 0.409 * s
+          const h = s > 0 ? 0.539 : 0.721
+          if (s < 0) steamer(x, 0.539, 0.854, 0.265)
+          steamer(x, h, 0.854, 0.265)
+          for (let i = 0; i < 3; i++)
+            bun(x + 0.117 * sin((i * turn) / 3), h + 0.189, 0.854 + 0.115 * cos((i * turn) / 3), 0.109)
+          for (let i = 0; i < 2; i++) cup(x + s * 0.394, 0.537, 0.75 + 0.201 * i, 0.094)
+          vessel(s * 0.837, 0.741, -0.418, 0.159, roofColor)
+          for (let i = 0; i < 3; i++)
+            box(s < 0 ? flag : roofColor, s * 0.843, 1.186, -0.653 + i * 0.303, 0.044, 0.421, 0.289)
+        }
+        teaPot(0.051, 0.539, 0.769, 0.085, roofColor)
+        for (const s of sides) beam(post, [0, 2.456, -0.034], [s * 0.042, 2.489, -0.011], 0.017)
+        box(post, 0, 0.84, -0.721, 1.566, 0.081, 0.242)
+        for (let i = -2; i <= 2; i++)
+          ring(i % 2 ? flag : roofColor, i * 0.282, 0.873, -0.699, 0.107, 0.211, 0.101, 6)
+      } else if (dune) {
+        for (let i = -2; i <= 2; i++) {
+          box(roofColor, i * 0.362, 0.253, 1.151, 0.143, 0.143, 0.044, 0, 0, PI / 4)
+          box(gold, i * 0.362, 0.253, 1.181, 0.073, 0.073, 0.034, 0, 0, PI / 4)
+        }
+        // Sunshade and a brass scale suspended between its two masts.
+        for (let i = -4; i <= 4; i++) {
+          const x = i * 0.246,
+            c = i % 2 ? ivory : flag
+          box(c, x, 1.692, -0.298, 0.245, 0.077, 1.761, 0.089)
+          box(c, x, 1.558, 0.572, 0.245, 0.141, 0.061)
+          orb(c, x, 1.499, 0.573, 0.282, 0.135, 0.071)
+        }
+        for (const s of sides) {
+          box(post, s * 0.852, 1.942, -0.258, 0.075, 0.739, 0.078)
+          orb(gold, s * 0.852, 2.347, -0.258, 0.162)
+          const x = s * 0.537
+          for (const t of sides) beam(gold, [x, 2.309, -0.258], [x + 0.216 * t, 1.987, -0.258], 0.027)
+          ring(gold, x, 1.883, -0.258, 0.089, 0.112, 0.234, 9)
+          ring(0xc5783b, x, 1.995, -0.258, 0.19, 0.012, 0.19, 9)
+          vessel(0.837 * s, 0.739, -0.421, 0.171, roofColor)
+          box(post, s * 0.828, 1.113, -0.776, 0.083, 0.842, 0.083)
+        }
+        box(post, 0, 2.308, -0.259, 1.756, 0.066, 0.07)
+        box(trim, 0, 2.132, -0.259, 0.114, 0.939, 0.114)
+        opening(orb, roofColor, 0, 2.59, -0.259, 0.308)
+        const powders = [0xd94725, 0x7c493d, 0xffb92b, 0x9ca535, 0xcf4427]
+        for (let i = 0; i < 5; i++) {
+          const x = (i - 2) * 0.378
+          ring(dark, x, 0.536, 0.873, 0.119, 0.169, 0.184, 8)
+          ring(trim, x, 0.686, 0.873, 0.183, 0.041, 0.183, 8)
+          ring(powders[i], x, 0.724, 0.873, 0.171, 0.294 - (i % 2) * 0.101, 0.027, 9)
+          ring(roofColor, x * 0.836, 0.138, -0.621, 0.121, 0.462, 0.147, 8)
+          ring(trim, x * 0.836, 0.598, -0.621, 0.157, 0.071, 0.157, 8)
+          ring(powders[4 - i], x * 0.836, 0.663, -0.621, 0.133, 0.123, 0.046, 8)
+        }
+      } else if (snow) {
+        roof(0, 1.625, -0.312, 2.078, 1.649, 0.659)
+        for (let i = -3; i <= 3; i++)
+          box(i % 2 ? post : 0x9d644b, 0, 0.176, -0.128 + i * 0.199, 1.635, 0.066, 0.194)
+        // Cuffed mittens hang on the sales board and on the side rail.
+        for (const s of sides) {
+          const x = s * 0.141
+          box(dark, x, 0.377, 1.191, 0.142, 0.073, 0.055)
+          orb(0xcb4036, x, 0.278, 1.205, 0.173, 0.233, 0.105)
+          orb(0xcb4036, x - s * 0.077, 0.297, 1.211, 0.092, 0.134, 0.087)
+          box(ivory, x, 0.382, 1.218, 0.166, 0.059, 0.057)
+          for (const t of sides) {
+            const z = -0.319 + t * 0.154
+            box(post, s * 0.842, 1.314, z, 0.054, 0.157, 0.047)
+            box(frost, s * 0.848, 1.233, z, 0.138, 0.079, 0.236)
+            orb(0xbf392f, s * 0.842, 1.088, z, 0.19, 0.353, 0.224)
+            orb(0xbf392f, s * 0.856, 1.112, z - t * 0.107, 0.158, 0.203, 0.122)
+          }
+        }
+        // The paired antlers above the door mark the furrier.
+        ring(post, 0, 2.459, -0.282, 0.171, 0.209, 0.143, 8)
+        for (const s of sides) {
+          const root = [0, 2.592, -0.282],
+            fork = [s * 0.415, 2.696, -0.282]
+          beam(trim, root, fork, 0.098)
+          beam(trim, fork, [0.763 * s, 2.943, -0.282], 0.077)
+          beam(trim, fork, [0.331 * s, 3.031, -0.282], 0.068)
+          beam(trim, [0.599 * s, 2.818, -0.282], [0.599 * s, 3.046, -0.282], 0.059)
+          beam(trim, [0.189 * s, 2.638, -0.282], [0.168 * s, 2.847, -0.282], 0.064)
+          for (let i = 0; i < 3; i++) {
+            box([ivory, flag, dark][i], s * 0.672, 0.588 + i * 0.104, 0.86, 0.449, 0.112, 0.446)
+            orb(i % 2 ? base : 0xc99762, s * 0.672, 0.597 + i * 0.104, 1.081, 0.447, 0.133, 0.082)
+          }
+          for (let j = 0; j < 2; j++) {
+            const x = s * (j ? 0.578 : 0.204),
+              c = j ? 0x996446 : flag
+            box(dark, x, 1.313, -0.388, 0.041, 0.26, 0.039)
+            box(c, x, 0.913, -0.389, 0.251, 0.59, 0.172)
+            box(ivory, x, 0.697, -0.389, 0.263, 0.086, 0.182)
+            for (const t of sides) {
+              beam(c, [x + t * 0.087, 1.149, -0.39], [x + t * 0.141, 0.892, -0.363], 0.104)
+              orb(frost, x + t * 0.062, 1.184, -0.313, 0.158, 0.166, 0.163)
+            }
+          }
+        }
+        box(post, 0, 1.403, -0.388, 1.785, 0.062, 0.065)
+        // One cape is on display, hanging over the counter edge.
+        box(flag, 0, 0.589, 0.955, 0.683, 0.115, 0.42)
+        box(flag, 0, 0.412, 1.147, 0.659, 0.412, 0.071)
+        for (let i = -2; i <= 2; i++) orb(ivory, i * 0.129, 0.212, 1.151, 0.188, 0.12, 0.119)
+        orb(dark, 0, 0.711, 0.888, 0.547, 0.284, 0.431)
+        for (let i = -3; i <= 3; i++)
+          orb(ivory, 0.225 * sin(i * 0.56), 0.674, 0.888 + 0.185 * cos(i * 0.56), 0.153)
+      } else {
+        roof(0, 1.622, -0.32, 2.146, 1.519, 0.465)
+        for (const s of sides) {
+          box(post, s * 0.514, 0.735, -0.975, 0.041, 0.481, 0.053)
+          ring(trim, s * 0.514, 0.458, -0.989, 0.087, 0.188, 0.029, 6)
+          orb(flag, s * 0.514, 0.418, -0.991, 0.117)
+        }
+        // Curled spout over the ridge; herb bundles on the drying rail.
+        ring(trim, 0, 2.022, -0.314, 0.226, 0.208, 0.307, 8)
+        teaPot(0, 2.229, -0.314, 0.416, 0x48b697)
+        teaPot(-0.437, 0.538, 0.868, 0.232, roofColor)
+        for (let j = 0; j < 2; j++) cup(0.096, 0.539, 0.714 + j * 0.234, 0.106)
+        for (let i = 0; i < 2; i++) {
+          const x = 0.441 + 0.323 * i
+          ring(post, x, 0.534, 0.859, 0.119, 0.207, 0.151, 8)
+          tuft(x, 0.738, 0.858, 0.155, 0.25, 6, leaf, 0x9bed9c)
+          blossom(x, 0.887, 0.859, 0.071, i ? 0xff9a9a : flag)
+        }
+        for (const s of sides) {
+          for (let j = -1; j <= 1; j++) {
+            const z = -0.323 + j * 0.314
+            ring(trim, s * 0.837, 1.162, z, 0.024, 0.22, 0.024, 5)
+            ring(j ? leaf : 0xbc78be, s * 0.837, 0.892, z, 0.124, 0.308, 0.041, 6)
+            ring(gold, s * 0.837, 1.112, z, 0.073, 0.06, 0.055, 6)
+          }
+        }
+        box(dark, 0, 0.623, -0.707, 1.569, 0.972, 0.329)
+        for (let i = 0; i < 4; i++) box(post, 0, 0.261 + i * 0.243, -0.533, 1.539, 0.219, 0.048)
+        for (let i = -2; i <= 2; i++)
+          for (let j = 0; j < 4; j++) {
+            const x = i * 0.309,
+              y = 0.261 + j * 0.243
+            box(trim, x, y, -0.516, 0.226, 0.136, 0.037)
+            box(dark, x, y, -0.484, 0.065, 0.041, 0.046)
+          }
+      }
       break
+    }
     case 'mill':
       if (dune) {
         room(0, 0, -0.704, 1.629, 0.523, 1.452, 0.438, true)
@@ -1909,17 +2335,192 @@ export function buildModel(theme, building) {
         }
       }
       break
-    case 'pavilion':
-      box(base, 0, 0.119, 0, 2.047, 0.237, 2.048)
-      room(0, 0.202, 0, 1.486, 1.46, 1.296, 0.771, true)
-      for (const s of sides) {
-        box(post, s * 0.72, 0.676, 0, 0.105, 0.074, 1.475)
-        for (let i = -2; i <= 2; i++) box(trim, s * 0.722, 0.486, i * 0.221, 0.043, 0.291, 0.043)
-        lamp(s * 0.735, 1.127, 0.883)
+    case 'pavilion': {
+      if (river) {
+        // A sheltered game of Go. A rain chain drains into a jar at the corner.
+        box(water, 0, 0.049, 0, 2.36, 0.098, 2.318)
+        box(base, -0.057, 0.124, -0.174, 1.954, 0.248, 1.791)
+        room(-0.057, 0.221, -0.174, 1.539, 1.428, 1.469, 0.537, true)
+        for (const s of sides) {
+          const x = -0.057 + s * 0.531
+          for (const t of sides) box(post, x, 0.483, -0.174 + t * 0.321, 0.191, 0.285, 0.08)
+          box(trim, x, 0.605, -0.174, 0.281, 0.083, 0.983)
+          box(post, x + s * 0.149, 0.873, -0.174, 0.066, 0.069, 1.391)
+          for (let j = -2; j <= 2; j++)
+            box(post, x + s * 0.149, 0.707, -0.174 + j * 0.214, 0.033, 0.38, 0.046)
+        }
+        box(post, -0.057, 0.521, -0.167, 0.36, 0.341, 0.371)
+        box(trim, -0.057, 0.716, -0.167, 0.606, 0.069, 0.608)
+        for (let i = -2; i <= 2; i++) {
+          box(dark, -0.057 + i * 0.115, 0.753, -0.167, 0.009, 0.011, 0.483)
+          box(dark, -0.057, 0.754, -0.167 + i * 0.115, 0.48, 0.009, 0.009)
+        }
+        for (const [x, z] of [
+          [-1, 1],
+          [1, 1],
+          [0, 1],
+          [1, -1],
+          [0, 0],
+          [0, -1],
+          [-1, 0],
+        ])
+          orb(
+            (x + z) % 2 ? ivory : dark,
+            -0.057 + x * 0.115,
+            0.772,
+            -0.167 + z * 0.115,
+            0.101,
+            0.056,
+            0.096,
+          )
+        for (let i = 0; i < 3; i++)
+          box(
+            i === 1 ? trim : post,
+            -0.057,
+            0.106 + i * 0.0415,
+            1.069 - i * 0.191,
+            0.734,
+            0.125 + i * 0.083,
+            0.192,
+          )
+        terrace(-0.057, 0.344, -0.867, 1.478)
+        vessel(0.915, 0.081, 0.649, 0.234, roofColor, 0.776)
+        box(trim, 0.91, 1.135, 0.651, 0.024, 1.406, 0.026)
+        for (let i = 0; i < 6; i++)
+          ring(i % 2 ? trim : post, 0.912, 0.648 + i * 0.192, 0.651, 0.045, 0.089, 0.083, 6)
+        ring(leaf, -0.737, 0.094, 0.911, 0.219, 0.024, 0.219, 8)
+        blossom(-0.737, 0.182, 0.911, 0.102, 0xff94a8)
+        tuft(0.995, 0.091, -0.606, 0.196, 0.547, 7)
+        box(post, -0.799, 1.512, 0.631, 0.047, 0.353, 0.046)
+        lamp(-0.799, 1.237, 0.631)
+      } else if (dune) {
+        // Breezy central passage, cushioned daybeds and a tea service.
+        box(base, 0, 0.123, 0, 2.132, 0.246, 1.986)
+        box(trim, 0, 0.254, 0, 2.171, 0.072, 2.034)
+        rug(0, 0.287, 0.056, 0.838, 1.849)
+        for (const z of [-1.083, 1.083]) box(trim, 0, 0.071, z, 1.141, 0.142, 0.318)
+        corners((s, t) => {
+          const x = s * 0.835,
+            z = t * 0.766
+          ring(post, x, 0.284, z, 0.171, 0.223, 0.159, 8)
+          ring(wall, x, 0.473, z, 0.121, 1.111, 0.091, 8)
+          ring(roofColor, x, 1.424, z, 0.151, 0.163, 0.169, 8)
+          ring(trim, x, 1.561, z, 0.158, 0.127, 0.244, 8)
+        })
+        for (const s of sides) {
+          const x = s * 0.698
+          box(post, x, 0.407, 0, 0.436, 0.256, 1.309)
+          box(flag, x, 0.56, 0, 0.464, 0.156, 1.219)
+          box(post, s * 0.887, 0.645, 0, 0.125, 0.654, 1.374)
+          box(trim, s * 0.874, 0.964, 0, 0.114, 0.045, 1.401)
+          for (let j = -1; j <= 1; j++)
+            box(j ? ivory : roofColor, s * 0.781, 0.763, j * 0.38, 0.144, 0.309, 0.304, 0, 0, -s * 0.267)
+          box(wall, x, 1.63, 0, 0.494, 0.124, 1.706)
+          // A row of carved arch segments springs from each capital.
+          for (let j = 0; j < 10; j++) {
+            const at = (i) => [0.687 * cos((PI * i) / 10), 1.178 + 0.466 * sin((PI * i) / 10), s * 0.756]
+            beam(trim, at(j), at(j + 1), 0.119, 0.166)
+          }
+          box(dark, s * 0.575, 1.515, 0.729, 0.037, 0.38, 0.034)
+          lamp(s * 0.575, 1.168, 0.729)
+          for (let i = -2; i <= 2; i++)
+            box(i % 2 ? flag : ivory, s * 0.866, 1.489, i * 0.255, 0.063, 0.234, 0.248)
+        }
+        roof(0, 1.68, 0, 2.166, 2.021, 0.738, true)
+        ring(roofColor, -0.684, 0.289, 0.952, 0.142, 0.166, 0.197, 8)
+        teaPot(-0.698, 0.451, 0.955, 0.112, trim)
+        vessel(0.714, 0.269, 0.991, 0.18, roofColor)
+      } else if (snow) {
+        // Timber screens stop the wind. A sheltered stove backs onto the chimney.
+        box(base, 0, 0.122, 0, 2.17, 0.244, 2.031)
+        box(post, 0, 0.253, 0, 2.137, 0.062, 2.022)
+        for (let j = 0; j < 6; j++) {
+          const y = 0.391 + j * 0.212
+          box(j % 2 ? wall : 0x925137, 0, y, -0.823, 1.897, 0.221, 0.159)
+          for (const s of sides) box(j % 2 ? wall : 0x925137, s * 0.871, y, -0.249, 0.161, 0.207, 1.283)
+        }
+        for (const s of sides) {
+          const x = s * 0.856
+          box(post, x, 0.954, 0.738, 0.136, 1.376, 0.139)
+          box(post, x, 1.583, 0, 0.166, 0.144, 1.93)
+          beam(trim, [x, 1.207, 0.74], [x, 1.587, 0.352], 0.095)
+          beam(trim, [s * 0.735, 0.44, -0.909], [s * 0.125, 1.435, -0.914], 0.085)
+          box(post, s * 0.626, 0.419, -0.092, 0.352, 0.283, 1.125)
+          box(trim, s * 0.626, 0.574, -0.092, 0.384, 0.095, 1.198)
+          for (let j = -1; j <= 1; j++) {
+            box(j ? flag : ivory, s * 0.648, 0.706 + j * 0.057, -0.269, 0.301, 0.059, 0.399)
+            box(trim, s * 0.882, 0.528 + j * 0.098, 0.393, 0.104, 0.078, 0.147)
+          }
+          // A hot rescue beacon and cross on each wind screen.
+          box(dark, s * 0.958, 0.955, -0.294, 0.054, 0.589, 0.593)
+          box(flag, s * 0.985, 0.955, -0.294, 0.035, 0.498, 0.509)
+          opening(box, ivory, s * 1.008, 0.955, -0.294, 0.027, 0.122, 0.383)
+          for (const t of sides)
+            opening(box, ivory, s * 1.008, 0.955 + t * 0.128, -0.294, 0.027, 0.136, 0.121)
+        }
+        box(dark, 0, 1.604, 0.722, 1.944, 0.193, 0.166)
+        roof(0, 1.679, 0, 2.157, 2.131, 0.591)
+        box(dark, 0, 0.571, -0.529, 0.557, 0.574, 0.438)
+        box(base, 0, 0.872, -0.529, 0.633, 0.099, 0.487)
+        opening(box, 0xff7823, 0, 0.594, -0.294, 0.383, 0.321, 0.036)
+        for (let i = -1; i <= 1; i++) box(post, i * 0.11, 0.589, -0.259, 0.034, 0.353, 0.047)
+        ring(dark, 0, 0.898, -0.528, 0.129, 1.921, 0.129, 9)
+        ring(base, 0, 2.764, -0.528, 0.193, 0.103, 0.207, 9)
+        ring(frost, 0, 2.839, -0.528, 0.239, 0.151, 0.092, 9)
+        box(base, 0, 0.071, 1.111, 1.164, 0.142, 0.287)
+        box(post, 0, 1.72, -0.985, 0.817, 0.146, 0.158)
+        for (const s of sides) {
+          beam(trim, [0, 2.19, -0.961], [s * 0.459, 1.772, -0.961], 0.054)
+          beam(trim, [s * 0.152, 1.166, -0.94], [s * 0.076, 1.509, -0.941], 0.046)
+        }
+        stockpile(0, 0.191, -1.051, 1.116)
+        box(base, 0, 0.098, -1.051, 1.246, 0.196, 0.463)
+        oilLight(-0.922, 0.277, 0.911)
+      } else {
+        // Chimes are tuned to different lengths along the rear and side eaves.
+        stepped(0, 0, 1.199, 3)
+        room(0, 0.361, 0, 1.633, 1.49, 1.437, 0.782, true)
+        for (const s of sides) {
+          const x = s * 0.804
+          box(post, x, 0.863, 0, 0.056, 0.069, 1.505)
+          for (let j = -2; j <= 2; j++) box(trim, x, 0.673, j * 0.255, 0.046, 0.374, 0.051)
+          box(post, x, 1.668, 0, 0.127, 0.089, 1.413)
+          for (let j = -1; j <= 1; j++) {
+            const z = j * 0.378,
+              h = 0.223 + 0.062 * j * s
+            box(dark, x, 1.49, z, 0.017, 0.312, 0.019)
+            ring(trim, x, 1.437 - h, z, 0.041, h, 0.047, 6)
+          }
+          box(post, s * 0.731, 1.685, 0.836, 0.05, 0.307, 0.058)
+          ring(gold, s * 0.731, 1.338, 0.836, 0.147, 0.253, 0.062, 7)
+          orb(gold, s * 0.731, 1.299, 0.836, 0.127)
+          box(flag, s * 0.731, 1.071, 0.86, 0.096, 0.401, 0.036, -0.139)
+          box(gold, s * 0.731, 0.941, 0.881, 0.103, 0.027, 0.04, -0.139)
+          oilLight(s * 0.533, 0.379, 0.824)
+        }
+        // A short rank at each front corner remains visible in plan view.
+        box(post, 0, 1.669, 0.766, 1.602, 0.081, 0.103)
+        for (const s of sides) {
+          for (let i = 0; i < 3; i++) {
+            const x = s * (0.369 + 0.109 * i),
+              h = 0.196 + i * 0.086
+            box(dark, x, 1.579, 0.796, 0.017, 0.188, 0.027)
+            ring(i === 1 ? gold : 0x49c7ae, x, 1.501 - h, 0.795, 0.041, h, 0.047, 6)
+            orb(trim, x, 1.496 - h, 0.794, 0.076)
+          }
+        }
+        box(post, 0, 1.653, -0.708, 1.653, 0.11, 0.117)
+        for (let j = -3; j <= 3; j++) {
+          const h = 0.24 + 0.113 * Math.abs(j)
+          box(trim, j * 0.19, 1.556, -0.702, 0.023, 0.188, 0.028)
+          ring(j % 2 ? gold : 0x43baa7, j * 0.19, 1.466 - h, -0.702, 0.062, h, 0.059, 6)
+        }
+        ring(dark, 0, 0.491, 0.135, 0.334, 0.046, 0.331, 12)
+        ring(flag, 0, 0.533, 0.135, 0.302, 0.109, 0.284, 12)
+        ring(trim, 0, 0.639, 0.135, 0.251, 0.012, 0.242, 12)
       }
-      ring(dark, 0, 0.304, 0, 0.14, 0.377)
-      ring(trim, 0, 0.675, 0, 0.403, 0.09)
       break
+    }
     case 'dock':
       if (!snow) box(water, 0, 0.034, 0.239, 2.384, 0.067, 1.901)
       for (const z of [-0.93, 0.121]) box(dark, 0, 0.137, z, 2.196, 0.106, 0.108)
@@ -2102,92 +2703,281 @@ export function buildModel(theme, building) {
       }
       break
     case 'tent': {
-      // Keep the entry clear. A sewn waist band follows the twelve canvas
-      // panels while the poles bracket the door instead of crossing it.
-      const ribs = 12,
-        radius = 1.024
-      const to = (i, r, y) => [sin((turn * i) / ribs) * r, y, cos((turn * i) / ribs) * r]
-      ring(post, 0, 0, 0, radius, 0.114, radius, ribs)
-      ring(wall, 0, 0.097, 0, 1, 0.827, 0.907, ribs)
-      ring(trim, 0, 0.158, 0, 1.006, 0.048, 0.996, ribs)
-      ring(roofColor, 0, 0.841, 0, 0.94, 0.077, 0.934, ribs)
-      const apex = sky ? 2.22 : river ? 1.789 : snow ? 1.666 : 2.012
-      for (let i = 0; i < ribs; i++) {
-        const tint = i % 2 ? flag : snow ? frost : ivory
-        const base = to(i, 1.141, 0.913),
-          next = to(i + 1, 1.141, 0.913)
-        const knee = to(i, 0.642, 0.913 + (apex - 0.913) * 0.328)
-        const far = to(i + 1, 0.642, 0.913 + (apex - 0.913) * 0.328)
-        quad(tint, base, next, far, knee)
-        tri(tint, knee, far, [0, apex, 0])
-        beam(trim, base, knee, 0.023)
-        beam(trim, knee, [0, apex, 0], 0.021)
-        beam(post, base, next, 0.052)
-        if (i !== 0) {
-          const mid = to(i, 1.037, 0.072)
-          beam(trim, mid, base, 0.046)
-          if (i % 3 === 0) {
-            beam(roofColor, base, to(i, 1.232, 0.02), 0.021)
-            ring(post, (mid[0] / 1.037) * 1.232, 0, (mid[2] / 1.037) * 1.232, 0.04, 0.142, 0.04, 6)
+      if (river || sky) {
+        // Open bays: no solid cylinder behind the curtains. The theatre has
+        // a steep striped canopy, while the traveller's yurt has a low crown.
+        const n = river ? 12 : 8
+        const at = (i, r, y) => [r * sin((turn * i) / n), y, r * cos((turn * i) / n) - 0.081]
+        const apothem = 0.96 * cos(PI / n)
+        const width = 1.92 * sin(PI / n)
+        const high = river ? 1.357 : 1.214
+        ring(post, 0, 0, -0.081, 1.051, 0.159, 1.051, n)
+        ring(trim, 0, 0.156, -0.081, 1.077, 0.073, 1.068, n)
+        for (let i = 0; i < n; i++) {
+          const angle = (turn * (i + 0.5)) / n
+          const rim = at(i, 1.141, high)
+          const edge = at(i + 1, 1.141, high)
+          const knee = at(i, 0.61, river ? 1.596 : 1.581)
+          const next = at(i + 1, 0.61, river ? 1.596 : 1.581)
+          const tint = river ? (i % 2 ? flag : ivory) : i % 2 ? roofColor : 0x88d6c1
+          quad(tint, rim, edge, next, knee)
+          quad(tint, knee, next, edge, rim)
+          beam(trim, rim, knee, 0.032)
+          beam(river ? post : gold, rim, edge, 0.069)
+          if (river) {
+            const peak = [0, 2.087, -0.081]
+            tri(tint, knee, next, peak)
+            tri(tint, peak, next, knee)
+            beam(trim, knee, peak, 0.027)
           }
-        }
-        if (i === 2 || i === 5 || i === 8 || i === 9) {
-          const [x, y, z] = to(i + 0.5, 0.947, 0.533),
-            angle = (turn * (i + 0.5)) / ribs
-          box(post, x, y, z, 0.334, 0.303, 0.066, 0, angle)
-          opening(
-            box,
-            snow ? light : roofColor,
-            x + sin(angle) * 0.032,
-            y,
-            z + cos(angle) * 0.032,
-            0.261,
-            0.244,
-            0.034,
+          if (i === 0 || i === n - 1) continue
+          const point = (r, y) => at(i + 0.5, r, y)
+          box(
+            wall,
+            ...point(apothem, 0.23 + (high - 0.194) / 2),
+            width + 0.004,
+            high - 0.194,
+            0.057,
             0,
             angle,
           )
-          box(trim, x + sin(angle) * 0.055, y, z + cos(angle) * 0.055, 0.025, 0.249, 0.023, 0, angle)
+          for (const y of [0.363, high - 0.112])
+            box(roofColor, ...point(apothem + 0.031, y), width, 0.073, 0.033, 0, angle)
+          if (i % 2 === 1) {
+            box(post, ...point(apothem + 0.032, 0.808), width * 0.72, 0.429, 0.056, 0, angle)
+            opening(box, light, ...point(apothem + 0.063, 0.807), width * 0.562, 0.314, 0.028, 0, angle)
+            for (const s of sides) {
+              const [x, y, z] = point(apothem + 0.083, 0.813)
+              box(
+                trim,
+                x + s * 0.068 * cos(angle),
+                y,
+                z - s * 0.068 * sin(angle),
+                0.024,
+                0.316,
+                0.029,
+                0,
+                angle,
+              )
+            }
+          } else {
+            box(flag, ...point(apothem + 0.039, 0.822), 0.222, 0.222, 0.046, 0, angle, PI / 4)
+            box(gold, ...point(apothem + 0.062, 0.822), 0.103, 0.103, 0.034, 0, angle, PI / 4)
+          }
         }
-      }
-      ring(gold, 0, apex - 0.078, 0, 0.153, 0.094, 0.106, 8)
-      pennant(0, apex, 0, 0.629)
-      box(flag, 0, 0.069, 1.06, 0.74, 0.138, 0.422)
-      for (const z of [1.152, 1.218]) box(trim, 0, 0.139, z, 0.684, 0.014, 0.027)
-      if (river) {
-        // A tiny proscenium with draped curtains and a pair of stage lights.
-        box(dark, 0, 0.506, 0.979, 0.786, 0.726, 0.078)
-        box(trim, 0, 0.853, 1.045, 0.926, 0.079, 0.08)
-        for (const side of sides) {
-          beam(flag, [side * 0.338, 0.836, 1.071], [side * 0.269, 0.426, 1.098], 0.164, 0.088)
-          beam(flag, [side * 0.269, 0.449, 1.098], [side * 0.356, 0.15, 1.081], 0.154, 0.086)
-          box(gold, side * 0.27, 0.441, 1.11, 0.19, 0.051, 0.085)
-          lamp(side * 0.49, 0.655, 0.984)
+        for (let i = 1; i < n; i++) {
+          box(post, ...at(i, 0.961, high / 2), 0.067, high, 0.067)
+          beam(post, at(i, 0.96, high - 0.09), at(i, 1.139, high), 0.064)
         }
-        for (let i = -2; i <= 2; i++) orb(flag, i * 0.171, 0.773, 1.088, 0.252, 0.181, 0.109)
+        if (river) {
+          ring(trim, 0, 2.012, -0.081, 0.158, 0.106, 0.088, 8)
+          pennant(0, 2.093, -0.081, 0.636)
+          box(post, 0, 0.118, 0.823, 1.913, 0.236, 0.662)
+          box(trim, 0, 0.239, 0.823, 1.974, 0.067, 0.699)
+          box(flag, 0, 0.088, 1.17, 1.058, 0.176, 0.206)
+          // Two brightly painted rod puppets performing under the valance.
+          box(dark, 0, 0.807, 0.514, 1.445, 1.134, 0.087)
+          box(trim, 0, 1.299, 0.794, 1.922, 0.123, 0.413)
+          for (const s of sides) {
+            const x = s * 0.26,
+              c = s > 0 ? 0x28a7a4 : 0xe94f43
+            box(post, s * 0.786, 0.791, 0.871, 0.103, 1.072, 0.108)
+            beam(flag, [s * 0.599, 1.267, 0.931], [s * 0.728, 0.707, 0.955], 0.238, 0.148)
+            beam(flag, [s * 0.735, 0.761, 0.952], [s * 0.569, 0.284, 0.951], 0.223, 0.142)
+            box(gold, 0.713 * s, 0.718, 0.968, 0.277, 0.069, 0.156)
+            box(post, x, 0.396, 0.869, 0.045, 0.338, 0.054)
+            ring(c, x, 0.368, 0.862, 0.173, 0.342, 0.081, 8)
+            ring(trim, x, 0.392, 0.862, 0.173, 0.055, 0.153, 8)
+            orb(ivory, x, 0.799, 0.863, 0.332, 0.341, 0.293)
+            for (const t of sides) {
+              const hand = [x + t * 0.176, 0.651 + s * t * 0.117, 0.936]
+              beam(c, [x, 0.621, 0.877], hand, 0.086)
+              orb(ivory, ...hand, 0.113)
+              orb(dark, x + t * 0.051, 0.812, 0.971, 0.053, 0.069, 0.056)
+              orb(gold, x + t * 0.143, 0.944, 0.871, 0.101)
+            }
+            ring(dark, x, 0.875, 0.862, 0.164, 0.131, 0.093, 8)
+            orb(c, x, 1.016, 0.861, 0.134)
+            ring(post, s * 0.984, 0, 0.506, 0.121, 0.376, 0.101, 8)
+            ring(flag, s * 0.984, 0.363, 0.506, 0.18, 0.269, 0.187, 10)
+            ring(ivory, s * 0.984, 0.624, 0.506, 0.196, 0.052, 0.196, 10)
+            for (const y of [0.393, 0.601]) ring(gold, s * 0.984, y, 0.506, 0.19, 0.026, 0.191, 10)
+            beam(trim, [s * 1.078, 0.674, 0.354], [s * 0.962, 0.684, 0.684], 0.032)
+            orb(post, s * 0.96, 0.683, 0.678, 0.07)
+            box(post, s * 0.902, 1.224, 0.864, 0.041, 0.191, 0.043)
+            lamp(s * 0.902, 0.996, 0.859)
+          }
+          for (let j = -3; j <= 3; j++) orb(flag, j * 0.203, 1.226, 1.014, 0.299, 0.205, 0.131)
+        } else {
+          // A translucent clerestory, a map between paired floor cushions.
+          ring(trim, 0, 1.537, -0.081, 0.642, 0.097, 0.612, n)
+          opening(ring, light, 0, 1.613, -0.081, 0.461, 0.218, 0.433, n)
+          for (let i = 0; i < n; i++) box(post, ...at(i, 0.457, 1.722), 0.054, 0.259, 0.054)
+          ring(gold, 0, 1.806, -0.081, 0.638, 0.092, 0.632, n)
+          ring(roofColor, 0, 1.881, -0.081, 0.63, 0.241, 0.221, n)
+          ring(trim, 0, 2.094, -0.081, 0.233, 0.078, 0.134, n)
+          orb(flag, 0, 2.241, -0.081, 0.326, 0.366, 0.326)
+          ring(gold, 0, 2.337, -0.081, 0.118, 0.316, 0, 8)
+          box(base, 0, 0.085, 0.943, 1.291, 0.17, 0.48)
+          box(trim, 0, 0.189, 0.902, 1.293, 0.08, 0.426)
+          rug(0, 0.227, 0.222, 1.012, 1.217)
+          ring(dark, 0, 0.264, 0.378, 0.211, 0.21, 0.184, 8)
+          ring(post, 0, 0.464, 0.378, 0.414, 0.063, 0.419, 10)
+          box(ivory, 0, 0.54, 0.388, 0.599, 0.031, 0.307)
+          for (const s of sides) {
+            box(0x399d95, s * 0.121, 0.559, 0.389, 0.115, 0.014, 0.098, 0, 0.56)
+            box(trim, s * 0.266, 0.566, 0.401, 0.054, 0.061, 0.343)
+            box(flag, s * 0.544, 0.311, 0.239, 0.332, 0.177, 0.446)
+            box(post, s * 0.683, 0.774, 0.628, 0.08, 1.146, 0.081)
+            box(post, s * 0.779, 1.194, 0.709, 0.319, 0.068, 0.114)
+            box(trim, s * 0.892, 1.059, 0.708, 0.048, 0.237, 0.053)
+            lamp(s * 0.892, 0.829, 0.708)
+            beam(flag, [s * 0.434, 1.177, 0.721], [s * 0.643, 0.68, 0.737], 0.144, 0.073)
+            beam(flag, [s * 0.654, 0.72, 0.739], [s * 0.618, 0.254, 0.723], 0.122, 0.068)
+            box(gold, s * 0.639, 0.695, 0.747, 0.171, 0.068, 0.067)
+          }
+          for (let i = -1; i <= 1; i++) {
+            const x = i * 0.29
+            ring(post, x, 0.226, -0.418, 0.093, 0.237, 0.124, 7)
+            ring(trim, x, 0.444, -0.418, 0.135, 0.039, 0.142, 7)
+            ring(leaf, x, 0.478, -0.418, 0.116, 0.051, 0.116, 7)
+            ring(ivory, x, 0.528, -0.418, 0.041, 0.057, 0.04, 6)
+          }
+          box(roofColor, 0, 1.218, 0.765, 1.54, 0.095, 0.407)
+          box(gold, 0, 1.176, 0.953, 1.584, 0.041, 0.061)
+          opening(box, 0x49d6cc, 0, 1.221, 0.977, 0.203, 0.202, 0.041, 0, 0, PI / 4)
+        }
+      } else if (dune) {
+        // Double-peaked caravan pavilion. Woven panels dip between the masts.
+        rug(0, 0, 0, 2.167, 1.942)
+        const sag = (i) => 1.987 - 0.37 * (1 - (i / 4) ** 2)
+        for (let i = -4; i <= 4; i++) {
+          for (const s of sides) {
+            const side = (j, k) => [j * 0.264, sag(j) - k * 0.403, s * k * 0.998]
+            beam(trim, side(i, 0), side(i, 1), 0.034)
+            if (i === 4) continue
+            const a = side(i, 0),
+              b = side(i + 1, 0),
+              c = side(i + 1, 1),
+              d = side(i, 1)
+            const tint = i % 2 ? flag : ivory
+            quad(tint, a, b, c, d)
+            quad(tint, d, c, b, a)
+            beam(post, d, c, 0.059)
+            const bottom = [(i + 0.5) * 0.264, (c[1] + d[1]) / 2 - 0.154, s * 0.998]
+            tri(roofColor, d, c, bottom)
+            tri(roofColor, bottom, c, d)
+            orb(gold, ...bottom, 0.053)
+          }
+        }
+        for (const s of sides) {
+          box(post, s * 1.051, 1.022, 0, 0.096, 2.044, 0.093)
+          ring(gold, s * 1.051, 2.018, 0, 0.115, 0.247, 0.017, 7)
+          for (const t of sides) {
+            const tip = [s * 1.055, 1.584, t * 0.998]
+            box(post, s * 1.054, 0.813, t * 0.998, 0.079, 1.626, 0.081)
+            beam(trim, tip, [s * 1.212, 0.063, t * 1.151], 0.026)
+            ring(post, s * 1.212, 0, t * 1.151, 0.044, 0.151, 0.046, 6)
+          }
+          box(flag, s * 1.062, 0.644, 0, 0.053, 0.903, 1.945)
+          for (let j = -2; j <= 2; j++)
+            box(gold, s * 1.092, 0.641, j * 0.342, 0.03, 0.193, 0.193, PI / 4)
+          box(roofColor, s * 1.05, 1.091, 0, 0.098, 0.082, 2.057)
+          for (let i = -4; i <= 4; i++)
+            box(i % 2 ? trim : ivory, s * 1.061, 0.176, i * 0.208, 0.05, 0.145, 0.113)
+          box(post, s * 0.824, 1.384, 0.981, 0.045, 0.241, 0.042)
+          lamp(s * 0.824, 1.12, 0.981)
+          for (let i = 0; i < 3; i++) {
+            const z = -0.662 + i * 0.355,
+              h = 1.012 - i * 0.146
+            ring([flag, roofColor, 0xe78224][i], s * 0.761, 0.033, z, 0.163, h, 0.165, 8)
+            for (const v of [0.155, h - 0.134]) ring(trim, s * 0.761, v, z, 0.17, 0.058, 0.172, 8)
+            ring(post, s * 0.761, h + 0.026, z, 0.069, 0.073, 0.065, 6)
+          }
+          vessel(s * 0.738, 0.029, 0.539, 0.207, roofColor)
+        }
+        counter(0, 0.038, 0.569, 0.858, 0.584)
+        for (let i = -1; i <= 1; i++) {
+          const x = i * 0.262
+          ring(gold, x, 0.575, 0.563, 0.114, 0.053, 0.128, 7)
+          orb([0x67dab3, 0xf25837, 0x637bcc][i + 1], x, 0.694, 0.563, 0.249, 0.246, 0.248)
+        }
+        box(trim, 0, 0.845, -0.96, 2.084, 0.089, 0.083)
+        box(roofColor, 0, 0.554, -0.94, 1.116, 0.645, 0.059)
+        for (let j = -2; j <= 2; j++)
+          box(ivory, j * 0.207, 0.553, -0.944, 0.131, 0.131, 0.099, 0, 0, PI / 4)
       } else {
-        box(dark, 0, 0.471, 0.978, 0.561, 0.69, 0.098)
-        doorway(0, 0.133, 1.023, 0.571, 0.538)
-        for (const side of sides) {
-          box(post, side * 0.37, 0.472, 1.037, 0.055, 0.944, 0.058)
-          beam(post, [side * 0.37, 0.904, 1.036], [side * 0.258, 1.012, 0.941], 0.052)
-          if (sky) lamp(side * 0.734, 0.664, 0.734)
+        // Ridge tent. Keep the flaps tied back to reveal the expedition cot.
+        box(post, 0, 0.081, -0.221, 2.104, 0.162, 1.748)
+        box(frost, 0, 0.161, -0.233, 2.123, 0.067, 1.747)
+        const pitch = Math.atan2(1.469, 1.017)
+        for (const s of sides) {
+          box(flag, s * 0.508, 0.909, -0.241, 1.867, 0.078, 1.843, 0, 0, -s * pitch)
+          box(frost, s * 0.247, 1.356, -0.238, 1.003, 0.069, 1.882, 0, 0, -s * pitch)
+          for (const z of [-1.119, 0.632]) {
+            beam(post, [s * 1.029, 0.163, z], [0, 1.676, z], 0.094)
+            beam(trim, [s * 0.396, 1.158, z], [s * 1.163, 0.047, z], 0.023)
+            box(post, s * 1.161, 0.077, z, 0.074, 0.154, 0.079)
+          }
+          beam(roofColor, [s * 0.058, 1.547, 0.635], [s * 0.719, 0.643, 0.65], 0.161, 0.114)
+          beam(roofColor, [s * 0.715, 0.694, 0.649], [s * 0.534, 0.209, 0.652], 0.166, 0.101)
+          box(trim, s * 0.708, 0.655, 0.683, 0.226, 0.077, 0.083)
         }
-        box(snow ? frost : flag, 0, 0.921, 1.054, 0.873, 0.077, 0.371, 0.124)
-        if (snow) {
-          crate(0.699, 0.0045, 0.853, 0.317)
-          for (let i = 0; i < 2; i++) {
-            const x = -0.84 + 0.141 * i
-            box(dark, x, 0.03, 0.94, 0.098, 0.06, 0.113)
-            beam(roofColor, [x, 0.04, 0.94], [x + 0.111, 1.057, 0.663], 0.073)
-            beam(ivory, [x + 0.073, 0.731, 0.744], [x + 0.134, 0.846, 0.697], 0.081)
+        box(frost, 0, 1.677, -0.221, 0.19, 0.159, 1.961)
+        // Base band, light slits and belted canvas visible from the trail.
+        for (const s of sides) {
+          const side = (t, z) => [s * (1.061 - t * 1.017), 0.207 + t * 1.469, z]
+          for (const z of [-0.824, 0.318]) {
+            beam(trim, side(0.036, z), side(0.853, z), 0.044)
+            box(post, ...side(0.216, z), 0.054, 0.154, 0.136, 0, 0, s * (PI / 2 - pitch))
           }
-        } else if (dune)
-          for (const side of sides) {
-            ring(trim, side * 0.665, 0, 0.86, 0.119, 0.247, 0.176, 8)
-            ring(roofColor, side * 0.665, 0.228, 0.86, 0.181, 0.128, 0.079, 8)
-            ring(gold, side * 0.665, 0.34, 0.86, 0.093, 0.044, 0.106, 8)
-          }
+          box(roofColor, ...side(0.248, -0.278), 0.044, 0.38, 0.723, 0, 0, s * (PI / 2 - pitch))
+          opening(box, light, ...side(0.25, -0.278), 0.058, 0.258, 0.599, 0, 0, s * (PI / 2 - pitch))
+          for (const z of [-0.382, -0.184])
+            box(post, ...side(0.251, z), 0.073, 0.312, 0.051, 0, 0, s * (PI / 2 - pitch))
+        }
+        // End canvas and a survey flag.
+        const a = [-1.029, 0.184, -1.099],
+          b = [1.029, 0.184, -1.099],
+          c = [0, 1.672, -1.099]
+        tri(roofColor, a, b, c)
+        tri(roofColor, c, b, a)
+        pennant(0, 1.718, -0.371, 0.628)
+        box(post, 0, 0.779, -1.111, 0.827, 0.322, 0.038)
+        opening(box, light, 0, 0.791, -1.137, 0.677, 0.211, 0.039)
+        for (let j = -1; j <= 1; j++) box(trim, j * 0.178, 0.789, -1.166, 0.026, 0.217, 0.026)
+        box(roofColor, -0.317, 0.274, -0.325, 0.608, 0.163, 1.338)
+        box(ivory, -0.311, 0.399, -0.793, 0.487, 0.104, 0.302)
+        box(flag, -0.311, 0.347, 0.088, 0.616, 0.107, 0.503)
+        box(post, 0.365, 0.45, -0.654, 0.471, 0.533, 0.42)
+        oilLight(0.337, 0.711, -0.587)
+        // Open, divided sample case and pickaxe by the entrance.
+        box(base, 0, 0.062, 0.929, 2.03, 0.124, 0.557)
+        box(post, 0.561, 0.21, 0.942, 0.772, 0.185, 0.409)
+        for (let i = -1; i <= 1; i++) {
+          box(trim, 0.559 + i * 0.238, 0.299, 0.939, 0.228, 0.045, 0.386)
+          box(ivory, 0.559 + i * 0.238, 0.243, 1.155, 0.13, 0.06, 0.019)
+          for (let j = 0; j <= i + 1; j++)
+            box(dark, 0.517 + i * 0.238 + j * 0.042, 0.243, 1.165, 0.017, 0.04, 0.016)
+          orb(
+            [0x8198a2, 0x4badb3, 0xd88838][i + 1],
+            0.559 + i * 0.238,
+            0.375,
+            0.943,
+            0.226,
+            0.213,
+            0.266,
+          )
+        }
+        box(post, -0.683, 0.205, 0.967, 0.452, 0.177, 0.371)
+        oilLight(-0.691, 0.291, 0.992)
+        beam(post, [0.992, 0.114, 0.827], [0.612, 1.179, 0.686], 0.069)
+        for (const s of sides) {
+          const bend = [0.61 + s * 0.198, 1.168 + s * 0.068, 0.687]
+          beam(dark, [0.612, 1.179, 0.686], bend, 0.082)
+          beam(base, bend, [0.61 + s * 0.331, 1.078 + s * 0.122, 0.694], 0.054)
+        }
+        orb(trim, 0.61, 1.186, 0.696, 0.124)
       }
       break
     }

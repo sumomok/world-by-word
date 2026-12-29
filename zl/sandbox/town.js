@@ -264,7 +264,18 @@ const mapArea = $('board').parentElement
 const motor = button('', () => setMotion(motor.getAttribute('aria-pressed') !== 'true'))
 motor.id = 'playScene'
 motor.append(icon('play'), icon('pause'), el('span', '运转'))
-$('daylight').append(motor)
+const quality = button('4K', () => {
+  const on = quality.getAttribute('aria-pressed') !== 'true'
+  quality.setAttribute('aria-pressed', String(on))
+  $('captureScene').title = on ? '保存 3840 像素照片 PNG' : '保存 2560 像素照片 PNG'
+  $('captureScene').querySelector('span').textContent = on ? '4K' : 'PNG'
+})
+quality.id = 'photoSize'
+quality.title = '导出 4K 照片，长边从 2560 提升到 3840 像素'
+quality.setAttribute('aria-label', quality.title)
+quality.setAttribute('aria-pressed', 'false')
+$('daylight').setAttribute('aria-label', '沙盘光照、动作和摄影')
+$('daylight').append(motor, quality)
 function setMotion(on) {
   scene.playback(on)
   motor.setAttribute('aria-pressed', String(!!on))
@@ -295,10 +306,11 @@ document.addEventListener('keydown', (e) => {
 })
 $('captureScene').onclick = async () => {
   const photo = $('captureScene')
-  const name = town.id + '-' + activeLook() + '-' + phase + '-scene.png'
+  const ultra = quality.getAttribute('aria-pressed') === 'true'
+  const name = town.id + '-' + activeLook() + '-' + phase + (ultra ? '-scene-4k.png' : '-scene.png')
   photo.disabled = true
   try {
-    download(await scene.photograph(), 'image/png', name)
+    download(await scene.photograph(ultra), 'image/png', name)
   } catch (e) {
     showDialog('无法保存场景', el('p', e.message))
   } finally {

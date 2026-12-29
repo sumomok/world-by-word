@@ -1,3 +1,4 @@
+import { aimShadow, captureBoard, closeLight } from './town-shade.js'
 import { boardClock } from './town-motion.js'
 import { plotLibrary } from './town-instances.js'
 import { viewBounds, fitView, vegetation } from './town-framing.js'
@@ -659,6 +660,20 @@ export function createTownScene(canvas, makeModel, onCell) {
   controls.zoomToCursor = true
   controls.zoomSpeed = 1.17
 
+  let closePass
+  function renderTown(photo = false) {
+    if (aimShadow(sun, camera)) renderer.shadowMap.needsUpdate = true
+    const close = !!(inspecting || groupSites)
+    const base = () => models.render(renderer, camera, phase, close)
+    if (photo || close || camera.zoom > 2.6) {
+      closePass ??= closeLight(renderer)
+      const render = closePass ? () => closePass.render(camera, look, base) : base
+      if (photo) return captureBoard(renderer, camera, scene.background, photo, render)
+      return render()
+    }
+    closePass?.shrink()
+    base()
+  }
   const clock = boardClock()
   let frame = 0,
     disposed = false,
@@ -743,7 +758,7 @@ export function createTownScene(canvas, makeModel, onCell) {
     reflected.faceCamera(camera)
     local.aim(lights, look === 'tech')
     for (const l of local.lights) l.visible = !!lights?.length
-    models.render(renderer, camera, phase, !!(inspecting || groupSites))
+    renderTown()
   }
   function endInspect() {
     if (!inspecting && !groupSites) return
@@ -1033,27 +1048,22 @@ export function createTownScene(canvas, makeModel, onCell) {
   })
   // Use the current camera and lighting. Do not capture the DOM or
   // include plot markers, interaction hints, or highlighted paths.
-  function photograph() {
+  function photograph(ultra = false) {
     const size = renderer.getSize(new T.Vector2())
-    const pixelRatio = renderer.getPixelRatio()
     const longest = Math.max(size.x, size.y)
     if (!longest || disposed) throw Error('请在可见的沙盘中取景。')
     const hidden = [hoverMark, focusMark, links].filter((o) => o?.visible)
     for (const { model } of plots.values()) if (model.visible && model.userData.faded) hidden.push(model)
     try {
       for (const obj of hidden) obj.visible = false
-      const ratio = Math.min(2560, renderer.capabilities.maxTextureSize) / longest
-      renderer.setDrawingBufferSize(size.x, size.y, ratio)
-      models.render(renderer, camera, phase, !!(inspecting || groupSites))
-      // Snapshot the pixels before restoring the live drawing buffer.
+      const photo = renderTown(ultra ? 3840 : 2560)
       return new Promise((resolve, reject) =>
-        canvas.toBlob((blob) => {
+        photo.toBlob((blob) => {
           if (blob) resolve(blob)
           else reject(Error('浏览器无法编码此画面。'))
         }, 'image/png'),
       )
     } finally {
-      renderer.setDrawingBufferSize(size.x, size.y, pixelRatio)
       for (const obj of hidden) obj.visible = true
       draw()
     }
@@ -1071,6 +1081,7 @@ export function createTownScene(canvas, makeModel, onCell) {
     release(contact)
     release(reflected.mesh)
     sun.shadow.dispose()
+    closePass?.dispose()
     models.dispose()
     release(scene)
     plots.clear()

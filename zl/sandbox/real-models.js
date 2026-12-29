@@ -383,7 +383,7 @@ export function buildRealModel(theme, building) {
     const r = 0.076 * s
     cyl(bronze, x, y - 0.145 * s, z, 0.011, 0.174 * s)
     lathe(
-      dune ? lit : cloth,
+      dune || form === 'tent' ? lit : cloth,
       x,
       y - 0.136 * s,
       z,
@@ -463,7 +463,7 @@ export function buildRealModel(theme, building) {
         box(paint, u, y, z + 0.046, w * 0.465, h * 0.98, 0.013)
         box(tone(paint, 0.7), u, y - h * 0.233, z + 0.054, w * 0.353, h * 0.363, 0.018)
         for (const f of [-0.385, -0.11, 0.214, 0.427])
-          box(woodDark, u, y + h * f, z + 0.064, w * 0.429, 0.026, 0.021)
+          box(woodDark, u, y + h * f, z + 0.064, w * 0.429, 0.026, form === 'house' ? 0.026 : 0.021)
         for (let j = 0; j < 4; j++)
           rock(brass, x + i * w * (0.055 + 0.123 * j), y + h * 0.212, z + 0.078, 0.022)
         rod(
@@ -909,7 +909,7 @@ export function buildRealModel(theme, building) {
         line(Math.ceil(d / 0.357), d * 0.956, (z) => {
           beam(iron, on(0.793, 0.064, z), on(0.844, 0.196, z), 0.023, 0.046)
           // Both rails on the open shelters share a transverse saddle.
-          if (form === 'shop' || form === 'pavilion')
+          if (['shop', 'pavilion', 'house', 'hall', 'shrine'].includes(form))
             box(iron, ...on(stop, 0.182, z), 0.086, 0.032, 0.053, 0, 0, -s * pitch)
         })
         if (!tier && ['mill', 'yard', 'shop', 'hall', 'archive', 'house'].includes(form)) {
@@ -3099,7 +3099,36 @@ export function buildRealModel(theme, building) {
         box(trim, 0, h - 0.053, s * (d / 2 + 0.055), w + 0.236, 0.025, 0.021)
         box(wood, (s * w) / 2, h - 0.058, 0, 0.103, 0.118, d + 0.206)
       }
-      cover(0, h, 0, w + 0.43, d + 0.44, rise)
+      const ceremonial = form === 'hall' || form === 'shrine'
+      cover(0, h, 0, w + 0.43, d + 0.44, rise, ceremonial)
+      if ((river || sky) && (ceremonial || form === 'house')) {
+        // The curved soffit is carried by corner cantilevers instead
+        // of relying on a single level tie at the top of each post.
+        const lift = min(w + 0.43, d + 0.44) * (sky ? 0.145 : 0.066)
+        corners((s, t) => {
+          const u = (s * w) / 2,
+            v = (t * d) / 2
+          beam(
+            woodDark,
+            [u, h - 0.135, v],
+            [u + s * 0.209, h + lift - 0.041, v + t * 0.215],
+            0.069,
+            0.086,
+          )
+          beam(
+            wood,
+            [u - s * 0.127, h - 0.042, v],
+            [u + s * 0.164, h + lift - 0.068, v + t * 0.107],
+            0.054,
+          )
+          beam(
+            wood,
+            [u, h - 0.031, v - t * 0.125],
+            [u + s * 0.104, h + lift - 0.068, v + t * 0.164],
+            0.054,
+          )
+        })
+      }
       if (snow)
         for (const s of sides) box(wood, s * (w / 2 + 0.064), h - 0.071, 0, 0.079, 0.096, d + 0.37)
     })
@@ -3999,84 +4028,1322 @@ export function buildRealModel(theme, building) {
     round(cloth, 0, 0.462, -0.343, 0.498, 0.172, 0.346)
   }
 
-  switch (form) {
-    case 'house': {
-      const h = 1.014 + v * 0.047
-      if (snow) {
-        room(0, 0, -0.108, 1.748, 1.54, h, 0.616)
-        chimney(-0.477, -0.489, 2.028)
-        cover(0, 0.91, 0.862, 0.92, 0.454, 0.173)
-        for (const s of sides) box(wood, s * 0.331, 0.531, 0.984, 0.052, 0.819, 0.058)
-        stairs(0, 0.782, 0.184, 0.631)
-        woodpile(-0.708, 0, 0.908, 0.521, 0.324)
-        // Two narrow skis with metal bindings leaning on the porch.
-        for (const i of sides) {
-          const x = 0.62 + i * 0.054
-          const end = [x + 0.164, 0.933, 0.772]
-          beam(oak, [x, 0.014, 1.139], end, 0.073, 0.029)
-          beam(oak, end, [x + 0.181, 1.041, 0.783], 0.068, 0.031)
-          for (const t of [0.263, 0.405, 0.804])
-            box(
-              i === 1 ? paint : iron,
-              x + t * 0.164,
-              t,
-              0.773 + 0.388 * (1 - t),
-              0.082,
-              0.05,
-              0.062,
-              -0.377,
-              0,
-              -0.182,
-            )
+  // The frame is built around the glass. Light reaches both sides of the
+  // partition without clipping a second pane onto a solid wall.
+  function lightFrame(w, h, panels = 2) {
+    const low = 0.218,
+      top = h - 0.167,
+      center = (low + top) / 2
+    box(snow ? wood : wall, 0, low / 2, 0, w, low, 0.069)
+    box(snow ? oak : wall, 0, h - 0.068, 0, w, 0.136, 0.067)
+    for (const y of [low, top]) box(woodDark, 0, y, 0, w + 0.024, 0.06, 0.112)
+    line(panels, w, (x) => {
+      const span = w / panels
+      box(pane, x, center, 0, span - 0.03, top - low, 0.023)
+      line(3, span, (u) => box(oak, x + u, center, 0, 0.013, top - low, 0.049))
+      for (const s of sides) box(wood, x, center + s * (top - low) * 0.239, 0, span, 0.026, 0.062)
+      if (dune)
+        for (const s of sides)
+          beam(
+            trim,
+            [x - span * 0.48, center - s * (top - low) * 0.236, 0.03],
+            [x + span * 0.48, center + s * (top - low) * 0.236, 0.03],
+            0.017,
+          )
+      else if (sky || river) box(trim, x, center, 0.025, 0.117, 0.117, 0.022, 0, 0, PI / 4)
+    })
+    for (let i = 0; i <= panels; i++) box(wood, w * (i / panels - 0.5), h / 2, 0, 0.048, h, 0.09)
+    if (snow) box(ice, 0, low + 0.036, 0.067, w, 0.019, 0.069)
+  }
+  function doorway(w, h, angle = 1.33) {
+    for (const s of sides) {
+      const x = s * w * 0.5
+      box(woodDark, x, h / 2, 0, 0.064, h, 0.105)
+      place(x, 0, 0.025, -s * angle, () => {
+        const u = -s * w * 0.24
+        box(sky ? paint : wood, u, h * 0.494, 0, w * 0.48, h * 0.977, 0.041)
+        line(5, w * 0.46, (a) =>
+          box(vary(sky ? paint : oak), u + a, h * 0.49, 0.026, w * 0.086, h * 0.939, 0.017),
+        )
+        for (const y of [0.137, 0.756, 0.917]) {
+          box(woodDark, u, y * h, 0.035, w * 0.496, 0.043, 0.027)
+          for (const i of sides) box(brass, u + i * w * 0.197, y * h, 0.057, 0.023, 0.022, 0.017)
         }
-      } else if (dune) {
-        room(-0.168, 0, 0.146, 1.572, 1.343, h, 0.361)
-        room(0.433, 0, -0.626, 0.872, 0.847, 1.761, 0.578)
-        awning(-0.176, h - 0.138, 0.751, 1.217, 0.409)
-        tree(0.824, 0, 0.197, 1.942)
-        vessel(0.842, 0, 0.92, 0.541, roof)
-        vessel(0.541, 0, 1.046, 0.327, sienna)
-        planter(-0.887, 1.027, 0.326)
-        stairs(-0.168, 0.88, 0.131, 0.597, 2)
-        rug(-0.168, 0, 1.173, 0.607, 0.171)
-        basket(0.976, 0, -0.083, 0.229, straw)
-      } else {
-        room(-0.276, 0, -0.111, 1.439, 1.417, h, 0.541)
-        room(0.69, 0, 0.371, 0.665, 0.781, 0.774, 0.32, 'open')
-        lamp(-0.795, h - 0.048, 0.698, 0.882)
-        stairs(-0.275, 0.647, 0.118, 0.651, 2)
-        tree(0.852, 0, -0.621, 1.411)
-        place(0.666, 0, 0.861, 0, () => rail(0.766, 0.217))
-        planter(0.184, 0.88, 0.323)
-        basket(-0.874, 0, 0.892, 0.288, river ? straw : sienna)
-        // A bamboo drying rack under the side eaves.
-        for (const s of sides) box(wood, 0.664 + s * 0.254, 0.341, 0.637, 0.027, 0.683, 0.028)
-        rod(oak, [0.36, 0.651, 0.636], [0.959, 0.651, 0.636], 0.018)
-        for (let i = 0; i < 3; i++) {
-          const x = 0.471 + i * 0.183
-          box(i % 2 ? linen : cloth, x, 0.486, 0.651, 0.136, 0.357, 0.023, 0.017 * i)
-          box(hemp, x, 0.354, 0.667, 0.131, 0.019, 0.014)
-          for (const s of sides) box(wood, x + 0.044 * s, 0.651, 0.657, 0.012, 0.068, 0.017)
-        }
-        if (sky)
-          for (const s of sides) cyl(brass, -0.276 + 0.671 * s, h + 0.143, -0.109, 0.038, 0.261, 0.013)
-      }
-      break
+        rod(bronze, [u * 1.59, h * 0.463, 0.03], [u * 1.59, h * 0.463, 0.089], 0.029, 11)
+        hoop(brass, [u * 1.59, h * 0.423, 0.082], axleX, axleY, 0.039, 0.007, 12)
+      })
     }
-    case 'hall':
-      base(0, 0, -0.153, 2.136, 0.277, 1.741, 3)
-      room(0, 0.262, -0.179, 1.882, 1.415, 1.218, 0.672, 'grand')
-      stairs(0, 0.709, 0.291, 0.956, 4)
-      if (snow) chimney(0.83, -0.648, 2.327)
-      if (dune) for (const i of sides) dome(i * 0.768, 1.674, -0.152, 0.205)
-      for (const i of sides) {
-        place(0.772 * i, 0, 0.61, 0, () => rail(0.516, 0.246, 0.279))
-        lamp(0.708 * i, 1.413, 0.685, 0.971)
-        if (dune || river) planter(i * 0.793, 0.942, 0.391)
-        else vessel(i * 0.777, 0, 0.943, 0.442)
+    box(wood, 0, h + 0.018, 0, w + 0.161, 0.067, 0.136)
+  }
+  // A row of framed glazing on each face of a solid rear bay, with
+  // an interior shelf below the window and a deep exterior drip sill.
+  function rearBay(w, h, windows = 2) {
+    lightFrame(w, h, windows)
+    box(woodDark, 0, 0.196, -0.094, w - 0.041, 0.039, 0.184)
+    box(wood, 0, h - 0.103, 0.093, w + 0.067, 0.045, 0.198, 0.196)
+    for (const s of sides)
+      beam(oak, [s * w * 0.376, h - 0.287, 0], [s * w * 0.376, h - 0.127, 0.157], 0.033)
+  }
+  function clothPanel(tint, p, q, r, s) {
+    quad(tint, p, q, r, s)
+    quad(tint, s, r, q, p)
+  }
+  function drapes(x, y, z, half, h, width) {
+    for (const s of sides) {
+      const p = (u, t) => {
+        const pinch = Math.sin(t * PI)
+        const a = half - width * u * (1 - 0.714 * pinch)
+        return [x + s * a, y + h * (1 - t), z + 0.031 * cos(u * PI * 10) + 0.027 * pinch]
       }
-      if (river || sky)
-        for (const i of sides) place(i * 0.98, 0.211, 0, (i * PI) / 2, () => rail(1.243, 0.296))
+      for (let i = 0; i < 14; i++)
+        for (let j = 0; j < 6; j++) {
+          const a = p(i / 14, j / 6),
+            b = p((i + 1) / 14, j / 6),
+            c = p((i + 1) / 14, (j + 1) / 6),
+            d = p(i / 14, (j + 1) / 6)
+          clothPanel(tone(cloth, 0.94 + 0.176 * cos(i * 2.167)), a, b, c, d)
+          if (j === 5) beam(brass, d, c, 0.011)
+          if (i === 13) beam(linen, b, c, 0.009)
+        }
+      box(brass, x + s * (half - width * 0.143), y + 0.5 * h, z + 0.025, width * 0.317, 0.037, 0.079)
+    }
+  }
+  function bed(x, y, z, w, d) {
+    place(x, y, z, 0, () => {
+      worktable(w, d, 0.181)
+      box(linen, 0, 0.217, 0, w - 0.038, 0.086, d - 0.012)
+      round(cream, 0, 0.292, -0.347 * d, w * 0.814, 0.123, d * 0.211)
+      box(cloth, 0, 0.269, 0.117 * d, w + 0.019, 0.054, d * 0.639)
+      for (const s of sides) {
+        box(cloth, s * w * 0.498, 0.209, 0.117 * d, 0.035, 0.148, d * 0.638)
+        box(linen, 0, 0.297, d * (0.117 + 0.241 * s), w + 0.032, 0.012, 0.039)
+      }
+    })
+  }
+  function incense(x, y, z, r = 0.132) {
+    cyl(bronze, x, y, z, r * 0.618, 0.04, r * 0.44)
+    cyl(brass, x, y + 0.039, z, r * 0.508, 0.079, r)
+    cyl(slate, x, y + 0.118, z, 0.856 * r, 0.009)
+    for (const i of [-1, 0, 1]) {
+      const q = [x + i * 0.049, y + 0.383, z]
+      rod(sienna, [x + i * 0.021, y + 0.122, z], q, 0.008, 6)
+      rod(fire, q, plus(q, 0.02), 0.009, 6)
+    }
+  }
+
+  function canalHouse() {
+    // The service door opens on the laundry landing. The back room sits
+    // on a masonry bank while the front edge of the deck stands on piles.
+    base(0, 0, -0.336, 2.082, 0.273, 1.589, 3)
+    box(water, 0, 0.067, 0.828, 2.391, 0.133, 0.808)
+    for (const s of sides) {
+      box(stone, 1.139 * s, 0.091, 0.807, 0.114, 0.183, 0.898)
+      box(woodDark, 0, 0.227, 0.603 + s * 0.148, 2.106, 0.083, 0.089)
+      for (const t of sides) cyl(woodDark, t * 0.872, 0.057, 0.603 + s * 0.148, 0.062, 0.181)
+    }
+    line(16, 2.086, (x) => box(vary(oak), x, 0.285, 0.598, 0.126, 0.041, 0.668))
+    const h = 1.166 + v * 0.031
+    portico(0, 0.273, -0.314, 1.741, 1.201, h, 0.475)
+    place(0, 0.273, -0.9, PI, () => rearBay(1.702, h - 0.105, 4))
+    for (const s of sides) {
+      place(s * 0.866, 0.273, -0.309, (s * PI) / 2, () => {
+        // Stepped fire walls and individually capped courses.
+        box(wall, 0, h * 0.455, 0, 1.191, h * 0.91, 0.098)
+        for (let i = -2; i <= 2; i++) {
+          const level = h + 0.519 - abs(i) * 0.131
+          box(wall, i * 0.244, level * 0.5, 0, 0.246, level, 0.136)
+          box(roof, i * 0.244, level, 0, 0.288, 0.053, 0.193)
+          line(4, 0.239, (x) =>
+            rod(
+              trim,
+              [i * 0.244 + x, level + 0.031, -0.093],
+              [i * 0.244 + x, level + 0.031, 0.093],
+              0.015,
+            ),
+          )
+        }
+        shutters(0, 0.562, 0.073, 0.415, 0.432)
+        plantingBox(0, 0.249, 0.075, 0.55)
+      })
+      place(0.602 * s, 0.273, 0.28, 0, () => lightFrame(0.505, h - 0.104, 1))
+      lamp(0.433 * s, h + 0.179, 0.331, 0.71)
+      place(0.921 * s, 0.304, 0.609, (s * PI) / 2, () => rail(0.553, 0.198))
+    }
+    place(0, 0.305, 0.28, 0, () => doorway(0.688, 0.916))
+    place(0, 0.273, -0.67, 0, () => worktable(0.922, 0.354, 0.341))
+    kettle(-0.136, 0.614, -0.668, 0.881)
+    vessel(0.192, 0.614, -0.657, 0.224, blue)
+    // Bamboo drying poles and wash tub are offset from the stair.
+    for (const s of sides) box(wood, -0.539 + 0.275 * s, 0.755, 0.741, 0.034, 0.901, 0.034)
+    rod(oak, [-0.898, 1.178, 0.737], [-0.192, 1.178, 0.737], 0.021)
+    for (let i = 0; i < 3; i++) {
+      const x = -0.691 + i * 0.162
+      box(i === 1 ? cloth : linen, x, 0.954, 0.749, 0.137, 0.458, 0.022)
+      box(hemp, x, 0.752, 0.761, 0.139, 0.024, 0.012)
+      box(wood, x, 1.168, 0.754, 0.019, 0.069, 0.043)
+    }
+    lathe(
+      oak,
+      0.648,
+      0.305,
+      0.723,
+      [
+        [0, 0],
+        [0, 0.139],
+        [0.175, 0.162],
+        [0.175, 0.142],
+        [0.067, 0.117],
+        [0.067, 0],
+      ],
+      15,
+    )
+    cyl(water, 0.648, 0.414, 0.723, 0.134, 0.021)
+    for (const h of [0.334, 0.449])
+      hoop(bronze, [0.648, h, 0.723], axleX, axleZ, 0.135 + 0.118 * (h - 0.305), 0.009, 16)
+    base(0.033, 0, 1.021, 0.526, 0.234, 0.214, 2)
+    base(0.033, 0, 1.171, 0.565, 0.174, 0.12, 1)
+    for (const s of sides) {
+      const x = 0.866 * s
+      cyl(woodDark, x, 0, 0.906, 0.045, 0.462)
+      cyl(oak, x, 0.454, 0.906, 0.059, 0.037)
+      for (const y of [0.334, 0.357, 0.38]) cyl(hemp, x, y, 0.906, 0.058, 0.019)
+    }
+  }
+  function guestHouse() {
+    base(0, 0, 0, 2.294, 0.128, 2.218, 1)
+    // The exterior stair serves a guest room above the shaded porch.
+    const cx = -0.262
+    box(wall, cx, 0.673, -0.208, 1.441, 1.098, 1.393)
+    place(cx, 0.128, -0.906, PI, () => rearBay(1.374, 1.068, 3))
+    place(-0.984, 0.128, -0.203, -PI / 2, () => screen(0, 0.596, 0, 0.626, 0.438))
+    arch(cx, 0.132, 0.492, 0.469, 0.876)
+    for (const s of sides) {
+      const x = cx + s * 0.586
+      box(cream, x, 0.457, 0.763, 0.186, 0.659, 0.204)
+      box(blue, x, 0.752, 0.763, 0.237, 0.057, 0.245)
+      box(wall, x, 0.615, 0.595, 0.192, 0.974, 0.216)
+      screen(cx + 0.476 * s, 0.693, 0.493, 0.23, 0.343)
+    }
+    vault(cx, 0.785, 0.74, 0.492, 0.32, 0.118, 0.257, wall, 1, 13)
+    box(wall, cx, 1.203, -0.034, 1.489, 0.118, 1.796)
+    box(trim, cx, 1.238, -0.034, 1.537, 0.041, 1.854)
+    lamp(cx, 1.129, 0.78, 0.561)
+    rug(cx, 0.128, 0.788, 0.769, 0.582)
+    box(cloth, cx, 0.146, 0.788, 0.651, 0.011, 0.146)
+    // The parapet stops short of the stair landing.
+    for (let j = 0; j < 11; j++) {
+      const h = (1.134 * (j + 1)) / 11,
+        z = 0.864 - j * 0.139
+      box(wall, 0.752, 0.128 + h / 2, z, 0.566, h, 0.143)
+      box(cream, 0.756, 0.124 + h, z, 0.593, 0.026, 0.163)
+      if (j % 2 === 0) box(wood, 1.011, 0.317 + h, z, 0.045, 0.411, 0.047)
+    }
+    beam(wood, [1.011, 0.617, 0.913], [1.011, 1.665, -0.51], 0.039)
+    box(wall, 0.754, 0.692, -0.739, 0.572, 1.138, 0.437)
+    for (const y of [0.184, 0.716, 1.212]) box(trim, 0.759, y, -0.945, 0.563, 0.041, 0.041)
+    place(0.76, 0.583, -0.963, PI, () => louvre(0, 0.188, 0, 0.322, 0.278))
+    place(cx, 1.261, -0.432, 0, () => {
+      box(wall, 0, 0.361, -0.156, 1.259, 0.722, 0.641)
+      place(0, 0, -0.477, PI, () => screen(0, 0.389, 0, 0.525, 0.331))
+      screen(0.219, 0.381, 0.164, 0.519, 0.531, true)
+      for (const s of sides)
+        place(0.632 * s, 0, -0.156, (s * PI) / 2, () => louvre(0, 0.399, 0, 0.277, 0.269))
+      box(cream, 0, 0.74, -0.157, 1.378, 0.079, 0.714)
+      dome(0, 0.839, -0.153, 0.329)
+      windcatcher(-0.445, -0.167, 1.025)
+    })
+    place(cx, 1.262, 0.749, 0, () => rail(1.375, 0.192))
+    place(-0.957, 1.262, 0.218, -PI / 2, () => rail(1.029, 0.191))
+    place(0.414, 1.262, 0.511, PI / 2, () => rail(0.501, 0.191))
+    bed(-0.613, 1.262, 0.211, 0.396, 0.842)
+    // A removable woven sun screen over the terrace bed.
+    for (const x of [-0.917, -0.311]) {
+      rod(wood, [x, 1.27, 0.672], [x, 1.986, 0.672], 0.024)
+      rod(hemp, [x, 1.983, 0.672], [x, 2.013, -0.242], 0.014)
+    }
+    canopy(
+      7,
+      8,
+      (u, t) => [-0.92 + 0.615 * u, 2.013 - 0.029 * t - 0.074 * sin(PI * t), -0.234 + 0.909 * t],
+      (i, j) => (j === 6 ? blue : i % 2 ? linen : hemp),
+    )
+    vessel(0.249, 1.262, 0.541, 0.257, blue)
+    vessel(-0.943, 0.128, 0.969, 0.311, sienna)
+  }
+  function mountainHouse() {
+    const h = 1.014 + v * 0.047
+    room(0, 0, -0.108, 1.748, 1.54, h, 0.616)
+    chimney(-0.477, -0.489, 2.028)
+    cover(0, h - 0.104, 0.862, 0.92, 0.454, 0.173)
+    for (const s of sides) {
+      box(wood, s * 0.331, h / 2 + 0.017, 0.984, 0.056, h - 0.211, 0.063)
+      cyl(stone, s * 0.331, 0, 0.984, 0.068, 0.163, 0.054, 8)
+      beam(oak, [s * 0.331, h - 0.363, 0.992], [s * 0.142, h - 0.123, 0.989], 0.044)
+      lamp(0.338 * s, h - 0.163, 0.957, 0.577)
+    }
+    box(woodDark, 0, h - 0.142, 0.981, 0.856, 0.073, 0.089)
+    stairs(0, 0.782, 0.184, 0.566)
+    woodpile(-0.729, 0, 0.932, 0.521, 0.326, 0, true)
+    // A single-piece sill laps several courses, even when a variant
+    // changes the pitch between logs.
+    for (const side of sides)
+      place(0.843 * side, h * 0.355, -0.108, (side * PI) / 2, () => {
+        box(woodDark, 0, -0.025, 0.026, 0.483, 0.078, 0.161)
+        box(ice, 0, 0.022, 0.092, 0.508, 0.029, 0.056)
+        for (const s of sides) beam(iron, [0.164 * s, -0.119, -0.024], [0.164 * s, -0.053, 0.084], 0.026)
+      })
+    // The skis are tied to the rack and the tips stop under the eave.
+    for (const i of sides) {
+      const x = 0.62 + i * 0.054
+      const end = [x + 0.164, 0.936, 0.772]
+      beam(oak, [x, 0.025, 1.126], end, 0.073, 0.029)
+      beam(oak, end, [x + 0.181, 1.041, 0.783], 0.068, 0.031)
+      for (const t of [0.263, 0.405, 0.804])
+        box(
+          i === 1 ? paint : iron,
+          x + t * 0.164,
+          t,
+          0.773 + 0.388 * (1 - t),
+          0.082,
+          0.05,
+          0.062,
+          -0.377,
+          0,
+          -0.182,
+        )
+    }
+    box(woodDark, 0.646, 0.044, 1.112, 0.379, 0.086, 0.145)
+    box(wood, 0.763, 0.825, 0.739, 0.278, 0.049, 0.187)
+    // Rear fuel hatch, a rack of seasoned timber and a narrow wall eave.
+    woodpile(0.003, 0, -1.107, 0.967, 0.264, PI, true)
+    box(wood, -0.007, 0.438, -1.091, 1.237, 0.053, 0.363, -0.117)
+    box(ice, -0.007, 0.483, -1.091, 1.241, 0.047, 0.359, -0.117)
+    for (const s of sides) box(wood, s * 0.558, 0.218, -1.151, 0.046, 0.434, 0.049)
+  }
+  function cloudHouse() {
+    // A balcony wraps around the reading room and a projecting rock spur.
+    base(-0.246, 0, -0.255, 1.379, 0.583, 1.213, 4)
+    for (const s of sides) {
+      const x = s * 0.843
+      cyl(stone, x, 0, 0.628, 0.128, 0.604, 0.087, 8)
+      beam(wood, [x, 0.213, 0.609], [x, 0.654, 0.022], 0.078)
+      beam(wood, [x, 0.213, 0.636], [x, 0.673, 0.876], 0.054)
+      box(woodDark, x, 0.61, -0.047, 0.11, 0.123, 1.882)
+    }
+    for (const x of [-0.683, 0.547]) box(wood, x, 0.604, -0.05, 0.114, 0.125, 1.868)
+    line(14, 1.851, (z, i) => {
+      if (i < 9) box(vary(oak), 0, 0.692, z - 0.047, 1.92, 0.063, 0.129)
+      else {
+        box(vary(oak), -0.777, 0.692, z - 0.047, 0.366, 0.063, 0.129)
+        box(vary(oak), 0.62, 0.692, z - 0.047, 0.68, 0.063, 0.129)
+      }
+    })
+    portico(-0.156, 0.724, -0.318, 1.287, 1.066, 1.179, 0.623)
+    place(-0.156, 0.724, -0.849, PI, () => rearBay(1.281, 1.071, 3))
+    for (const s of sides) {
+      place(-0.156 + 0.643 * s, 0.724, -0.316, (s * PI) / 2, () => {
+        box(wall, 0, 0.53, 0, 1.029, 1.063, 0.073)
+        rose(0, 0.562, 0.036, 0.271)
+      })
+      place(0.919 * s, 0.721, -0.042, (s * PI) / 2, () => rail(1.776, 0.258))
+      lamp(-0.156 + 0.49 * s, 1.823, 0.224, 0.887)
+      place(-0.156 + 0.479 * s, 0.724, 0.197, 0, () => lightFrame(0.292, 1.074, 1))
+    }
+    place(-0.156, 0.724, 0.206, 0, () => doorway(0.641, 0.918))
+    bed(-0.407, 0.724, -0.396, 0.398, 0.707)
+    stairs(-0.157, 0.239, 0.729, 0.601, 8)
+    // Timber landing splits at the top of the steps.
+    place(0.573, 0.721, 0.832, 0, () => rail(0.691, 0.214))
+    place(-0.777, 0.721, 0.832, 0, () => rail(0.318, 0.214))
+    vessel(0.704, 0.721, 0.46, 0.28, blue)
+    // Exposed strata carry the outer balcony. The pine branches rise
+    // alongside the open return, clear of the floorboards.
+    for (const [x, z, h] of [
+      [0.894, -0.796, 0.578],
+      [0.73, -0.325, 0.446],
+      [-0.934, -0.694, 0.327],
+    ]) {
+      cyl(stone, x, 0, z, 0.204, h, 0.173, 7)
+      rock(mortar, x, h * 0.58, z, 0.434, h * 0.922, 0.371)
+    }
+    const branch = [
+      [0.941, 0.489, -0.846],
+      [1.07, 0.675, -0.957],
+      [1.123, 1.05, -1.028],
+      [1.021, 1.639, -0.873],
+    ]
+    for (let j = 1; j < branch.length; j++) rod(woodDark, branch[j - 1], branch[j], 0.058 - 0.009 * j)
+    // Layered fans of needles hang from crooked lateral branches.
+    for (const [x, y, z, r] of [
+      [1.097, 1.648, -0.834, 0.189],
+      [1.139, 1.349, -0.607, 0.199],
+      [0.939, 1.186, -1.052, 0.164],
+      [1.192, 1.029, -0.61, 0.164],
+    ]) {
+      const fork = [x, y - 0.076, z]
+      rod(woodDark, branch[2], fork, 0.026)
+      circle(7, (a) => {
+        const tip = [x + 0.56 * r * cos(a), y + 0.022 * sin(3 * a), z + 0.76 * r * sin(a)]
+        rod(wood, fork, tip, 0.012, 6)
+        round(vary(leaf, 0.324), ...tip, r * 0.888, 0.119, r * 1.114, a)
+      })
+      round(tone(leaf, 1.124), x, y + 0.063, z, r * 1.278, 0.113, r * 1.627)
+    }
+  }
+
+  // Two sided woven cloth must remain readable from the entrance and
+  // from the rear. Sew adjacent strips to shared points on the tension line.
+  function canopy(cols, rows, point, color) {
+    for (let i = 0; i < cols; i++) {
+      for (let j = 0; j < rows; j++) {
+        const p = (u, v) => point((i + u) / cols, (j + v) / rows)
+        clothPanel(color(i, j), p(0, 0), p(1, 0), p(1, 1), p(0, 1))
+        if (i === 0) beam(hemp, p(0, 0), p(0, 1), 0.014)
+        if (i === cols - 1) beam(hemp, p(1, 0), p(1, 1), 0.014)
+        if (j === 0) beam(hemp, p(0, 0), p(1, 0), 0.012)
+        if (j === rows - 1) beam(hemp, p(0, 1), p(1, 1), 0.012)
+      }
+    }
+  }
+  function peg(point, x, z) {
+    const hook = [x, 0.12, z]
+    rod(woodDark, [x, 0, z], plus(hook, 0.044), 0.028)
+    rod(brass, plus(hook, 0.016), plus(hook, 0.031), 0.036)
+    rod(hemp, hook, point, 0.009, 6)
+  }
+  function operaTent() {
+    base(0, 0, -0.103, 2.048, 0.229, 1.719, 2)
+    line(17, 2.091, (x) => box(vary(oak), x, 0.247, -0.099, 0.119, 0.048, 1.795))
+    stairs(0, 0.809, 0.261, 0.896)
+    const summit = 1.947 + 0.032 * v
+    for (const s of sides) {
+      box(woodDark, 0, 1.455, s * 0.741 - 0.114, 1.972, 0.083, 0.073)
+      cyl(wood, 0, 1.432, s * 0.741 - 0.114, 0.041, summit - 1.42)
+      box(wood, 0.91 * s, 1.451, -0.109, 0.068, 0.081, 1.653)
+      for (const t of sides) {
+        const x = 0.913 * s,
+          z = 0.74 * t - 0.113
+        cyl(paint, x, 0.264, z, 0.047, 1.194)
+        beam(oak, [x, 1.219, z], [x - s * 0.224, 1.464, z], 0.036)
+        beam(wood, [x, 1.443, z], [0, summit - 0.047, z], 0.036)
+        peg([x, 1.414, z], 1.236 * s, 1.017 * t - 0.111)
+      }
+      const clothPt = (u, t) => [
+        s * 1.073 * t,
+        summit + (1.438 - summit) * t - 0.081 * sin(PI * t) * sin(PI * u) - 0.022 * sin(PI * u),
+        1.802 * u - 1.006,
+      ]
+      canopy(12, 9, clothPt, (i) => (i % 2 ? cloth : linen))
+      for (let j = 0; j < 12; j++) {
+        const a = clothPt(j / 12, 1),
+          b = clothPt((j + 1) / 12, 1)
+        clothPanel(j % 2 ? cloth : linen, a, b, plus(b, -0.109), plus(a, -0.109))
+      }
+      const a = [0, summit, s * 0.901 - 0.105]
+      const wing = [1.072, 1.438, a[2]],
+        other = [-1.072, 1.438, a[2]]
+      tri(cloth, a, wing, other)
+      tri(cloth, a, other, wing)
+      box(wood, 0, 1.429, a[2], 2.156, 0.083, 0.062)
+    }
+    for (const s of sides) {
+      box(paint, s * 0.859, 0.876, 0.73, 0.076, 1.228, 0.102)
+      beam(oak, [s * 0.859, 1.206, 0.728], [s * 0.609, 1.436, 0.719], 0.044)
+      lamp(s * 0.711, 1.366, 0.837, 0.864)
+    }
+    box(woodDark, 0, 1.427, 0.747, 2.123, 0.105, 0.239)
+    box(paint, 0, 1.432, 0.891, 1.46, 0.173, 0.056)
+    for (let j = -2; j <= 2; j++) box(brass, 0.243 * j, 1.443, 0.924, 0.078, 0.078, 0.017, 0, 0, PI / 4)
+    drapes(0, 0.295, 0.697, 0.841, 1.105, 0.423)
+    canopy(
+      15,
+      4,
+      (u, t) => [(u - 0.5) * 1.816, 0.27 + 1.173 * t, -0.843 - 0.039 * sin(u * 6 * PI)],
+      (i) => (i % 2 ? cloth : tone(cloth, 0.851)),
+    )
+    rod(brass, [0, summit, -0.967], [0, summit, 0.863], 0.034)
+    pennant(0, summit, -0.766, 0.521, true)
+    gongStand(-0.539, 0.271, -0.337)
+    cyl(woodDark, 0.536, 0.271, -0.354, 0.221, 0.12, 0.131)
+    cyl(paint, 0.536, 0.391, -0.354, 0.223, 0.306, 0.239, 18)
+    cyl(linen, 0.536, 0.697, -0.354, 0.239, 0.033, 0.239, 18)
+    for (const y of [0.408, 0.666]) cyl(brass, 0.536, y, -0.354, 0.241, 0.023, 0.241, 18)
+    for (const i of sides)
+      rod(oak, [0.417, 0.744, -0.354 + i * 0.149], [0.674, 0.745, -0.354 - i * 0.149], 0.016)
+    box(wood, 0, 0.795, -0.838, 0.157, 0.635, 0.099)
+    round(linen, 0, 0.791, -0.783, 0.633, 0.638, 0.048)
+    hoop(brass, [0, 0.789, -0.762], axleX, axleY, 0.279, 0.018)
+    // High stage valance and suspended side curtains leave the playing
+    // area open and conceal costume changes from the back.
+    for (const s of sides) {
+      canopy(
+        9,
+        5,
+        (u, t) => [s * (0.893 + 0.025 * cos(u * TAU * 3)), 0.267 + t * 1.179, -0.859 + 0.925 * u],
+        (i, j) => (j === 0 ? hemp : cloth),
+      )
+      rod(oak, [0.893 * s, 1.426, -0.859], [0.893 * s, 1.426, 0.083], 0.022)
+      box(woodDark, 0.917 * s, 0.623, -0.824, 0.051, 0.686, 0.074)
+    }
+    box(linen, 0, 0.28, 0.189, 0.811, 0.022, 0.483)
+    box(cloth, 0, 0.295, 0.189, 0.748, 0.014, 0.436)
+    hoop(brass, [0, 0.307, 0.187], axleX, axleZ, 0.148, 0.008)
+    box(paint, 0, 0.788, -0.756, 0.321, 0.318, 0.044, 0, 0, PI / 4)
+    // A pair of spare costume poles and the robe drying below them.
+    // This rail hides the central backing plate of the drum-shaped emblem.
+    for (const s of sides) {
+      beam(wood, [0.754 * s, 1.454, -0.87], [0.754 * s, 1.244, -1.077], 0.032)
+      beam(oak, [0.754 * s, 1.255, -0.878], [0.754 * s, 1.244, -1.077], 0.032)
+    }
+    rod(oak, [-0.845, 1.239, -1.078], [0.845, 1.239, -1.078], 0.023)
+    for (const [x, color] of [
+      [-0.335, cloth],
+      [0.018, linen],
+      [0.376, material('fabric', 0x186c6c)],
+    ]) {
+      // A gathered skirt hangs freely below the sash.
+      canopy(
+        12,
+        4,
+        (u, t) => [
+          x + (0.312 - 0.119 * t) * (u - 0.5),
+          0.572 + 0.362 * t - 0.014 * cos(u * PI * 8) * (1 - t),
+          -1.082 + 0.031 * cos(u * PI * 8) * (1 - 0.62 * t),
+        ],
+        (i, j) => (j === 0 ? hemp : tone(color, 0.932 + 0.143 * cos(i * PI * 0.667))),
+      )
+      box(color, x, 1.072, -1.083, 0.226, 0.328, 0.036)
+      box(hemp, x, 0.933, -1.096, 0.238, 0.053, 0.058)
+      for (const s of sides) {
+        beam(color, [x + s * 0.066, 1.198, -1.083], [x + s * 0.142, 1.033, -1.083], 0.081, 0.057)
+        beam(s === 1 ? hemp : oak, [x + s * 0.073, 1.222, -1.099], [x, 0.946, -1.109], 0.021)
+      }
+    }
+    // The travelling trunk remains accessible to the troupe backstage.
+    for (const s of sides) crate(0.593 * s, 0, -1.092, 0.31)
+  }
+  function traderTent() {
+    base(0, 0, -0.041, 2.313, 0.105, 1.953, 1)
+    const shade = material('fabric', 0x51312e)
+    const sail = (u, t) => {
+      const px = u * 2 - 1
+      return [
+        px * 1.091,
+        1.709 - 0.535 * abs(px) - 0.132 * sin(abs(px) * PI) - 0.136 * sin(t * PI),
+        1.875 * t - 1.022,
+      ]
+    }
+    canopy(20, 12, sail, (i) => (i % 5 === 0 ? linen : i % 5 === 1 ? cloth : shade))
+    for (const u of [0, 0.5, 1]) {
+      for (const t of [0, 1]) {
+        const a = sail(u, t)
+        rod(wood, [a[0], 0, a[2]], a, u === 0.5 ? 0.044 : 0.031)
+        cyl(brass, a[0], a[1], a[2], 0.041, 0.084, 0.018)
+        if (u !== 0.5) peg(a, 1.232 * (u * 2 - 1), t ? 1.208 : -1.208)
+      }
+      for (let j = 0; j < 12; j++) rod(hemp, sail(u, j / 12), sail(u, (j + 1) / 12), 0.013)
+    }
+    const stripes = (_, j) => (j === 3 || j === 9 ? linen : j % 4 === 0 ? cloth : shade)
+    // Bright edge binding is laced to the front rope under the ridge.
+    for (let j = 0; j < 20; j++) {
+      const a = sail(j / 20, 1),
+        b = sail((j + 1) / 20, 1)
+      clothPanel(j % 2 ? cloth : hemp, a, b, plus(b, -0.083), plus(a, -0.083))
+      beam(brass, plus(a, -0.073), plus(b, -0.073), 0.009)
+    }
+    canopy(
+      20,
+      12,
+      (u, t) => [sail(u, 0)[0], mix(0.101, sail(u, 0)[1], t), -1.022 + 0.037 * sin(PI * u)],
+      stripes,
+    )
+    for (const s of sides) {
+      const back = (u, t) => {
+        const x = sail(1, u * 0.681)
+        return [s * (x[0] - 0.087 * sin(t * PI)), mix(0.102, x[1], t), x[2]]
+      }
+      canopy(10, 12, back, stripes)
+      const end = back(1, 1)
+      rod(wood, [end[0], 0, end[2]], end, 0.023)
+      lamp(0.458 * s, 1.327, 0.849, 0.86)
+      beam(wood, [0, 1.681, 0.854], [s * 0.454, 1.316, 0.854], 0.026)
+      box(cloth, s * 0.847, 0.195, -0.292, 0.308, 0.182, 0.957)
+      line(3, 0.839, (z) => round(linen, s * 0.852, 0.321, z - 0.285, 0.337, 0.157, 0.283))
+      crate(s * 0.83, 0.105, 0.612, 0.353)
+      for (const i of sides) {
+        const x = s * 0.829 + i * 0.082
+        rod(i > 0 ? hemp : cloth, [x, 0.55, 0.462], [x, 0.55, 0.762], 0.089, 9)
+        rod(trim, [x, 0.55, 0.577], [x, 0.55, 0.627], 0.092, 9)
+      }
+    }
+    rug(0, 0.105, -0.293, 1.458, 1.251)
+    box(cloth, 0, 0.123, -0.293, 1.123, 0.009, 0.223)
+    cyl(wood, 0, 0.12, -0.243, 0.176, 0.199, 0.1, 8)
+    cyl(brass, 0, 0.319, -0.243, 0.349, 0.036, 0.349, 12)
+    vessel(0, 0.355, -0.246, 0.228, trim)
+    for (const s of sides) cyl(jade, s * 0.201, 0.355, -0.225, 0.033, 0.081, 0.047)
+    basket(-0.397, 0.105, -0.685, 0.294, straw)
+    vessel(0.418, 0.105, -0.696, 0.403, sienna)
+    for (const s of sides) {
+      const x = s * 0.591
+      rod(hemp, [x, 1.321, -0.935], [x, 1.181, -1.07], 0.019)
+      rod(wood, [x, 1.153, -1.053], [x, 1.153, -1.122], 0.026)
+      rod(oak, [x, 1.181, -1.067], [x, 1.081, -1.152], 0.019)
+      box(tone(hemp, 0.573), x, 0.856, -1.097, 0.258, 0.442, 0.161)
+      box(hemp, x, 0.956, -1.183, 0.242, 0.08, 0.025)
+      box(brass, x, 0.919, -1.188, 0.051, 0.054, 0.031)
+    }
+  }
+  function prospectTent() {
+    base(-0.133, 0, -0.068, 1.94, 0.135, 2.093, 1)
+    const cx = -0.146
+    const roofPt = (s, u, t) => [
+      cx + s * 0.898 * t,
+      1.546 - 1.179 * t - 0.036 * sin(PI * t) * sin(2 * PI * u) ** 2 - 0.011 * sin(PI * u),
+      1.913 * u - 1.047,
+    ]
+    const canvas = material('fabric', 0xdfcea1)
+    for (const s of sides) {
+      canopy(
+        9,
+        9,
+        (u, t) => roofPt(s, u, t),
+        (i, j) => (j > 6 ? cloth : i % 2 ? canvas : linen),
+      )
+      for (const row of [0, 0.5, 1]) {
+        const ridge = roofPt(s, row, 0),
+          foot = roofPt(s, row, 1)
+        beam(oak, ridge, foot, 0.04)
+        beam(wood, foot, [foot[0], 0.119, foot[2]], 0.039)
+        peg(foot, s > 0 ? 0.956 : -1.234, foot[2] + (s > 0 ? 0.108 : -0.087))
+      }
+      box(cloth, cx + 0.892 * s, 0.245, -0.09, 0.043, 0.24, 1.924)
+      // Buckled ridge tarp and the windward roll of snow.
+      line(11, 1.929, (u, j) =>
+        round(ice, cx + s * 0.877, 0.207 + 0.017 * (j % 3), u - 0.081, 0.163, 0.202, 0.218),
+      )
+      const edge = cx + s * 0.329
+      const corner = roofPt(s, 1, 0.329 / 0.898)
+      box(wood, edge, 0.626, 0.833, 0.047, 0.993, 0.047)
+      clothPanel(canvas, [edge, 0.133, 0.859], corner, roofPt(s, 1, 1), [cx + s * 0.898, 0.133, 0.859])
+      beam(wood, [edge, 1.086, 0.836], [cx, 1.542, 0.836], 0.049)
+      clothPanel(cloth, corner, roofPt(s, 1, 0), [cx, 1.021, 0.849], [edge, 1.021, 0.849])
+    }
+    beam(woodDark, [cx, 1.551, -1.131], [cx, 1.55, 0.947], 0.062)
+    box(wood, cx, 1.021, 0.843, 0.717, 0.051, 0.052)
+    lamp(cx - 0.224, 1.016, 0.86, 0.791)
+    drapes(cx, 0.145, 0.854, 0.315, 0.831, 0.196)
+    place(cx, 0.135, -1.042, PI, () => {
+      box(canvas, 0, 0.107, 0, 1.799, 0.221, 0.039)
+      tri(canvas, [0, 1.411, 0], [0.898, 0.216, 0], [-0.898, 0.216, 0])
+      tri(canvas, [0, 1.411, 0], [-0.898, 0.216, 0], [0.898, 0.216, 0])
+      for (const s of sides) {
+        beam(wood, [0, 1.422, 0.028], [s * 0.859, 0.264, 0.028], 0.042)
+      }
+      screen(0, 0.493, 0.021, 0.459, 0.358)
+    })
+    bed(-0.532, 0.135, -0.128, 0.418, 1.416)
+    cyl(iron, 0.027, 0.135, -0.473, 0.181, 0.344, 0.163)
+    rod(iron, [0.011, 0.45, -0.527], [0.182, 0.676, -0.526], 0.041)
+    cyl(iron, 0.011, 0.447, -0.527, 0.063, 0.061)
+    cyl(iron, 0.182, 0.655, -0.526, 0.038, 1.086)
+    cyl(black, 0.182, 1.722, -0.526, 0.069, 0.045)
+    cyl(iron, 0.182, 1.758, -0.526, 0.113, 0.053, 0)
+    box(iron, 0.182, 1.104, -0.526, 0.203, 0.039, 0.219, 0, 0, -0.916)
+    box(fire, 0.025, 0.305, -0.303, 0.169, 0.086, 0.024)
+    line(4, 0.14, (x) => box(iron, 0.025 + x, 0.305, -0.29, 0.011, 0.108, 0.022))
+    // Reinforcement patches on the seam and a survey pennon.
+    for (const s of sides) {
+      for (const t of [0.176, 0.714]) {
+        for (let j = 0; j < 9; j++) beam(hemp, roofPt(s, t, j / 9), roofPt(s, t, (j + 1) / 9), 0.025)
+      }
+    }
+    pennant(cx, 1.505, -0.881, 0.436)
+    kettle(0.027, 0.479, -0.409, 0.585)
+    // Field case, assay pan and pick on the sheltered side of the fly.
+    crate(0.967, 0, 0.42, 0.462)
+    lathe(
+      iron,
+      0.962,
+      0.471,
+      0.416,
+      [
+        [0, 0],
+        [0, 0.106],
+        [0.082, 0.194],
+        [0.093, 0.19],
+        [0.012, 0.101],
+        [0.012, 0],
+      ],
+      18,
+    )
+    beam(wood, [0.962, 0.008, 0.744], [1.078, 0.875, 0.648], 0.041)
+    beam(iron, [0.816, 0.897, 0.597], [1.227, 0.855, 0.725], 0.057)
+    beam(iron, [0.816, 0.897, 0.597], [0.746, 0.796, 0.558], 0.046)
+    woodpile(1.009, 0, -0.432, 0.613, 0.352, PI / 2, true)
+  }
+  function cloudTent() {
+    const n = 18
+    // The conical lantern pitches higher on the taller tents. The
+    // entrance and all vertical wall panels stay at walking height.
+    const lift = 0.041 * v
+    const profile = [
+      [0.21, 0.914],
+      [0.963, 0.914],
+      [1.034, 1.079],
+      [1.239, 0.736],
+      [1.551 + lift * 0.39, 0.414],
+      [1.893 + lift * 0.75, 0.225],
+      [2.246 + lift, 0.057],
+    ]
+    const knot = (i, j) => {
+      const a = (TAU * i) / n
+      const [y, r] = profile[j]
+      return [sin(a) * r, y - (i % 2) * 0.031, cos(a) * r]
+    }
+    terrace(0.223, 1.19, 2)
+    for (let i = 0; i < n; i++) {
+      const left = knot(i, 0),
+        right = knot(i + 1, 0)
+      for (let j = 0; j < 6; j++) {
+        if (!j && (i < 2 || i > n - 3)) continue
+        const a = knot(i, j),
+          b = knot(i + 1, j),
+          c = knot(i + 1, j + 1),
+          d = knot(i, j + 1)
+        const tint = j === 0 ? linen : j === 1 ? blue : i % 2 ? cloth : linen
+        clothPanel(tint, a, b, c, d)
+        rod(j ? brass : wood, a, d, j ? 0.011 : 0.028)
+        if (j === 2) {
+          const mid = a.map((v, k) => (v + b[k]) * 0.5)
+          const low = plus(mid, -0.109)
+          tri(blue, a, low, b)
+          tri(blue, b, low, a)
+          rock(brass, ...low, 0.044)
+        }
+      }
+      if (i >= 2 && i <= n - 3) {
+        const center = left.map((v, j) => (v + right[j]) * 0.5)
+        place(center[0], 0.211, center[2], (TAU * (i + 0.5)) / n, () => {
+          for (const y of [0.133, 0.615]) box(blue, 0, y, 0, 0.325, 0.052, 0.029)
+          if (i % 3 === 0) screen(0, 0.371, 0.014, 0.196, 0.229)
+          else box(paint, 0, 0.366, 0.02, 0.138, 0.138, 0.047, 0, 0, PI / 4)
+        })
+      }
+      if (i % 3 === 2) {
+        const a = knot(i, 2)
+        peg(a, a[0] * 1.168, a[2] * 1.155)
+        lamp(...a, 0.563)
+      }
+    }
+    const front = knot(2, 1)
+    const span = front[0] * 2
+    for (const s of sides)
+      rod(paint, [s * front[0], 0.222, front[2]], [s * front[0], 0.961, front[2]], 0.039)
+    rod(wood, [-front[0], 0.939, front[2]], [front[0], 0.939, front[2]], 0.033)
+    drapes(0, 0.238, front[2], span * 0.5, 0.709, 0.316)
+    stairs(0, 1.007, 0.223, 0.631, 2)
+    bed(-0.392, 0.223, -0.184, 0.415, 0.862)
+    cyl(woodDark, 0, 0.224, -0.059, 0.302, 0.035, 0.302, 18)
+    cyl(cloth, 0, 0.251, -0.059, 0.276, 0.025, 0.276, 18)
+    for (let j = 0; j < 18; j++) {
+      const a = knot(j, 4),
+        b = knot(j + 1, 4)
+      beam(brass, a, b, 0.023)
+    }
+    for (const s of sides) {
+      lamp(0.372 * s, 0.952, 0.718, 0.601)
+      rod(wood, [0.372 * s, 0.936, 0.665], [0.372 * s, 0.936, 0.757], 0.016)
+    }
+    place(0.322, 0.223, -0.136, 0, () => worktable(0.428, 0.315, 0.241))
+    vessel(0.324, 0.464, -0.155, 0.215, jade)
+    rod(wood, [0, 0.223, -0.519], [0, 2.136, 0], 0.036)
+    cyl(brass, 0, 2.065, 0, 0.058, 0.33 + lift, 0.033)
+    hoop(brass, [0, 2.439 + lift, 0], axleX, axleY, 0.147, 0.018)
+    rock(jade, 0, 2.431 + lift, 0, 0.112, 0.267, 0.105)
+  }
+
+  function riverSanctuary() {
+    base(0, 0, -0.396, 2.187, 0.37, 1.466, 3)
+    box(water, 0, 0.069, 0.769, 2.391, 0.137, 0.883)
+    // The bridge leaves a continuous channel beneath the sanctuary steps.
+    place(0, 0.129, 0.693, PI / 2, () => vault(0, 0, 0, 0.406, 0.148, 0.089, 0.773, stone, 1, 15))
+    for (const s of sides) {
+      // Low stone cheeks follow the crown of the bridge. Their clear
+      // opening admits a person between the lamp bases and the doors.
+      let last
+      for (let i = 0; i <= 8; i++) {
+        const a = 0.216 + (2.712 * i) / 8
+        const pt = [0.346 * s, 0.158 + 0.237 * sin(a), 0.693 + 0.491 * cos(a)]
+        if (last) beam(stone, last, pt, 0.043, 0.074)
+        if (i % 4 === 0) {
+          cyl(stone, pt[0], pt[1] - 0.092, pt[2], 0.046, 0.186, 0.042, 8)
+          rock(trim, pt[0], pt[1] + 0.119, pt[2], 0.094, 0.106, 0.089)
+        }
+        last = pt
+      }
+      base(0.808 * s, 0, 0.855, 0.343, 0.246, 0.331, 2)
+      cyl(stone, 0.808 * s, 0.244, 0.855, 0.149, 0.399, 0.124, 8)
+      cyl(woodDark, 0.808 * s, 0.633, 0.855, 0.163, 0.063, 0.16, 8)
+      cyl(lit, 0.808 * s, 0.69, 0.855, 0.105, 0.202, 0.105, 8)
+      circle(5, (a) =>
+        rod(
+          bronze,
+          [0.808 * s + 0.115 * cos(a), 0.686, 0.855 + 0.115 * sin(a)],
+          [0.808 * s + 0.115 * cos(a), 0.92, 0.855 + 0.115 * sin(a)],
+          0.013,
+        ),
+      )
+      cyl(roof, 0.808 * s, 0.89, 0.855, 0.198, 0.168, 0.029, 8)
+      rock(brass, 0.808 * s, 1.072, 0.855, 0.068, 0.089, 0.071)
+    }
+    base(0, 0, 1.127, 0.938, 0.157, 0.23, 2)
+    portico(0, 0.37, -0.338, 1.632, 1.136, 1.292, 0.616)
+    place(0, 0.37, -0.909, PI, () => {
+      box(wall, 0, 0.591, 0, 1.615, 1.176, 0.076)
+      rose(0, 0.634, 0.034, 0.35)
+      for (const s of sides) {
+        screen(0.581 * s, 0.629, 0.045, 0.198, 0.698)
+        box(wood, 0.396 * s, 0.597, 0.047, 0.044, 1.189, 0.043)
+      }
+    })
+    for (const s of sides) {
+      place(0.815 * s, 0.37, -0.338, (s * PI) / 2, () => lightFrame(1.102, 1.185, 3))
+      place(0.623 * s, 0.37, 0.242, 0, () => lightFrame(0.312, 1.166, 1))
+      lamp(0.587 * s, 1.567, 0.354, 0.818)
+      beam(wood, [0.587 * s, 1.571, 0.22], [0.587 * s, 1.571, 0.39], 0.032)
+    }
+    place(0, 0.37, 0.229, 0, () => doorway(0.912, 1.083))
+    place(0, 0.37, -0.486, 0, () => worktable(0.972, 0.357, 0.429))
+    incense(0, 0.799, -0.466)
+    for (const s of sides) vessel(s * 0.335, 0.799, -0.49, 0.258, blue)
+    // Twin cast carp are fixed to opposite ends of the roof ridge.
+    for (const s of sides)
+      place(s * 0.464, 2.201, -0.338, s < 0 ? 0 : PI, () => {
+        box(trim, 0, 0.084, 0, 0.368, 0.094, 0.152)
+        round(bronze, -0.026, 0.176, 0, 0.397, 0.191, 0.128, -0.353)
+        for (const t of sides) {
+          round(brass, -0.127, 0.236, 0.051 * t, 0.043, 0.046, 0.031)
+          beam(brass, [0.087, 0.152, 0], [0.213, 0.142 + 0.079 * t, 0], 0.063, 0.047)
+          beam(bronze, [-0.064, 0.213, 0], [0.066, 0.125, t * 0.093], 0.053)
+        }
+        rock(brass, -0.029, 0.261, 0, 0.157, 0.084, 0.052)
+      })
+  }
+  function moonTemple() {
+    terrace(0.291, 1.252, 3)
+    stairs(0, 0.893, 0.29, 0.751)
+    // Each arc meets a pair of columns. The low return and
+    // the tall open bays share the same eight-sided drum.
+    const count = 8,
+      r = 0.917,
+      span = 2 * r * sin(PI / count),
+      reach = r * cos(PI / count)
+    circle(count, (a, j) => {
+      place(0, 0.291, 0, a + PI / count, () => {
+        cyl(cream, 0, 0, r, 0.154, 0.131, 0.142, 8)
+        cyl(wall, 0, 0.13, r, 0.091, 0.864, 0.083, 12)
+        for (const h of [0.139, 0.841]) cyl(trim, 0, h, r, 0.113, 0.042, 0.116, 12)
+        cyl(cream, 0, 0.911, r, 0.11, 0.107, 0.143, 8)
+      })
+      place(0, 0.291, 0, a, () => {
+        vault(0, 1.016, reach, span * 0.5 - 0.071, 0.343, 0.097, 0.186, j % 2 ? cream : wall, 1, 11)
+        if (j !== 0 && j !== 1 && j !== 7) {
+          box(blue, 0, 0.151, reach, span, 0.301, 0.104)
+          line(5, span * 0.854, (u) =>
+            box(cream, u, 0.139, reach + 0.057, 0.081, 0.081, 0.029, 0, 0, PI / 4),
+          )
+          box(cream, 0, 0.306, reach, span, 0.035, 0.137)
+        }
+        if (j % 2 === 0) lamp(0, 1.361, reach, 0.813)
+      })
+    })
+    cyl(cream, 0, 1.729, 0, 1.087, 0.113, 1.087, 8)
+    cyl(trim, 0, 1.838, 0, 1.122, 0.041, 1.122, 8)
+    dome(0, 1.938, 0, 0.819)
+    circle(24, (a, i) =>
+      box(i % 2 ? trim : brass, 0.888 * sin(a), 1.971, 0.888 * cos(a), 0.083, 0.083, 0.023, 0, a, 0.785),
+    )
+    cyl(brass, 0, 2.849, 0, 0.103, 0.073, 0.062, 12)
+    cyl(brass, 0, 2.933, 0, 0.027, 0.228)
+    // The two tapered arcs meet at the horns of the crescent.
+    const point = (t, inner, z) => {
+      const a = (0.35 + 1.3 * t) * PI
+      return [0.248 * cos(a) + (inner ? 0.136 * sin(t * PI) : 0), 3.25 + 0.248 * sin(a), z]
+    }
+    for (let i = 0; i < 24; i++) {
+      const a = i / 24,
+        b = (i + 1) / 24
+      for (const s of sides) {
+        const z = s * 0.035
+        const A = point(a, false, z),
+          B = point(b, false, z),
+          C = point(b, true, z),
+          D = point(a, true, z)
+        if (i < 23) tri(brass, A, s > 0 ? B : C, s > 0 ? C : B)
+        if (i > 0) tri(brass, A, s > 0 ? C : D, s > 0 ? D : C)
+      }
+      quad(
+        bronze,
+        point(a, false, -0.035),
+        point(b, false, -0.035),
+        point(b, false, 0.035),
+        point(a, false, 0.035),
+      )
+      quad(
+        bronze,
+        point(b, true, -0.035),
+        point(a, true, -0.035),
+        point(a, true, 0.035),
+        point(b, true, 0.035),
+      )
+    }
+    cyl(stone, 0, 0.29, 0, 0.567, 0.089, 0.522, 16)
+    cyl(blue, 0, 0.375, 0, 0.426, 0.179, 0.566, 16)
+    cyl(cream, 0, 0.551, 0, 0.57, 0.051, 0.568, 16)
+    cyl(water, 0, 0.597, 0, 0.484, 0.023, 0.476, 24)
+    cyl(brass, 0, 0.611, 0, 0.103, 0.227, 0.048, 12)
+    cyl(jade, 0, 0.82, 0, 0.048, 0.135, 0.081, 12)
+    rock(lit, 0, 0.985, 0, 0.124, 0.153, 0.122)
+    circle(6, (a) => {
+      const x = 0.367 * sin(a),
+        z = 0.367 * cos(a)
+      let p = [0, 0.854, 0]
+      for (let j = 1; j <= 8; j++) {
+        const t = j / 8,
+          q = [x * t, 0.854 + 0.374 * t - 0.618 * t * t, z * t]
+        rod(water, p, q, 0.013, 6)
+        p = q
+      }
+    })
+  }
+  function mountainShrine() {
+    base(0, 0, -0.181, 1.87, 0.291, 1.684, 3)
+    stairs(0, 0.648, 0.286, 0.824, 4)
+    // High stave walls with a lower, open narthex under the eaves.
+    const width = 1.188,
+      height = 1.802
+    portico(0, 0.291, -0.213, width, 1.424, height, 0.686)
+    for (const s of sides) {
+      place(s * 0.584, 0.291, -0.352, (s * PI) / 2, () => {
+        box(woodDark, 0, 0.818, 0, 1.153, 1.645, 0.09)
+        line(13, 1.134, (x, i) => box(vary(i % 3 ? wood : oak), x, 0.835, 0.054, 0.081, 1.642, 0.052))
+        for (const y of [0.122, 0.872, 1.568]) box(iron, 0, y, 0.084, 1.254, 0.049, 0.034)
+        screen(0, 1.196, 0.082, 0.441, 0.397)
+        for (const a of sides) beam(oak, [a * 0.541, 0.202, 0.068], [0, 0.849, 0.069], 0.057)
+      })
+      // A side brace terminates on a separate stone shoe.
+      for (const z of [-0.776, 0.133]) {
+        cyl(stone, 0.83 * s, 0.291, z, 0.103, 0.134, 0.096, 8)
+        beam(woodDark, [0.83 * s, 0.362, z], [0.625 * s, 1.517, z], 0.091)
+      }
+      place(0.447 * s, 0.291, 0.219, 0, () => lightFrame(0.247, 1.317, 1))
+      lamp(0.468 * s, 2.01, 0.546, 1.021)
+    }
+    place(0, 0.29, -0.92, PI, () => {
+      box(wood, 0, 0.839, 0, 1.183, 1.672, 0.077)
+      rose(0, 1.004, 0.033, 0.296)
+      line(14, 1.125, (x) => box(vary(oak), x, 0.284, 0.046, 0.076, 0.533, 0.024))
+      box(woodDark, 0, 0.562, 0.057, 1.158, 0.068, 0.074)
+      for (const s of sides) beam(woodDark, [0.549 * s, 0.187, 0.049], [0, 0.674, 0.05], 0.081)
+    })
+    place(0, 0.291, 0.228, 0, () => doorway(0.655, 1.241, 1.191))
+    // The carved antlers attach to the front of the gable beam.
+    box(woodDark, 0, 1.874, 0.233, 1.074, 0.376, 0.105)
+    box(oak, 0, 1.907, 0.402, 1.19, 0.091, 0.332)
+    // Fore-stays transfer the weight of the gable beam to the porch
+    // columns. The iron strap passes over both ends of the joint.
+    for (const s of sides) {
+      beam(wood, [s * 0.57, 1.5, 0.487], [s * 0.252, 1.862, 0.487], 0.062)
+      box(iron, s * 0.492, 1.909, 0.471, 0.07, 0.117, 0.21)
+      rod(brass, [s * 0.492, 1.905, 0.548], [s * 0.492, 1.905, 0.597], 0.025)
+    }
+    rock(cream, 0, 1.812, 0.56, 0.179, 0.32, 0.138)
+    for (const s of sides) {
+      const pt = (t) => [s * (0.061 + 0.49 * t), 1.873 + 0.429 * t * t + 0.095 * t, 0.553 + 0.037 * t]
+      for (let j = 0; j < 6; j++) rod(oak, pt(j / 6), pt((j + 1) / 6), 0.048 - 0.005 * j, 8)
+      for (const a of [0.207, 0.488, 0.691]) {
+        const p = pt(a)
+        rod(cream, p, [p[0] - 0.037 * s, p[1] + 0.197, p[2] - 0.012], 0.021)
+        rock(brass, ...p, 0.094, 0.081, 0.083)
+      }
+    }
+    base(0, 0.291, -0.431, 0.734, 0.29, 0.479, 2)
+    rock(stone, 0, 0.781, -0.425, 0.398, 0.566, 0.323)
+    for (const s of sides) {
+      cyl(brass, 0.238 * s, 0.577, -0.267, 0.067, 0.091, 0.074, 8)
+      rock(lit, 0.238 * s, 0.706, -0.267, 0.072, 0.123, 0.077)
+      cyl(stone, s * 0.653, 0, 0.856, 0.164, 0.242, 0.132, 8)
+      cyl(iron, s * 0.653, 0.214, 0.856, 0.078, 0.155, 0.192)
+      circle(5, (a) =>
+        cyl(
+          fire,
+          0.653 * s + 0.086 * sin(a),
+          0.347,
+          0.856 + 0.086 * cos(a),
+          0.074,
+          0.134 + rand() * 0.142,
+          0,
+          7,
+        ),
+      )
+    }
+  }
+  function starShrine() {
+    terrace(0.429, 1.241, 4)
+    stairs(0, 0.72, 0.429, 0.692, 5)
+    // An open court with a star atlas, supported brass meridians
+    // and a roof over the rear screen only.
+    place(0, 0.429, -0.636, 0, () => {
+      for (const s of sides) {
+        cyl(stone, 0.699 * s, 0, 0, 0.131, 0.153, 0.111, 8)
+        cyl(paint, 0.699 * s, 0.15, 0, 0.071, 1.731, 0.062)
+        bracket(0.699 * s, 1.752, 0, 0)
+        bracket(0.699 * s, 1.752, 0, PI)
+      }
+      box(woodDark, 0, 1.858, 0, 1.699, 0.094, 0.271)
+      box(roof, 0, 1.037, 0, 1.347, 1.619, 0.106)
+      box(brass, 0, 0.221, 0, 1.436, 0.074, 0.156)
+      cover(0, 1.892, 0, 2.006, 0.908, 0.466, true)
+      place(0, 0, -0.056, PI, () => {
+        rose(0, 1.033, 0, 0.446)
+        for (const s of sides) box(brass, 0.541 * s, 1.019, 0, 0.028, 1.497, 0.062)
+      })
+      let last
+      for (const [x, y] of [
+        [-0.591, 1.512],
+        [-0.452, 1.653],
+        [-0.319, 1.492],
+        [-0.108, 1.421],
+        [0.161, 1.507],
+        [0.402, 1.321],
+        [0.592, 1.574],
+      ]) {
+        const p = [x, y, 0.065]
+        if (last) rod(brass, last, p, 0.011)
+        rock(lit, ...p, 0.079)
+        last = p
+      }
+    })
+    cyl(stone, 0, 0.429, -0.092, 0.346, 0.155, 0.293, 8)
+    cyl(paint, 0, 0.574, -0.092, 0.273, 0.27, 0.184, 8)
+    cyl(brass, 0, 0.832, -0.092, 0.263, 0.081, 0.39, 12)
+    const center = [0, 1.411, -0.092]
+    hoop(brass, center, axleX, axleY, 0.526, 0.035, 36)
+    hoop(bronze, center, [0.732, 0.31, 0.607], [-0.391, 0.92, 0], 0.504, 0.022, 32)
+    rod(brass, [-0.206, 0.926, -0.092], [0.201, 1.912, -0.092], 0.016)
+    rock(jade, ...center, 0.441, 0.453, 0.423)
+    hoop(lit, center, axleX, axleY, 0.258, 0.014)
+    for (const s of sides) {
+      cyl(paint, 0.796 * s, 0.366, 0.429, 0.047, 1.191)
+      cyl(brass, 0.796 * s, 1.543, 0.429, 0.057, 0.081)
+      box(wood, 0.796 * s, 1.564, 0.429, 0.402, 0.035, 0.038)
+      box(cloth, 0.796 * s, 1.092, 0.429, 0.314, 0.921, 0.025)
+      box(brass, 0.796 * s, 0.652, 0.426, 0.338, 0.054, 0.051)
+      box(blue, 0.796 * s, 1.123, 0.444, 0.191, 0.191, 0.015, 0, 0, PI / 4)
+      rock(lit, 0.796 * s, 1.127, 0.452, 0.075, 0.109, 0.041)
+    }
+    incense(0, 0.429, 0.543)
+  }
+
+  function silkGuild() {
+    // Textile bolts remain visible between the two demonstration racks.
+    // The wide central bay is a loading and inspection aisle.
+    base(0, 0, -0.156, 2.284, 0.243, 1.756, 2)
+    portico(0, 0.243, -0.184, 1.856, 1.356, 1.472, 0.679)
+    stairs(0, 0.732, 0.239, 0.847, 4)
+    place(0, 0.243, -0.871, PI, () => {
+      rearBay(1.832, 1.366, 4)
+      // Glazed dye jars on the delivery hatch face the rear lane.
+      hatch(1.246, 1.274, 0.036)
+    })
+    place(0, 0.243, -0.539, 0, () => worktable(1.318, 0.408, 0.379))
+    for (const s of sides) {
+      place(0.919 * s, 0.243, -0.179, (s * PI) / 2, () => lightFrame(1.327, 1.367, 3))
+      cyl(stone, 0.425 * s, 0.243, 0.497, 0.089, 0.123, 0.082, 9)
+      cyl(paint, 0.425 * s, 0.359, 0.497, 0.046, 1.284)
+      bracket(0.425 * s, 1.539, 0.49, 0)
+      box(woodDark, 0.673 * s, 1.444, 0.55, 0.489, 0.069, 0.088)
+      const silk = s > 0 ? cloth : material('fabric', 0x19605f)
+      // Cloth passes over the crossbar and falls back to the low roller.
+      const bolt = (u, t) => [
+        0.673 * s + 0.369 * (u - 0.5),
+        1.451 - 0.891 * t,
+        0.586 + 0.027 * cos(u * TAU * 2) + 0.046 * sin(t * PI),
+      ]
+      // The contrasting weave follows the folds exactly, including
+      // the narrow selvedge, so no flat badge cuts through the cloth.
+      // Split each woven square along the diagonal of the nearest motif.
+      // The light and dark halves share vertices all the way to the edges.
+      const patch = (i, j) => bolt(i / 10, j / 20)
+      for (let i = 0; i < 10; i++)
+        for (let j = 0; j < 20; j++) {
+          const u = i - 4.5,
+            t = ((j + 5) % 6) - 2.5
+          const a = patch(i, j),
+            b = patch(i + 1, j),
+            c = patch(i + 1, j + 1),
+            d = patch(i, j + 1)
+          const edge = i === 0 || i === 9
+          const ground = tone(silk, edge ? 0.63 : 0.968 + 0.092 * cos(i * PI * 0.4))
+          const pair = (p, q, r, inside) => {
+            const color = abs(u) + abs(t) < (inside ? 2.5 : 1.5) ? linen : ground
+            tri(color, p, q, r)
+            tri(color, r, q, p)
+          }
+          if (u * t > 0) {
+            pair(a, b, d, u > 0)
+            pair(b, c, d, u < 0)
+          } else {
+            pair(a, b, c, u < 0)
+            pair(a, c, d, u > 0)
+          }
+          if (i === 0) beam(hemp, a, d, 0.014)
+          if (i === 9) beam(hemp, b, c, 0.014)
+        }
+      rod(oak, [0.673 * s - 0.248, 0.559, 0.59], [0.673 * s + 0.248, 0.559, 0.59], 0.026)
+      lamp(0.327 * s, 1.611, 0.572, 0.782)
+      place(0.657 * s, 0.243, -0.061, (s * PI) / 2, () => {
+        worktable(0.81, 0.311, 0.236)
+        for (let i = 0; i < 4; i++) {
+          const x = -0.299 + 0.2 * i
+          const color = [material('fabric', 0x186c6c), linen, cloth, hemp][(i + v) % 4]
+          rod(color, [x, 0.337, -0.17], [x, 0.337, 0.171], 0.096, 12)
+          rod(woodDark, [x, 0.337, -0.18], [x, 0.337, 0.179], 0.049)
+          rod(brass, [x, 0.337, -0.076], [x, 0.337, -0.031], 0.101, 12)
+        }
+      })
+      for (const [y, x] of [
+        [0.681, 0.409],
+        [0.799, 0.367],
+      ])
+        rod(s === 1 ? cloth : linen, [x * s, y, -0.683], [x * s, y, -0.327], 0.065, 10)
+    }
+    box(woodDark, 0, 1.611, 0.634, 0.799, 0.198, 0.061)
+    box(paint, 0, 1.609, 0.665, 0.746, 0.159, 0.021)
+    line(3, 0.628, (x) => box(brass, x, 1.613, 0.688, 0.084, 0.084, 0.031, 0, 0, PI / 4))
+    box(linen, 0, 0.629, -0.539, 0.398, 0.021, 0.28)
+    line(5, 0.355, (x) => box(woodDark, x, 0.64, -0.539, 0.012, 0.006, 0.199))
+  }
+  function exchange() {
+    base(0, 0, -0.163, 2.371, 0.256, 1.862, 2)
+    stairs(0, 0.774, 0.256, 0.779)
+    const bay = (x, z, angle, span, spring, rise) => {
+      place(x, 0.256, z, angle, () => {
+        vault(0, spring, 0, span * 0.5 - 0.059, rise, 0.109, 0.186, cream, 1, 13)
+        for (const t of sides)
+          box(woodDark, t * span * 0.382, spring + 0.163, 0, 0.061, 0.422, 0.081, 0, 0, t * 0.347)
+      })
+    }
+    // A deep entrance arch between two galleries. The side arcades
+    // are lower, so the central wind scoop can draw from the whole hall.
+    for (const s of sides) {
+      for (const x of [0.474, 1.016])
+        for (const z of [0.611, -0.793]) {
+          const h = x < 0.6 ? 1.092 : 0.894
+          cyl(stone, x * s, 0.256, z, 0.129, 0.172, 0.127, 8)
+          cyl(wall, x * s, 0.401, z, 0.092, h - 0.116, 0.079, 12)
+          cyl(blue, x * s, h + 0.152, z, 0.116, 0.052, 0.116, 12)
+          box(cream, x * s, h + 0.226, z, 0.217, 0.089, 0.231)
+        }
+      for (const z of [0.612, -0.792]) bay(0.748 * s, z, 0, 0.542, 0.907, 0.321)
+      for (const t of sides) {
+        const z = -0.091 + t * 0.348
+        bay(1.013 * s, z, PI / 2, 0.711, 0.898, 0.331)
+      }
+      box(wall, 1.01 * s, 0.701, -0.091, 0.144, 0.89, 0.152)
+      box(cream, 0.831 * s, 1.587, -0.09, 0.682, 0.127, 1.689)
+      box(trim, 0.831 * s, 1.654, -0.09, 0.704, 0.044, 1.704)
+      dome(0.803 * s, 1.724, -0.343, 0.268)
+      place(0.78 * s, 0.256, -0.124, PI / 2, () => {
+        worktable(1.102, 0.265, 0.198)
+        line(3, 1.04, (u) => round(cloth, u, 0.245, 0, 0.317, 0.105, 0.261))
+      })
+      lamp(s * 0.744, 1.486, 0.673, 0.803)
+    }
+    for (const z of [0.611, -0.793]) bay(0, z, 0, 0.958, 1.085, 0.507)
+    for (const s of sides) {
+      // Timber vents face the terraces over the low galleries.
+      // Leave actual gaps between the blades for cross ventilation.
+      box(wall, 0.488 * s, 1.555, -0.094, 0.155, 0.236, 1.407)
+      box(wood, 0.488 * s, 1.483, -0.094, 0.182, 0.107, 1.544)
+      place(0.488 * s, 1.672, -0.094, (s * PI) / 2, () => {
+        for (const i of [-1, 0, 1]) {
+          for (const t of sides) box(cream, 0.447 * i + 0.185 * t, 0.123, 0, 0.085, 0.252, 0.155)
+          for (let j = 0; j < 4; j++)
+            box(oak, i * 0.447, 0.037 + j * 0.054, 0, 0.298, 0.021, 0.111, 0.332)
+        }
+      })
+    }
+    box(cream, 0, 1.962, -0.098, 1.258, 0.116, 1.713)
+    box(trim, 0, 2.017, -0.098, 1.282, 0.052, 1.747)
+    place(0, 1.91, -0.409, 0, () => windcatcher(0, 0, 0.644))
+    for (const s of sides) {
+      line(5, 0.913, (x) => box(wall, x, 2.084, -0.101 + s * 0.731, 0.119, 0.124, 0.177))
+      line(7, 1.418, (t) => box(cream, 0.543 * s, 2.074, t - 0.1, 0.124, 0.122, 0.115))
+      box(blue, 0.813 * s, 1.571, 0.749, 0.696, 0.092, 0.038)
+      line(6, 0.666, (x) => box(brass, 0.813 * s + x, 1.571, 0.773, 0.059, 0.059, 0.022, 0, 0, PI / 4))
+      place(1.168 * s, 1.585, -0.091, (PI / 2) * s, () => {
+        box(blue, 0, 0, 0, 1.655, 0.085, 0.027)
+        line(14, 1.618, (x) => box(cream, x, 0, 0.018, 0.054, 0.054, 0.022, 0, 0, PI / 4))
+      })
+    }
+    place(0, 0.256, -0.806, PI, () => rearBay(0.869, 1.089, 2))
+    place(0, 0.256, -0.216, 0, () => {
+      worktable(0.788, 0.348, 0.369)
+      cyl(bronze, 0, 0.367, 0, 0.091, 0.065, 0.064)
+      cyl(brass, 0, 0.416, 0, 0.016, 0.567)
+      beam(iron, [-0.346, 0.908, 0], [0.346, 0.978, 0], 0.025)
+      for (const s of sides) {
+        const h = 0.686 + s * 0.031
+        cyl(brass, s * 0.288, h, 0, 0.061, 0.043, 0.124)
+        circle(3, (a) =>
+          rod(
+            hemp,
+            [s * 0.288, h + 0.255, 0],
+            [s * 0.288 + 0.118 * sin(a), h + 0.04, 0.118 * cos(a)],
+            0.006,
+          ),
+        )
+        cyl(s === 1 ? jade : bronze, s * 0.288, h + 0.041, 0, 0.046, 0.064, 0.034)
+      }
+    })
+    rug(0, 0.256, 0.332, 0.736, 0.615)
+    box(cloth, 0, 0.274, 0.332, 0.625, 0.009, 0.163)
+  }
+  function messHall() {
+    // Long plank tables are arranged either side of the hearth, with
+    // wood fuel outside the kitchen and a continuous service aisle.
+    base(0, 0, -0.159, 2.311, 0.24, 1.873, 2)
+    stairs(0, 0.772, 0.24, 0.85, 4)
+    portico(0, 0.24, -0.106, 1.829, 1.431, 1.289, 0.573)
+    place(0, 0.24, -0.817, PI, () => {
+      for (const s of sides) place(0.558 * s, 0, 0, 0, () => rearBay(0.664, 1.188, 2))
+      base(0, 0, 0, 0.455, 1.202, 0.147, 8)
+    })
+    for (const s of sides) {
+      place(0.906 * s, 0.24, -0.107, (s * PI) / 2, () => {
+        lightFrame(1.413, 1.181, 3)
+        for (const y of [0.054, 0.151, 1.131])
+          rod(wood, [-0.777, y, 0.064], [0.777, y, 0.064], 0.059, 10)
+      })
+      place(0.418 * s, 0.24, -0.001, PI / 2, () => {
+        worktable(1.072, 0.301, 0.385)
+        line(v === 2 ? 2 : 3, 0.972, (u, i) => {
+          lathe(
+            i === 1 ? blue : cream,
+            u,
+            0.385,
+            0.016,
+            [
+              [0, 0],
+              [0, 0.047],
+              [0.061, 0.096],
+              [0.076, 0.098],
+              [0.073, 0.084],
+              [0.023, 0.039],
+              [0.023, 0],
+            ],
+            12,
+          )
+          cyl(sienna, u, 0.437, 0.016, 0.077, 0.01)
+          cyl(iron, u + 0.115, 0.385, -0.079, 0.032, 0.081)
+        })
+      })
+      place(0.686 * s, 0.24, 0, PI / 2, () => worktable(1.076, 0.162, 0.217))
+      lamp(0.71 * s, 1.442, 0.607, 0.853)
+      // Heavy braces and axe-head gussets under the front tie.
+      beam(oak, [s * 0.865, 0.794, 0.605], [s * 0.385, 1.431, 0.609], 0.068)
+      box(iron, 0.56 * s, 1.208, 0.645, 0.121, 0.12, 0.037, 0, 0, 0.79)
+    }
+    box(slate, 0, 0.336, -0.443, 0.496, 0.189, 0.451)
+    box(fire, 0, 0.333, -0.213, 0.289, 0.109, 0.033)
+    line(6, 0.271, (x) => box(iron, x, 0.335, -0.192, 0.019, 0.136, 0.021))
+    cyl(iron, 0, 0.43, -0.423, 0.171, 0.209, 0.216, 18)
+    cyl(sienna, 0, 0.633, -0.423, 0.196, 0.013)
+    hoop(brass, [0, 0.637, -0.423], axleX, axleY, 0.211, 0.015)
+    // A sheet-metal hood feeds a double-wall flue. The weather cap
+    // stands clear of the snow-covered ridge and sheds to both sides.
+    rod(iron, [0, 0.322, -0.619], [0, 0.321, -0.728], 0.069)
+    cyl(iron, 0, 0.31, -0.717, 0.059, 1.291)
+    lathe(
+      iron,
+      0,
+      1.022,
+      -0.419,
+      [
+        [0, 0.269],
+        [0.035, 0.276],
+        [0.318, 0.066],
+        [0.359, 0.062],
+        [0.359, 0],
+      ],
+      12,
+    )
+    rod(iron, [0, 1.345, -0.423], [0, 1.503, -0.717], 0.061)
+    for (const s of sides) rod(bronze, [s * 0.218, 1.058, -0.455], [s * 0.218, 1.482, -0.455], 0.012)
+    box(woodDark, 0, 1.475, -0.455, 1.874, 0.082, 0.081)
+    cyl(iron, 0, 1.477, -0.717, 0.094, 1.252)
+    for (const y of [2.436, 2.653, 2.722]) cyl(slate, 0, y, -0.717, 0.134, 0.042, 0.134, 12)
+    cyl(black, 0, 2.722, -0.717, 0.116, 0.021)
+    circle(4, (a) => cyl(iron, 0.101 * cos(a), 2.735, -0.717 + 0.101 * sin(a), 0.014, 0.125))
+    cyl(slate, 0, 2.837, -0.717, 0.192, 0.108, 0.033, 12)
+    cyl(ice, 0, 2.874, -0.717, 0.181, 0.097, 0.032, 12)
+    woodpile(0, 0, -1.095, 0.856, 0.267, PI, true)
+  }
+  function school() {
+    // The teacher sits above two ranks of low desks. A row of individual
+    // windows lights the scroll from behind without filling the entry.
+    base(0, 0, -0.094, 2.299, 0.234, 1.997, 2)
+    stairs(0, 0.907, 0.231, 0.73, 3)
+    portico(0, 0.234, -0.414, 1.847, 1.063, 1.539, 0.638)
+    base(0, 0.234, -0.568, 1.944, 0.221, 0.718, 2)
+    place(0, 0.455, -0.947, PI, () => rearBay(1.816, 1.209, 5))
+    place(0, 0.455, -0.434, 0, () => worktable(1.055, 0.352, 0.278))
+    // A silk-mounted teaching chart, with a mountain ridge in two inks.
+    box(linen, 0, 1.284, -0.822, 0.676, 0.917, 0.024)
+    for (const y of [0.828, 1.733]) rod(bronze, [-0.402, y, -0.823], [0.402, y, -0.823], 0.026)
+    for (const s of sides) {
+      beam(hemp, [s * 0.272, 1.733, -0.823], [s * 0.309, 1.712, -0.941], 0.022)
+      box(blue, s * 0.306, 1.259, -0.808, 0.038, 0.801, 0.014)
+      for (let j = 0; j < 3; j++) {
+        const x = s * (0.064 + 0.071 * j),
+          y = 1.484 - 0.118 * j
+        tri(
+          j % 2 ? blue : leaf,
+          [x - 0.069, 0.989, -0.808 + 0.002 * j],
+          [x + 0.079, 0.989, -0.808 + 0.002 * j],
+          [x, y, -0.808 + 0.002 * j],
+        )
+      }
+      box(linen, 0.128 * s, 0.749, -0.397, 0.234, 0.024, 0.228, 0, 0, -s * 0.066)
+      place(0.946 * s, 0.234, 0.336, (s * PI) / 2, () => rail(1.064, 0.269))
+      lamp(s * 0.726, 1.687, 0.122, 0.883)
+      for (const z of [-0.018, 0.435]) {
+        const x = 0.503 * s
+        place(x, 0.234, z, 0, () => worktable(0.536, 0.231, 0.21))
+        box(linen, x, 0.454, z, 0.27, 0.021, 0.151)
+        round(cloth, x, 0.287, z + 0.195, 0.323, 0.121, 0.166)
+        rod(wood, [x - 0.114, 0.477, z - 0.067], [x + 0.143, 0.468, z + 0.063], 0.011)
+      }
+    }
+    box(wood, 0, 0.991, -0.805, 0.554, 0.019, 0.017)
+    for (const s of sides)
+      place(s * 0.922, 0.454, -0.517, (s * PI) / 2, () => lightFrame(0.767, 1.204, 2))
+  }
+
+  switch (form) {
+    case 'house':
+      if (river) canalHouse()
+      else if (dune) guestHouse()
+      else if (snow) mountainHouse()
+      else cloudHouse()
+      break
+    case 'hall':
+      if (river) silkGuild()
+      else if (dune) exchange()
+      else if (snow) messHall()
+      else school()
       break
     case 'archive': {
       room(0, 0, -0.075, 1.796, 1.482, 1.068, 0.287)
@@ -4318,45 +5585,10 @@ export function buildRealModel(theme, building) {
         box(brass, i * 0.169, 1.566, dune ? 0.831 : 0.681, 0.089, 0.092, 0.018, 0, 0, 0.785)
       break
     case 'shrine':
-      base(0, 0, -0.176, 1.973, 0.264, 1.721, 3)
-      room(0, 0.262, -0.193, 1.503, 1.309, 1.163, 0.665, 'grand')
-      stairs(0, 0.67, 0.253, 0.92, 4)
-      if (river || sky) {
-        box(wood, 0, 1.997, -0.193, 0.661, 0.311, 0.635)
-        cover(0, 2.119, -0.194, 1.146, 1.192, 0.451, true)
-      } else if (dune) {
-        hoop(brass, [0, 2.431, -0.193], [1, 0, 0], [0, 1, 0], 0.191, 0.025, 21)
-        cyl(brass, 0, 2.097, -0.193, 0.023, 0.344)
-        round(jade, 0, 2.407, -0.193, 0.133, 0.186, 0.133)
-      } else {
-        // Twin antlers carved into the gable of the mountain shrine.
-        for (const s of sides) {
-          beam(oak, [0, 2.386, -0.191], [s * 0.251, 2.634, -0.191], 0.061)
-          beam(cream, [s * 0.09, 2.49, -0.19], [s * 0.107, 2.697, -0.19], 0.036)
-          beam(cream, [s * 0.203, 2.578, -0.19], [s * 0.347, 2.635, -0.19], 0.036)
-        }
-        rock(brass, 0, 2.446, -0.176, 0.129)
-      }
-      for (const s of sides) {
-        const x = 0.839 * s
-        base(x, 0, 0.897, 0.29, 0.164, 0.286, 2)
-        lathe(stone, x, 0.151, 0.897, [
-          [0, 0.14],
-          [0.069, 0.092],
-          [0.194, 0.072],
-          [0.58, 0.058],
-          [0.68, 0.13],
-          [0.715, 0.13],
-        ])
-        cyl(lit, x, 0.861, 0.897, 0.089, 0.245, 0.089, 8)
-        circle(6, (a) =>
-          cyl(bronze, x + 0.094 * sin(a), 0.837, 0.897 + 0.094 * cos(a), 0.009, 0.281, 0.009, 6),
-        )
-        cyl(bronze, x, 0.894, 0.897, 0.107, 0.019, 0.107, 12)
-        cyl(bronze, x, 1.039, 0.897, 0.107, 0.018, 0.107, 12)
-        cyl(trim, x, 1.085, 0.897, 0.201, 0.155, 0.038, 8)
-        rock(brass, x, 1.252, 0.897, 0.079)
-      }
+      if (river) riverSanctuary()
+      else if (dune) moonTemple()
+      else if (snow) mountainShrine()
+      else starShrine()
       break
     case 'pavilion':
       if (river) waterside()
@@ -5702,142 +6934,12 @@ export function buildRealModel(theme, building) {
       if (dune) dome(0, 3.389, 0, 0.548)
       else cover(0, 3.381, 0, 1.123, 1.121, 0.483)
       break
-    case 'tent': {
-      const n = dune ? 16 : sky ? 20 : 22
-      terrace(0.124, 1.169, 1)
-      const pt = (i, j) => {
-        const row = [
-          [0.092, 1.042],
-          [0.824, 0.936],
-          [0.905, 1.131],
-          [1.078, 0.861],
-          [1.344, 0.514],
-          [1.637, 0.246],
-          [1.924, 0.034],
-        ][j]
-        const r = row[1] + 0.03 * (i % 2)
-        if (sky) row[0] += 0.222 * (j / 6) ** 2
-        if (dune) row[0] -= 0.283 * (j / 6) ** 2
-        if (snow) row[0] += 0.167 * (j / 6)
-        return [r * sin((TAU * i) / n), row[0] - 0.046 * (i % 2) * (j === 2), r * cos((TAU * i) / n)]
-      }
-      for (let i = 0; i < n; i++) {
-        for (let j = 0; j < 6; j++) {
-          if (j === 0 && (i === 0 || i === n - 1)) continue
-          const a = pt(i, j),
-            b = pt(i + 1, j),
-            c = pt(i + 1, j + 1),
-            d = pt(i, j + 1)
-          const tint =
-            j === 0
-              ? linen
-              : j === 1
-                ? roof
-                : snow
-                  ? ice
-                  : dune
-                    ? i % 3
-                      ? wood
-                      : cloth
-                    : floor(i / 2) % 2
-                      ? cloth
-                      : linen
-          quad(tint, a, b, c, d)
-          quad(tint, d, c, b, a)
-          beam(hemp, a, d, 0.011)
-        }
-        beam(brass, pt(i, 2), pt(i + 1, 2), 0.017)
-        if (i % 2 === 1) {
-          const p = pt(i, 2),
-            ground = [p[0] * 1.151, 0.061, p[2] * 1.151]
-          beam(hemp, p, ground, 0.016)
-          beam(wood, plus(ground, -0.061), plus(ground, 0.122), 0.041)
-          box(wood, p[0] * 0.834, 0.455, p[2] * 0.834, 0.049, 0.836, 0.049)
-        }
-      }
-      // Stitched bands overlap the skirt. Rear panels roll up for air.
-      for (let i = 1; i < n - 1; i++) {
-        const stitch = (u, t, offset = 0.008) => {
-          const a = pt(i, 0),
-            b = pt(i + 1, 0),
-            c = pt(i + 1, 1),
-            d = pt(i, 1)
-          return a.map(
-            (v, k) => mix(mix(v, b[k], u), mix(d[k], c[k], u), t) * (k === 1 ? 1 : 1 + offset),
-          )
-        }
-        for (const t of [0.128, 0.831])
-          quad(cloth, stitch(0, t), stitch(1, t), stitch(1, t + 0.051), stitch(0, t + 0.051))
-        if ((i + 1) % 3 === 0 && i > 1 && i < n - 2) {
-          quad(
-            woodDark,
-            stitch(0.131, 0.344),
-            stitch(0.869, 0.344),
-            stitch(0.869, 0.739),
-            stitch(0.131, 0.739),
-          )
-          quad(
-            pane,
-            stitch(0.18, 0.376, 0.012),
-            stitch(0.82, 0.376, 0.012),
-            stitch(0.82, 0.704, 0.012),
-            stitch(0.18, 0.704, 0.012),
-          )
-          rod(hemp, stitch(0.084, 0.759, 0.026), stitch(0.916, 0.759, 0.026), 0.031)
-          for (const t of [0.266, 0.5, 0.734])
-            beam(oak, stitch(t, 0.366, 0.021), stitch(t, 0.741, 0.021), 0.014)
-          beam(hemp, stitch(0.149, 0.521, 0.021), stitch(0.858, 0.521, 0.021), 0.012)
-        }
-      }
-      cyl(wood, 0, 0.051, 0, 0.061, 1.867 + (sky ? 0.222 : dune ? -0.283 : snow ? 0.167 : 0))
-      pennant(0, 1.856 + (sky ? 0.222 : dune ? -0.283 : snow ? 0.167 : 0), 0, 0.621, true)
-      if (river) {
-        // Painted proscenium framing the front of the travelling theatre.
-        for (const s of sides) {
-          cyl(paint, s * 0.553, 0, 1.004, 0.037, 1.242)
-          lamp(s * 0.449, 1.072, 1.034, 0.854)
-        }
-        box(wood, 0, 1.179, 1.006, 1.411, 0.181, 0.093)
-        box(paint, 0, 1.171, 1.064, 1.26, 0.114, 0.046)
-        for (let i = -2; i <= 2; i++)
-          box(brass, i * 0.206, 1.176, 1.094, 0.07, 0.073, 0.023, 0, 0, PI / 4)
-      } else if (dune) {
-        for (const i of sides) crate(i * 0.913, 0, 0.756, 0.317)
-        awning(0, 1.156, 0.623, 0.931, 0.562)
-      } else if (snow) {
-        chimney(-0.717, -0.319, 1.934)
-        woodpile(0.866, 0, 0.821, 0.439, 0.439)
-      } else {
-        circle(10, (a) => lamp(1.016 * sin(a), 0.911, 1.016 * cos(a), 0.583))
-        hoop(brass, [0, 1.899, 0], [1, 0, 0], [0, 0, 1], 0.248, 0.014)
-      }
-      for (const s of sides) {
-        vessel(s * 0.456, 0, 1.013, 0.381)
-        lamp(s * 0.266, 0.873, 0.979, 0.723)
-      }
-      rug(0, 0.124, 0.736, 0.889, 0.433, PI / 2)
-      for (const s of sides) {
-        box(oak, s * 0.266, 0.459, 0.973, 0.036, 0.917, 0.047)
-        beam(wood, [s * 0.266, 0.899, 0.979], [s * 0.411, 0.84, 0.873], 0.035)
-        line(7, 0.174, (dx, j) => {
-          const x = s * (0.227 + dx)
-          beam(
-            vary(cloth, 0.227),
-            [x, 0.862, 0.965],
-            [s * 0.312 + dx * 0.554, 0.431, 0.968 + 0.023 * cos(j)],
-            0.037,
-          )
-          beam(
-            cloth,
-            [s * 0.312 + dx * 0.554, 0.431, 0.968 + 0.023 * cos(j)],
-            [s * 0.318 + dx * 0.989, 0.119, 1.014],
-            0.037,
-          )
-        })
-        box(brass, s * 0.312, 0.419, 0.984, 0.139, 0.034, 0.066)
-      }
+    case 'tent':
+      if (river) operaTent()
+      else if (dune) traderTent()
+      else if (snow) prospectTent()
+      else cloudTent()
       break
-    }
     case 'arena':
       if (river) fairground()
       else if (dune) auction()
