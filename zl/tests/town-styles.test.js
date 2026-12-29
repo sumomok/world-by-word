@@ -95,7 +95,7 @@ test('自建图纸的旧构件和显式材质可以混用，导出所需贴图�
       if (o.name === 'glow') {
         assert.ok(m.emissiveMap?.isDataTexture && m.emissiveIntensity > 1)
         assert.ok(a.uv.array.every((v) => v > 0 && v < 1))
-      } else if (o.name !== 'glass') {
+      } else if (!['glass', 'window'].includes(o.name)) {
         assert.ok(m.normalMap?.isDataTexture && m.roughnessMap?.isDataTexture && m.map?.isDataTexture)
         assert.equal(m.metalnessMap, m.roughnessMap)
       }

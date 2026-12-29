@@ -29,6 +29,7 @@ const frame = `
      <button id="front">正面</button><button id="rear">背面</button><button id="overhead">俯视</button>
      <button id="smaller" title="缩小模型"><i data-lucide="minus"></i></button>
      <button id="bigger" title="放大模型"><i data-lucide="plus"></i></button>
+     <button id="dusk" aria-pressed="false" title="黄昏灯光"><i data-lucide="sunset"></i><span>黄昏</span></button>
      <button id="night" aria-pressed="false" title="夜间灯光"><i data-lucide="moon"></i><span>夜景</span></button>
    </div>
    <small class="helpRotate">拖动旋转 · 右键平移 · 滚轮缩放</small>
@@ -57,7 +58,17 @@ function choice(text, handler) {
   return b
 }
 
-export function openStudio({ town, first, data, look, compare, download, updateAddress, use }) {
+export function openStudio({
+  town,
+  first,
+  data,
+  look,
+  phase = 'day',
+  compare,
+  download,
+  updateAddress,
+  use,
+}) {
   const dialog = document.createElement('dialog')
   dialog.id = 'studio'
   dialog.setAttribute('aria-label', '模型展厅')
@@ -75,9 +86,15 @@ export function openStudio({ town, first, data, look, compare, download, updateA
     observer.disconnect()
     view?.dispose()
     dialog.remove()
-    updateAddress()
   }
-  $('exitStudio').onclick = () => dialog.close()
+  // The native close event runs on a later task. Restore the map URL now,
+  // before a quick reload or a second gallery open can race that event.
+  function exitStudio() {
+    updateAddress()
+    dialog.close()
+  }
+  dialog.oncancel = () => updateAddress()
+  $('exitStudio').onclick = exitStudio
   dialog.showModal()
   function error(e) {
     $('studyError').hidden = false
@@ -89,6 +106,7 @@ export function openStudio({ town, first, data, look, compare, download, updateA
     error(e)
     return
   }
+  view.lighting(phase)
   const ids = Object.keys(looks)
   let part
   const choices = new Map()
@@ -96,7 +114,13 @@ export function openStudio({ town, first, data, look, compare, download, updateA
     return town.buildings.find((b) => b.id === $('sample').value)
   }
   function label() {
-    updateAddress(town.id, { style: look, model: current().form, ...(compare ? { compare: '1' } : {}) })
+    for (const id of ['dusk', 'night']) $(id).setAttribute('aria-pressed', String(phase === id))
+    updateAddress(town.id, {
+      time: phase,
+      style: look,
+      model: current().form,
+      ...(compare ? { compare: '1' } : {}),
+    })
     for (const [id, btn] of choices) btn.setAttribute('aria-pressed', String(id === look))
     $('compare').setAttribute('aria-pressed', String(compare))
     $('studyName').textContent = current().name + ' · ' + looks[look]
@@ -202,11 +226,12 @@ export function openStudio({ town, first, data, look, compare, download, updateA
     compare = !compare
     update()
   }
-  $('night').onclick = () => {
-    const dim = $('night').getAttribute('aria-pressed') !== 'true'
-    $('night').setAttribute('aria-pressed', String(dim))
-    view.lighting(dim)
-  }
+  for (const id of ['dusk', 'night'])
+    $(id).onclick = () => {
+      phase = phase === id ? 'day' : id
+      view.lighting(phase)
+      label()
+    }
   $('isometric').onclick = () => view.camera()
   $('front').onclick = () => view.camera(0, 0.07)
   $('rear').onclick = () => view.camera(Math.PI, 0.1)
@@ -241,8 +266,8 @@ export function openStudio({ town, first, data, look, compare, download, updateA
     }
   }
   $('bring').onclick = () => {
-    dialog.close()
-    use(look, part, town)
+    exitStudio()
+    use(look, part, town, phase)
   }
   window.lucide?.createIcons()
   region(town, first.form)

@@ -13,6 +13,7 @@ import { modelFor, placedModels, exportGLB } from './town-kit.js'
 import { setEnvironment } from './town-surfaces.js'
 import { openStudio } from './town-studio.js'
 import { createTownScene } from './town-scene.js'
+import { times } from './town-lighting.js'
 
 const $ = (id) => document.getElementById(id)
 const el = (tag, text, cls = '') => {
@@ -50,6 +51,19 @@ function preference() {
   return Object.hasOwn(looks, choice) ? choice : 'storybook'
 }
 let style = preference()
+let phase = Object.hasOwn(times, query.get('time')) ? query.get('time') : 'day'
+for (const [id, name] of Object.entries(times)) {
+  const action = button('', () => {
+    if (phase === id) return
+    phase = id
+    render()
+  })
+  action.title = name + '光照'
+  action.setAttribute('aria-label', action.title)
+  action.dataset.phase = id
+  action.append(icon({ day: 'sun', dusk: 'sunset', night: 'moon-star' }[id]), el('span', name))
+  $('daylight').append(action)
+}
 function activeLook() {
   return preview?.plan.style ?? style
 }
@@ -68,13 +82,18 @@ function updateAddress(
   region = town.id,
   options = preview?.exhibition ? { style: activeLook(), all: '1' } : { style },
 ) {
-  const url = '?' + new URLSearchParams(options) + '#' + region
+  const args = new URLSearchParams({ time: phase, ...options })
+  if (args.get('time') === 'day') args.delete('time')
+  const url = '?' + args + '#' + region
   if (location.search + location.hash !== url) history.replaceState(null, '', url)
 }
 function reflectStyle() {
   const current = activeLook()
   for (const b of $('looks').children) b.setAttribute('aria-pressed', String(b.dataset.look === current))
   document.body.dataset.look = current
+  document.body.dataset.phase = phase
+  for (const btn of $('daylight').children)
+    btn.setAttribute('aria-pressed', String(btn.dataset.phase === phase))
   updateAddress()
 }
 const symbols = { storybook: 'book-open', tech: 'cpu', real: 'aperture' }
@@ -99,10 +118,12 @@ function showcase(id, compare = false) {
     first,
     data,
     look: activeLook(),
+    phase,
     compare,
     download,
     updateAddress,
-    use(next, part, destination) {
+    use(next, part, destination, lighting) {
+      phase = lighting ?? phase
       if (town !== destination) setTown(destination)
       rememberStyle(next)
       focus = preview = null
@@ -462,6 +483,7 @@ function render() {
     focus && { ...focus, preview: shape },
     lines,
     activeLook(),
+    phase,
   )
   stats(result)
   $('single').disabled = !here || !!preview

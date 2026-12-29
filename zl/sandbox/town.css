@@ -781,3 +781,97 @@ aside > .sectionHead {
     height: 72px;
   }
 }
+#daylight {
+  position: absolute;
+  top: 84px;
+  left: 20px;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 15px;
+  border: 1px solid #ffffff7a;
+  background: #fffef7ed;
+  box-shadow: var(--float);
+  backdrop-filter: blur(10px);
+}
+#daylight button {
+  background: none;
+  font-size: 12px;
+  padding: 7px 10px;
+  color: var(--muted);
+  gap: 5px;
+}
+#daylight button svg {
+  width: 15px;
+  height: 15px;
+}
+#daylight button[aria-pressed='true'] {
+  color: white;
+  background: var(--green);
+}
+#daylight button[data-phase='dusk'][aria-pressed='true'] {
+  background: #975332;
+}
+#daylight button[data-phase='night'][aria-pressed='true'] {
+  background: #364b7a;
+}
+body[data-phase='night'] :is(#stats, #effects:not(.active), .tools, #action, #daylight) {
+  background: #182c40eb;
+  color: #ebf4ff;
+  border-color: #779fc052;
+  --muted: #bfccdf;
+  --green: #90eed5;
+  --border: #ffffff23;
+}
+body[data-phase='night'] :is(#stats, #action, #daylight) small {
+  color: #c3d9ea;
+}
+body[data-phase='night'] .tools button:hover:not(:disabled) {
+  background: #344e64;
+}
+body[data-phase='night'] #action button {
+  background: #364960;
+  color: #f2f7ff;
+}
+body[data-phase='night'] #action button.primary {
+  background: #a5f0d6;
+  color: #10342c;
+}
+body[data-phase='night'] #action button:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px #b3f6df;
+}
+body[data-phase='night'] #daylight button[data-phase='night'][aria-pressed='true'] {
+  background: #dce7ff;
+  color: #273c69;
+}
+@media (max-width: 1080px), (max-height: 560px) {
+  #daylight {
+    padding: 3px;
+    gap: 1px;
+    left: 14px;
+  }
+  #daylight button {
+    padding: 7px;
+  }
+  #daylight span {
+    display: none;
+  }
+}
+@media (max-width: 850px) {
+  #daylight {
+    left: 8px;
+    top: 47px;
+    border-radius: 11px;
+    padding: 2px;
+  }
+  #daylight button {
+    padding: 6px;
+    border-radius: 9px;
+  }
+}
+@media (max-width: 450px) {
+  #daylight {
+    flex-direction: column;
+  }
+}

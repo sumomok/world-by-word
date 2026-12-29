@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { setEnvironment, surface } from './town-surfaces.js'
 import { modelFor } from './town-kit.js'
+import { illuminateBuilding, localLights } from './town-lighting.js'
 
 // The showcase uses one GL context, one depth buffer and a shared camera
 // orientation for all three specimens. Effects run only when a frame changes.
@@ -208,7 +209,9 @@ function makePass(renderer) {
   quad.frustumCulled = false
   const camera = new T.Camera()
   return {
-    draw(scene, cam, style, x, y, w, h, night) {
+    draw(scene, cam, style, x, y, w, h, phase) {
+      const night = phase === 'night',
+        dusk = phase === 'dusk'
       target.setSize(w, h)
       renderer.setRenderTarget(target)
       renderer.setClearColor(0, 0)
@@ -234,10 +237,10 @@ function makePass(renderer) {
       params.radii.set(1.68 / spanX, (0.2 + 1.64 * Math.abs(cam.matrixWorld.elements[9])) / spanY)
       params.worldSize.set(spanX, spanY)
       params.pixel.set(1 / w, 1 / h)
-      params.sky.set(night ? 0x30455d : styles[style].sky)
-      params.ground.set(night ? 0x111825 : styles[style].ground)
+      params.sky.set(night ? 0x30455d : dusk ? 0x856c83 : styles[style].sky)
+      params.ground.set(night ? 0x111825 : dusk ? 0xd6a481 : styles[style].ground)
       uniforms.intensity.value = style === 'storybook' ? 1.32 : 1.82
-      uniforms.halo.value = night ? 0.62 : style === 'tech' ? 0.27 : 0.09
+      uniforms.halo.value = night ? 0.62 : dusk ? 0.37 : style === 'tech' ? 0.27 : 0.09
       renderer.setRenderTarget(null)
       renderer.setViewport(x, y, w, h)
       renderer.setScissor(x, y, w, h)
@@ -281,48 +284,33 @@ function createSpecimen(renderer, style) {
   rim.position.set(1.2, 3, -3.9)
   const fill = new T.DirectionalLight(tech ? 0xffcaaa : 0xc7daff, tech ? 0.78 : 0.47)
   fill.position.set(4, 1.2, 1.5)
-  // Fit two local lights to actual lamp geometry, prioritizing the front
-  // facade. The pedestal, lighting and environment never enter the GLB.
-  const lanterns = [-1, 1].map(() => new T.PointLight(tech ? 0x6bedff : 0xffa64f, 0, 1.3, 1.7))
-  const emitters = new Map(),
-    glazing = []
-  function illuminate(night) {
-    world.environmentIntensity = night ? 0.15 : tech ? 0.82 : style === 'storybook' ? 0.33 : 0.63
-    sun.color.set(night ? 0xb5cfff : p.key)
-    sun.intensity = night ? 0.66 : tech ? 2.4 : 2.1
-    hemi.intensity = night ? 0.25 : tech ? 0.72 : 1.04
-    rim.intensity = night ? 1.8 : tech ? 3.6 : 2.1
-    rim.color.set(night ? 0x689bff : tech ? 0x8ce6ff : 0xffe3bd)
-    fill.intensity = night ? 0.57 : tech ? 0.78 : 0.47
-    fill.color.set(night ? 0xffb371 : tech ? 0xffcaaa : 0xc7daff)
-    for (const l of lanterns) l.intensity = night && l.userData.active ? (tech ? 0.076 : 0.18) : 0
-    for (const mat of glazing) mat.emissive.set(night ? (tech ? 0x134356 : 0xffaf54) : 0)
-    for (const [material, power] of emitters) material.emissiveIntensity = night ? power * 1.68 : power
-  }
-  function fitLights() {
-    const scores = [-Infinity, -Infinity],
-      v = V()
-    emitters.clear()
-    glazing.length = 0
-    model.traverse((o) => {
-      if (o.name === 'glass' && o.isMesh) glazing.push(o.material)
-      if (o.name !== 'glow' || !o.isMesh) return
-      emitters.set(o.material, o.material.emissiveIntensity)
-      const p = o.geometry.attributes.position
-      for (let i = 0; i < p.count; i++) {
-        v.fromBufferAttribute(p, i).applyQuaternion(model.quaternion)
-        const side = v.x < 0 ? 0 : 1
-        const score = v.z - Math.abs(v.y - 1.18) * 0.37 + Math.min(0.6, Math.abs(v.x)) * 0.26
-        if (score > scores[side]) {
-          lanterns[side].position.copy(v)
-          lanterns[side].position.z += 0.184
-          scores[side] = score
-        }
-      }
-    })
-    for (const [i, l] of lanterns.entries()) l.userData.active = Number.isFinite(scores[i])
-    if (lanterns[0].position.distanceTo(lanterns[1].position) < 0.35 && lanterns[0].userData.active)
-      lanterns[1].userData.active = false
+  const { lights: lanterns, aim } = localLights()
+  let previous, region
+  function illuminate(phase) {
+    if (previous === phase) return
+    previous = phase
+    const night = phase === 'night',
+      dusk = phase === 'dusk'
+    world.environmentIntensity = night
+      ? 0.15
+      : dusk
+        ? 0.34
+        : tech
+          ? 0.82
+          : style === 'storybook'
+            ? 0.33
+            : 0.63
+    sun.color.set(night ? 0xb5cfff : dusk ? 0xffb170 : p.key)
+    sun.intensity = night ? 0.66 : dusk ? 2.7 : tech ? 2.4 : 2.1
+    if (dusk) sun.position.set(-5, 3.5, 1.2)
+    else sun.position.set(-3.3, 5.6, 3.7)
+    sun.shadow.needsUpdate = true
+    hemi.intensity = night ? 0.25 : dusk ? 0.52 : tech ? 0.72 : 1.04
+    rim.intensity = night ? 1.8 : dusk ? 2.65 : tech ? 3.6 : 2.1
+    rim.color.set(night ? 0x689bff : dusk ? 0xffaf68 : tech ? 0x8ce6ff : 0xffe3bd)
+    fill.intensity = night ? 0.57 : dusk ? 0.78 : tech ? 0.78 : 0.47
+    fill.color.set(night ? 0xffb371 : dusk ? 0xa4b8fc : tech ? 0xffcaaa : 0xc7daff)
+    aim(illuminateBuilding(model, region, style, phase), tech)
   }
   const base = pedestal(style, p)
   world.add(hemi, sun, sun.target, rim, fill, base, ...lanterns)
@@ -340,7 +328,8 @@ function createSpecimen(renderer, style) {
       }
       model = modelFor(theme, { ...b, style })
       world.add(model)
-      fitLights()
+      region = theme
+      previous = null
       triangles = 0
       model.traverse((o) => {
         if (o.isMesh) triangles += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3
@@ -349,8 +338,8 @@ function createSpecimen(renderer, style) {
       sun.shadow.needsUpdate = true
       return Math.round(triangles)
     },
-    pose(width, height, yaw, pitch, magnification, night, pan) {
-      illuminate(night)
+    pose(width, height, yaw, pitch, magnification, phase, pan) {
+      illuminate(phase)
       const h = bounds.max.y
       const aspect = width / height
       const eye = V(0, h * 0.45 - 0.08, 0)
@@ -398,7 +387,7 @@ export function portrait(canvas) {
   let yaw = 0.56,
     pitch = 0.43,
     zoom = 1,
-    night = false
+    phase = 'day'
   const pan = new T.Vector2()
   let frame = 0,
     closed = false
@@ -428,7 +417,7 @@ export function portrait(canvas) {
     if (canvas.width !== cw * columns || canvas.height !== ch * rows)
       renderer.setSize(cw * columns, ch * rows, false)
     for (const [i, part] of current.entries()) {
-      part.pose(cw, ch, yaw, pitch, zoom, night, pan)
+      part.pose(cw, ch, yaw, pitch, zoom, phase, pan)
       pass.draw(
         part.world,
         part.camera,
@@ -437,7 +426,7 @@ export function portrait(canvas) {
         (rows - 1 - Math.floor(i / columns)) * ch,
         cw,
         ch,
-        night,
+        phase,
       )
     }
   }
@@ -514,8 +503,8 @@ export function portrait(canvas) {
       pan.set(0, 0)
       schedule()
     },
-    lighting(dim) {
-      night = dim
+    lighting(time) {
+      phase = time
       schedule()
     },
     scale,

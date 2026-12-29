@@ -14,6 +14,7 @@ export const finishes = Object.freeze([
   'tile',
   'metal',
   'glass',
+  'window',
   'glow',
   'fabric',
   'leaf',
@@ -185,7 +186,7 @@ export function townPrompt(plan, goal, focus) {
     'parts 每项 [形状,"#RRGGBB",中心X,底高Y,中心Z,宽,高,深]，坐标和尺寸为整数厘米，尺寸为正数，左右前后边界 -130..130，顶部不超过450，正面朝+Z，完全自建时至少一件底高0。形状 box 长方体、pillar 圆柱、cone 圆锥、dome 半球、gable 双坡顶、hip 四坡顶。每座最多48件，全图384件。注意门窗、支撑、飞檐、材料层次。优先少量精致建筑。',
     '构件数组可增加第 9 项材质名，例如 ["box","#746048",0,0,0,210,26,190,"stone"]。可选材质 ' +
       finishes.join('、') +
-      '。不写时依风格和构件形状匹配。',
+      '。window 为夜间透光的室内窗，glass 用于普通玻璃和仪表，glow 用于灯芯或灯带。不写时依风格和构件形状匹配。',
     '双层亭示例 ' + JSON.stringify(examplePlan(town)),
     '本地名录 ' + JSON.stringify(town.buildings.map((b) => [b.id, b.name, b.effect, b.base])),
     '联动 ' + JSON.stringify(town.links.map((l) => [l.name, l.ids, l.bonus])),

@@ -23,6 +23,7 @@ const files = {
   '/town.css': 'sandbox/town.css',
   '/town.js': 'sandbox/town.js',
   '/town-bevel.js': 'sandbox/town-bevel.js',
+  '/town-lighting.js': 'sandbox/town-lighting.js',
   '/town-surfaces.js': 'sandbox/town-surfaces.js',
   '/town-portrait.js': 'sandbox/town-portrait.js',
   '/town-studio.js': 'sandbox/town-studio.js',

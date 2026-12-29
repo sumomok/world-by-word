@@ -2,6 +2,7 @@ import * as T from 'three'
 import { OrbitControls } from './orbit.js'
 import { horizon, terrainFor } from './town-terrain.js'
 import { setEnvironment } from './town-surfaces.js'
+import { groundLight, illuminateBuilding, lightTerrain, localLights } from './town-lighting.js'
 
 // Each plot is three world units wide. The ground, overlays and picking plane
 // share this transform, even after resizing, rotating and zooming.
@@ -61,13 +62,19 @@ const palettes = {
   },
 }
 
-function backdrop(palette) {
+function backdrop(palette, time) {
   const c = document.createElement('canvas')
   c.width = 2
   c.height = 512
   const context = c.getContext('2d')
   const gradient = context.createLinearGradient(0, 0, 0, c.height)
-  palette.sky.forEach((color, i) => gradient.addColorStop(i / 2, color))
+  const colors =
+    time === 'night'
+      ? ['#181e45', '#283b65', '#4f7894']
+      : time === 'dusk'
+        ? ['#6a739c', '#f0aba3', '#ffd98d']
+        : palette.sky
+  colors.forEach((color, i) => gradient.addColorStop(i / 2, color))
   context.fillStyle = gradient
   context.fillRect(0, 0, c.width, c.height)
   const texture = new T.CanvasTexture(c)
@@ -612,9 +619,12 @@ export function createTownScene(canvas, makeModel, onCell) {
   const rimLight = new T.DirectionalLight('#ffcf9a', 0)
   rimLight.position.set(10, 8, -18)
   const contact = contactShadows()
+  const reflected = groundLight()
+  const local = localLights()
+  scene.add(reflected.mesh, ...local.lights)
   scene.add(sun, ambient, rimLight, contact, focusMark, hoverMark)
   const plots = new Map()
-  let theme, terrain, links, ghost, look, clearEnvironment, inspecting
+  let theme, terrain, links, ghost, look, clearEnvironment, inspecting, phase, ghostSources
   function lightBoard(style, changed) {
     const palette = palettes[theme]
     const tech = style === 'tech',
@@ -634,6 +644,30 @@ export function createTownScene(canvas, makeModel, onCell) {
     sun.intensity = tech ? 2.36 : detailed ? 3.06 : 2.18
     rimLight.color.set(tech ? '#71caff' : '#ffe6bf')
     rimLight.intensity = tech ? 0.94 : detailed ? 0.27 : 0
+    if (phase === 'dusk') {
+      scene.environmentIntensity = tech ? 0.32 : 0.29
+      sun.position.set(-22, 11.8, -9)
+      sun.color.set('#ffa560')
+      sun.intensity = detailed ? 3.35 : 2.73
+      ambient.color.set('#e5d6ff')
+      ambient.groundColor.set('#b68f93')
+      ambient.intensity = detailed ? 0.63 : 1.38
+      rimLight.color.set('#a5cdff')
+      rimLight.position.set(9, 6, 15)
+      rimLight.intensity = tech ? 0.88 : 0.57
+    } else if (phase === 'night') {
+      scene.environmentIntensity = tech ? 0.15 : 0.115
+      sun.position.set(-13, 20, 9)
+      sun.color.set('#bacdff')
+      sun.intensity = detailed ? 0.89 : 0.73
+      ambient.color.set('#9cbbff')
+      ambient.groundColor.set('#826c89')
+      ambient.intensity = detailed ? 0.28 : 0.65
+      rimLight.position.set(10, 10, -18)
+      rimLight.color.set('#639dff')
+      rimLight.intensity = detailed ? 1.18 : 0.8
+    } else rimLight.position.set(10, 8, -18)
+    lightTerrain(terrain, phase)
   }
   const controls = new OrbitControls(camera, canvas)
   controls.minPolarAngle = 0.08
@@ -687,6 +721,15 @@ export function createTownScene(canvas, makeModel, onCell) {
           if (obj.geometry.type !== 'SphereGeometry') obj.scale.x = original.x
         }
       }
+      const spot = inspecting?.userData.plot
+      const lights = spot
+        ? inspecting === ghost
+          ? ghostSources
+          : plots.get(key(spot.x, spot.z))?.sources
+        : null
+      reflected.faceCamera(camera)
+      local.aim(lights, look === 'tech')
+      for (const l of local.lights) l.visible = !!lights?.length
       renderer.render(scene, camera)
     })
   }
@@ -774,21 +817,25 @@ export function createTownScene(canvas, makeModel, onCell) {
     scene.add(model)
     return model
   }
-  function update(themeId, items, focus, lines = [], style = 'storybook') {
+  function update(themeId, items, focus, lines = [], style = 'storybook', time = 'day') {
     if (disposed) return
     const changed = themeId !== theme
     const styleChanged = look !== style
+    const lightChanged = phase !== time
+    phase = time
     if (changed || styleChanged) {
       theme = themeId
       look = style
       release(terrain)
-      scene.background?.dispose()
-      lightBoard(style, styleChanged)
-      const simple = style === 'storybook'
-      scene.background = simple ? backdrop(palettes[theme]) : horizon(theme, style)
-      terrain = simple ? landscape(theme) : terrainFor(theme, style)
+      terrain = style === 'storybook' ? landscape(theme) : terrainFor(theme, style)
       scene.add(terrain)
       if (changed) home()
+    }
+    if (changed || styleChanged || lightChanged) {
+      scene.background?.dispose()
+      scene.background =
+        style === 'storybook' ? backdrop(palettes[theme], time) : horizon(theme, style, time)
+      lightBoard(style, styleChanged)
     }
     const inspectPlot = inspecting?.userData.plot
     const live = new Set()
@@ -803,6 +850,8 @@ export function createTownScene(canvas, makeModel, onCell) {
         entry = { signature, model, bounds: new T.Box3().setFromObject(model) }
         plots.set(id, entry)
       }
+      if (lightChanged || !entry.sources)
+        entry.sources = illuminateBuilding(entry.model, theme, style, time, id)
       entry.model.visible = !(focus?.preview && focus.x === x && focus.z === z)
     }
     for (const [id, entry] of plots)
@@ -819,7 +868,10 @@ export function createTownScene(canvas, makeModel, onCell) {
     focusMark.visible = !!focus
     if (focus) {
       focusMark.position.set(centre(focus.x), 0, centre(focus.z))
-      if (focus.preview) ghost = place(focus.x, focus.z, focus.preview, true)
+      if (focus.preview) {
+        ghost = place(focus.x, focus.z, focus.preview, true)
+        ghostSources = illuminateBuilding(ghost, theme, style, time, key(focus.x, focus.z))
+      }
     }
     if (inspectPlot) {
       const entry = plots.get(key(inspectPlot.x, inspectPlot.z))
@@ -831,6 +883,7 @@ export function createTownScene(canvas, makeModel, onCell) {
       if (obj) inspecting = obj
       else endInspect()
     }
+    reflected.update(plots)
     stampShadows(contact, plots, style)
     renderer.shadowMap.needsUpdate = true
     draw()
@@ -909,6 +962,7 @@ export function createTownScene(canvas, makeModel, onCell) {
     clearEnvironment?.()
     release(terrain)
     release(contact)
+    release(reflected.mesh)
     sun.shadow.dispose()
     release(scene)
     plots.clear()

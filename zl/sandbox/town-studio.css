@@ -386,3 +386,20 @@
     display: none;
   }
 }
+@media (max-width: 1080px) {
+  #night span,
+  #dusk span {
+    display: none;
+  }
+}
+@media (max-width: 400px) {
+  #studio .studyCamera {
+    gap: 3px;
+  }
+  #studio .studyCamera button {
+    padding-inline: 6px;
+  }
+  #isometric svg {
+    display: none;
+  }
+}
