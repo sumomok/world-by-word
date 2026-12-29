@@ -1,3 +1,4 @@
+import { designParts } from './town-design.js'
 import { towns, evaluateTown } from './towns.js'
 
 // Style is a presentation choice. Building identity, costs and proximity
@@ -278,9 +279,21 @@ export function rotorReport(plan) {
 }
 
 function readBuilding(b, town) {
-  fields(b, ['id', 'x', 'z', 'turn', 'variant', 'accent', 'parts', 'replace', 'rotors'], '建筑')
+  fields(
+    b,
+    ['id', 'x', 'z', 'turn', 'variant', 'accent', 'parts', 'replace', 'rotors', 'design'],
+    '建筑',
+  )
   if (!town.buildings.some((v) => v.id === b.id)) throw Error('请使用本场景建筑 ID。')
   if (!integer(0, 6, b.x) || !integer(0, 6, b.z)) throw Error('x、z 必须是 0 至 6 的整数。')
+  if (b.design !== undefined) {
+    if (['variant', 'accent', 'replace', 'parts', 'rotors'].some((key) => Object.hasOwn(b, key)))
+      throw Error('使用 design 时只需 id、x、z 和可选的 turn。先展开构件再加零件或转轴。')
+    const { id, x, z, turn } = b
+    // Shorthand is an input format. Re-validate every generated row and
+    // save the explicit result so future generator changes cannot alter it.
+    return readBuilding({ id, x, z, turn, replace: true, parts: designParts(town.id, b.design) }, town)
+  }
   const item = { id: b.id, x: b.x, z: b.z }
   for (const key of ['turn', 'variant'])
     if (b[key] !== undefined) {
@@ -305,6 +318,11 @@ function readBuilding(b, town) {
   return item
 }
 export function readPlan(value, expected) {
+  return readDraft(value, expected).plan
+}
+// Retain an editable shorthand alongside the fully validated layout for
+// the workshop. Saved files and GLB exports always consume the latter.
+export function readDraft(value, expected) {
   if (typeof value === 'string') {
     if (value.length > 65536) throw Error('图纸过大，请拆为更小的街区。')
     try {
@@ -336,7 +354,7 @@ export function readPlan(value, expected) {
   evaluateTown(town, buildings)
   const plan = { version: 1, theme: town.id, buildings }
   if (value.style !== undefined) plan.style = checkLook(value.style)
-  return plan
+  return { plan, source: value.buildings.some((b) => b.design) ? value : plan }
 }
 export function mergePlan(original, patch, replace = false) {
   const plan = readPlan(original)
@@ -403,6 +421,15 @@ export function townPrompt(plan, goal, focus) {
         buildings: [{ id: town.buildings[0].id, x: 3, z: 3 }],
       }),
     'id 决定当地建筑用途。可选 turn 是 0..3 个四分之一圈，variant 0..3，accent 为 #RRGGBB。常规建筑保留默认模型。若指定外观，使用 parts 加构件装饰默认模型，或 replace:true 用构件从地面完整建模。',
+    '住宅、店铺、客栈、工坊等多层建筑优先用简写 design，自动生成台基、门窗、侧面、照明、屋面与支撑。例如 ' +
+      JSON.stringify({
+        id: town.buildings.find((b) => b.form === 'house').id,
+        x: 3,
+        z: 3,
+        design: { floors: 2, front: 'arcade', roof: 'tiledHip' },
+      }) +
+      '。按目标替换 id 和位置。用 design 时建筑只填 id、x、z、design 和可选 turn，勿加 variant、accent、parts、replace 或 rotors。',
+    'design 的字段均可省略，默认为当地造型。floors 为 1..3 层，width 160..208、depth 116..160 为墙体整厘米，front 选 awning、arcade、truss，roof 选 tiledHip、tiledGable、ribDome、terrace，windows 选 bayWindow、lattice、shutter。wall、trim、roofColor 可填 #RRGGBB。每座至多占 48 个构件。特殊地标和机械可改用下方 parts 手工建模。',
     'parts 每项 [形状,"#RRGGBB",中心X,底高Y,中心Z,宽,高,深]，坐标和尺寸为整数厘米，尺寸为正数，左右前后边界 -130..130，顶部不超过450，正面朝+Z，完全自建时至少一件底高0。形状 box 长方体、pillar 圆柱、cone 圆锥、dome 半球、gable 双坡顶、hip 四坡顶。每座最多48件，全图384件。注意门窗、支撑、飞檐、材料层次。优先少量精致建筑。',
     '构件数组可增加第 9 项材质名，例如 ["box","#746048",0,0,0,210,26,190,"stone"]。可选材质 ' +
       finishes.join('、') +

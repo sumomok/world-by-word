@@ -101,6 +101,31 @@ node skills/model-town/scripts/model.mjs parts railing
 node skills/model-town/scripts/model.mjs check skills/model-town/assets/facade-river.json
 ```
 
+### 用几个参数生成整栋房子
+
+在「AI 建模」里点「参数建模」。面板会显示将要试摆的格子和用途。选层数、门面、窗式和屋面，调整面宽、进深、配色与朝向，预览会随之更新。点「预览图纸」回到沙盘，检查替换数量、联动变化和外观。只有「应用图纸」才写入本机存档。
+
+想让其他模型也能直接设计住宅、商铺或小型工坊，可让它仿照下面的图纸。每个 `design` 都会自动生成一套可编辑的台阶、墙身、门窗、支撑、灯具和屋顶。这里用江南水乡的 A1 举例。
+
+```json
+{"version":1,"theme":"river","buildings":[
+  {"id":"river-house","x":0,"z":0,"design":{"floors":2,"front":"awning","roof":"tiledHip","windows":"bayWindow"}}
+]}
+```
+
+| 参数 | 含义与范围 |
+|---|---|
+| `floors` | 1 至 3 层 |
+| `width`、`depth` | 墙体面宽 160 至 208、进深 116 至 160，单位均为整厘米。外挑和出檐另算 |
+| `front` | `awning` 遮篷、`arcade` 拱廊、`truss` 桁架 |
+| `roof` | `tiledHip` 四坡、`tiledGable` 双坡、`ribDome` 肋拱穹顶、`terrace` 设备露台 |
+| `windows` | `bayWindow` 飘窗、`lattice` 格窗、`shutter` 百叶 |
+| `wall`、`trim`、`roofColor` | 墙面、框架与屋面颜色，均为 `#RRGGBB` |
+
+- 字段全可省略。用 `"design":{}` 生成当地默认的两层房屋。建筑用途和联动由 `id` 决定。此模式适合楼房，选择特殊用途不会自动改变结构类型。要保留原造型请省略 `design`。
+- 在预览期间点「展开构件」可查看坐标，再点「还原简写」返回。手动修改文本会退出预览，重新校验后才可应用。保存和导出的图纸只含确定的构件，便于逐项修改。需要继续调参时请另存简写。
+- 命令行 `node skills/model-town/scripts/model.mjs expand 草稿.json` 输出同一份完整图纸。简写也能交给 `check`、`fit` 和 `glb`。每种楼房按 35 至 48 个构件计入全图上限。
+
 ### 用构件建一条街
 
 在「AI 建模」点地方建筑名称，或从下表打开三风格对照。每张图纸用 48 个构件搭起主体，再沿街安排三至四座建筑。首次预览时会避开示范聚落里的现有建筑。在自己的存档里请先看预览中的替换数量。

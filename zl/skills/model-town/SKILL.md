@@ -33,6 +33,18 @@ description: 为万言界四境营造生成可导入的三维建筑、构件和�
 - `variant` 取 0 至 3，`accent` 是可选的 #RRGGBB 装饰色。使用 `parts` 加装部件时，第 9 项可显式指定材质，如 `["box","#146474",0,18,80,160,8,6,"glow"]`。自建时务必另有接地支撑。可选 `wood stone plaster tile metal glass window glow fabric leaf water snow ceramic rubber paint`。把朝外的室内窗标为 `window`，器皿、温室顶、仪表外罩用 `glass`，灯芯和设备指示条用 `glow`。给开窗构件留出窗框边距，避免发光面与整面墙等大。未指定材质的旧构件在绘本中保留纯色，在科技与写实中按形状和位置分配材质。
 - 场景用途和收益来自规则引擎。不要在图纸内添加脚本、虚构分数或引用远程素材。
 
+## 从参数起稿
+
+住宅、店铺、客栈和多层工坊可先用 `design`。这会替换原造型并生成完整立面、支撑、照明和屋面。保留玩法用途，`id` 仍须从当地名录选择。水车、风车、塔楼等依赖独特造型的建筑可直接用名录或手写 `parts`。
+
+```json
+{"version":1,"theme":"snow","buildings":[{"id":"snow-house","x":3,"z":4,"turn":0,"design":{"floors":2,"width":185,"depth":137,"front":"truss","roof":"tiledGable","windows":"lattice","wall":"#AC784C"}}]}
+```
+
+- `design` 的字段均可省略。默认 2 层，墙体面宽 192、进深 144 厘米，配色和样式取当地默认值。可设 `floors` 为 1 至 3，`width` 为 160 至 208，`depth` 为 116 至 160，使用整数。
+- `front` 取 awning、arcade 或 truss。`windows` 取 bayWindow、lattice 或 shutter。`roof` 取 tiledHip、tiledGable、ribDome 或 terrace，后者自带水罐和通风器。用 `wall`、`trim`、`roofColor` 设置墙面、框架和屋面的 #RRGGBB 色号。
+- 每座按实际生成的 35 至 48 件计入全图预算。建筑只填 `id`、`x`、`z`、可选 `turn` 和 `design`。保留参数稿，用 `node scripts/model.mjs expand proposed.json` 取得标准构件图纸，再增删单件或安排转轴。两种写法都可直接校验、预览和导出。不要把简写和构件混在同一座上。
+
 ## 精细构件
 
 运行 `node scripts/model.mjs parts` 查看 27 种构件及各自的安装提示 `mount`，或在末尾加 `arch` 等名称查看单件。将结果中 `row` 的数组放入建筑的 `parts`。在沙盘里可用「AI 建模」的「构件图册」预览并复制。

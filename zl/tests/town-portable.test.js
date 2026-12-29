@@ -180,3 +180,28 @@ test('导出只写新文件，拒绝未知地块、跨场景合并、空格与�
   assert.equal(await readFile(out, 'utf8'), 'keep')
   assert.deepEqual((await readdir(dir)).sort(), ['existing.glb', '独立建模包'])
 })
+
+test('独立建模包能展开其他模型的参数简写并直接导出 GLB', async (t) => {
+  const { dir, cli } = await isolated(t)
+  const sketch = {
+    version: 1,
+    theme: 'snow',
+    buildings: [
+      {
+        id: 'snow-house',
+        x: 3,
+        z: 4,
+        design: { width: 185, depth: 137, roof: 'tiledGable', wall: '#AC784C' },
+      },
+    ],
+  }
+  const file = join(dir, '小屋.json')
+  await writeFile(file, JSON.stringify(sketch))
+  const full = cli('expand', file)
+  assert.deepEqual(full, readPlan(sketch))
+  assert.deepEqual(cli('fit', file, 'real').buildings[0].groups, [])
+  const detail = cli('glb', file, '研习屋.glb', 'real')
+  const { doc } = await loader(join(dir, detail.path))
+  assert.ok(detail.textures > 0)
+  assert.equal(doc.nodes.filter((n) => n.extras?.id === 'snow-house').length, 1)
+})

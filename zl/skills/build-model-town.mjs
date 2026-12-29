@@ -43,7 +43,7 @@ export async function buildSkill(target = join(project, '.runtime/model-town')) 
   async function add(name) {
     if (included.has(name)) return
     included.add(name)
-    const rules = name === 'town-plan.js' || name === 'towns.js'
+    const rules = ['town-plan.js', 'town-design.js', 'towns.js'].includes(name)
     const file =
       name === 'glb.js'
         ? join(three, 'examples/jsm/exporters/GLTFExporter.js')

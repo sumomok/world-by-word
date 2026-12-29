@@ -21,6 +21,7 @@ export async function buildGallery(withPhotos = false) {
     'orbit.js': 'node_modules/three/examples/jsm/controls/OrbitControls.js',
     'town-source.js': 'gallery/local-source.js',
     'towns.js': 'skill-engine/towns.js',
+    'town-design.js': 'skill-engine/town-design.js',
     'town-plan.js': 'skill-engine/town-plan.js',
     'glb.js': 'node_modules/three/examples/jsm/exporters/GLTFExporter.js',
   }

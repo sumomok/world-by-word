@@ -26,6 +26,8 @@ try {
       mount: partGuides[kind],
     }))
     console.log(JSON.stringify(rows, null, 2))
+  } else if (mode === 'expand') {
+    console.log(JSON.stringify(load(file), null, 2))
   } else if (mode === 'prompt') {
     const town = towns.find((t) => t.id === file)
     const plan = town ? { ...empty(file), buildings: town.starter } : load(file)
@@ -155,7 +157,7 @@ try {
     )
   } else
     throw Error(
-      'prompt <river|dune|snow|sky|existing.json> [goal] [storybook|tech|real] 或 exhibit <river|dune|snow|sky> [storybook|tech|real] 或 parts [形状] 或 check proposed.json [existing.json] 或 fit proposed.json [storybook|tech|real] 或 sweep proposed.json [storybook|tech|real] 或 glb proposed.json new.glb [storybook|tech|real] [--base original.json] [--plot A1] [--animated]',
+      'prompt <river|dune|snow|sky|existing.json> [goal] [storybook|tech|real] 或 exhibit <river|dune|snow|sky> [storybook|tech|real] 或 parts [形状] 或 check proposed.json [existing.json] 或 expand proposed.json 或 fit proposed.json [storybook|tech|real] 或 sweep proposed.json [storybook|tech|real] 或 glb proposed.json new.glb [storybook|tech|real] [--base original.json] [--plot A1] [--animated]',
     )
 } catch (e) {
   console.error(e.message)

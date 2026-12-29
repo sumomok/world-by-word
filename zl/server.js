@@ -65,6 +65,8 @@ const files = {
   '/town-framing.js': 'sandbox/town-framing.js',
   '/town-scene.js': 'sandbox/town-scene.js',
   '/towns.js': 'skill-engine/towns.js',
+  '/town-design.js': 'skill-engine/town-design.js',
+  '/town-designer.js': 'sandbox/town-designer.js',
   '/town-plan.js': 'skill-engine/town-plan.js',
   '/glb.js': 'node_modules/three/examples/jsm/exporters/GLTFExporter.js',
   '/style.css': 'sandbox/style.css',

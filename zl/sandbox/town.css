@@ -1229,3 +1229,359 @@ body[data-phase='night'] #photoSize[aria-pressed='true']{
   white-space: normal;
   text-align: left;
 }
+
+
+/* Parameter editor. Only the form scrolls, leaving the live model and action visible. */
+#dialog:has(.townDesigner) {
+  width: min(744px, 96vw);
+  max-width: 96vw;
+  max-height: 96dvh;
+  overflow: hidden;
+}
+#dialog:has(.townDesigner) .sectionHead {
+  padding: 14px 20px 12px;
+}
+#dialog:has(.townDesigner) #body {
+  padding: 0 20px 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.townDesigner {
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 16px 22px;
+  max-height: calc(96dvh - 88px);
+  min-width: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.townDesigner .tdPanel {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 10px;
+}
+.townDesigner .tdStage {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  border: 1px solid #d8e4d9;
+  border-radius: 14px;
+  padding: 12px 14px;
+  background:
+    radial-gradient(circle, #3658431c 0.72px, transparent 0.85px) 0 0 / 16px 16px,
+    radial-gradient(ellipse at 50% 38%, #fffcf3, #e7f0e5);
+}
+.townDesigner .tdStage img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  align-self: center;
+  min-height: 0;
+  filter: drop-shadow(0 9px 7px #1837262b);
+}
+.townDesigner .tdInvalid img {
+  opacity: 0.32;
+}
+.townDesigner .tdCaption,
+.townDesigner .tdInfo,
+.townDesigner .tdFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.townDesigner .tdCaption,
+.townDesigner .tdInfo span {
+  font-size: 12px;
+  color: #4b675d;
+}
+.townDesigner .tdCaption strong {
+  color: var(--green);
+}
+.townDesigner .tdInfo strong {
+  font-size: 15px;
+}
+.townDesigner .tdFields,
+.townDesigner .tdForms {
+  display: grid;
+  gap: 9px;
+  align-content: start;
+}
+.townDesigner .tdFields {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 2px;
+}
+.townDesigner .tdForms,
+.townDesigner .tdColors {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  margin-top: 3px;
+}
+.townDesigner .tdRow {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+}
+.townDesigner .tdLabel {
+  color: #466259;
+  font-weight: 600;
+}
+.townDesigner select,
+.townDesigner input[type='number'] {
+  min-width: 0;
+  width: 100%;
+  height: 34px;
+  color: var(--ink);
+  font: inherit;
+  background: #fff;
+  border: 1px solid #d1dbd1;
+  border-radius: 8px;
+  padding: 4px 8px;
+}
+.townDesigner select {
+  font-weight: 600;
+  cursor: pointer;
+}
+.townDesigner .tdOptions {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: #eef1e9;
+}
+.townDesigner .tdOptions button {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 1px;
+  min-height: 29px;
+  font-size: 13px;
+  background: transparent;
+  color: #53635c;
+  border-radius: 7px;
+}
+.townDesigner .tdOptions button[aria-pressed='true'] {
+  background: var(--green);
+  color: #fff;
+  box-shadow: 0 1px 3px #17382c24;
+}
+.townDesigner .tdMeasure {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px 21px;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.townDesigner .tdMeasure input[type='range'] {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  height: 29px;
+  cursor: pointer;
+}
+.townDesigner .tdMeasure input[type='number'] {
+  text-align: center;
+  padding: 1px 2px;
+  font-size: 13px;
+}
+.townDesigner .tdMeasure input[aria-invalid='true'] {
+  border-color: #b14d1a;
+}
+.townDesigner .tdColors {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.townDesigner .tdColors label {
+  display: grid;
+  grid-template-columns: 30px auto;
+  column-gap: 6px;
+  align-items: center;
+  padding: 5px;
+  color: var(--ink);
+  cursor: pointer;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  font-size: 12px;
+}
+.townDesigner .tdColors input {
+  padding: 0;
+  margin: 0;
+  border-radius: 6px;
+  grid-row: span 2;
+  overflow: hidden;
+  border: 1px solid #0001;
+  width: 30px;
+  height: 30px;
+  background: transparent;
+  cursor: pointer;
+}
+.townDesigner .tdColors input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.townDesigner .tdColors input::-webkit-color-swatch {
+  border: none;
+}
+.townDesigner .tdColors span {
+  font-size: 10px;
+  line-height: 1.2;
+  font-family: ui-monospace, monospace;
+  color: #617267;
+}
+.townDesigner .tdBottom {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.townDesigner .tdNote {
+  margin-right: auto;
+}
+.townDesigner .tdFooter .primary {
+  min-width: 120px;
+}
+.townDesigner .tdError {
+  margin-bottom: 8px;
+  color: #a13e14;
+  background: #fff1df;
+  border-radius: 8px;
+  padding: 6px 10px;
+  overflow-wrap: anywhere;
+  max-height: 18dvh;
+  overflow: auto;
+}
+.townDesigner :is(button, input, select):focus-visible {
+  outline: 2px solid #45947e;
+  outline-offset: 1px;
+}
+@media (max-width: 720px), (max-height: 550px) {
+  #dialog:has(.townDesigner) .sectionHead {
+    padding: 8px 14px;
+  }
+  #dialog:has(.townDesigner) #body {
+    padding: 0 12px 10px;
+  }
+  .townDesigner {
+    max-height: calc(96dvh - 68px);
+    gap: 10px;
+  }
+  .townDesigner .tdStage {
+    padding: 8px 10px;
+  }
+  .townDesigner .tdPanel,
+  .townDesigner .tdForms,
+  .townDesigner .tdFields {
+    gap: 6px;
+  }
+  .townDesigner .tdForms,
+  .townDesigner .tdColors,
+  .townDesigner .tdBottom {
+    padding-top: 8px;
+    margin: 0;
+  }
+  .townDesigner .tdColors label {
+    grid-template-columns: 24px auto;
+  }
+  .townDesigner .tdColors input {
+    width: 24px;
+    height: 28px;
+  }
+}
+@media (max-width: 620px) and (min-height: 461px), (max-width: 470px) {
+  #dialog:has(.townDesigner) {
+    width: min(96vw, 440px);
+  }
+  .townDesigner {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .townDesigner .tdStage {
+    height: clamp(112px, min(24dvh, 96dvh - 512px), 220px);
+  }
+  .townDesigner .tdStage img {
+    grid-area: 1 / 1 / 4 / 2;
+  }
+  .townDesigner .tdCaption,
+  .townDesigner .tdInfo {
+    flex-direction: column;
+    gap: 1px;
+    align-items: flex-start;
+    z-index: 1;
+    font-size: 11px;
+  }
+  .townDesigner .tdCaption {
+    grid-area: 1 / 1;
+  }
+  .townDesigner .tdInfo {
+    grid-area: 3 / 1;
+    align-items: flex-end;
+  }
+  .townDesigner .tdInfo strong {
+    font-size: 13px;
+  }
+  .townDesigner .tdFooter .primary {
+    min-width: 100px;
+  }
+}
+@media (max-width: 355px) {
+  .townDesigner .tdColors label {
+    column-gap: 3px;
+    padding: 3px;
+  }
+  .townDesigner .tdColors span {
+    font-size: 9px;
+  }
+  .townDesigner .tdNote {
+    font-size: 10px;
+  }
+}
+
+@media (max-height: 710px) {
+  .townDesigner .tdFields,
+  .townDesigner .tdForms {
+    gap: 4px;
+  }
+  .townDesigner .tdForms,
+  .townDesigner .tdColors {
+    padding-top: 5px;
+  }
+  .townDesigner .tdOptions button {
+    min-height: 27px;
+  }
+}
+@media (max-height: 460px) {
+  #dialog:has(.townDesigner) {
+    overflow: auto;
+  }
+  .townDesigner {
+    min-height: 215px;
+  }
+  .townDesigner .tdStage {
+    min-height: 78px;
+  }
+  .townDesigner .tdColors span {
+    display: none;
+  }
+  .townDesigner .tdColors input {
+    grid-row: auto;
+  }
+  .townDesigner .tdPanel {
+    min-height: 0;
+  }
+  .townDesigner .tdCaption,
+  .townDesigner .tdInfo strong,
+  .townDesigner .tdInfo span {
+    font-size: 11px;
+  }
+}
+@media (max-height: 460px) and (max-width: 470px) {
+  .townDesigner {
+    min-height: 323px;
+  }
+  .townDesigner .tdStage {
+    height: 100px;
+  }
+}

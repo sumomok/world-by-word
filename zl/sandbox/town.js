@@ -1,7 +1,10 @@
 import * as T from 'three'
 import * as source from './town-source.js'
+import { designDefaults } from './town-design.js'
+import { openDesigner } from './town-designer.js'
 import { towns, metrics, evaluateTown } from './towns.js'
 import {
+  readDraft,
   readPlan,
   partNotes,
   rotorReport,
@@ -606,6 +609,7 @@ function render() {
     setMotion(null)
   }
   stats(result)
+  $('expandDesign').hidden = !preview?.brief
   $('fitParts').hidden = !preview?.audit
   $('probe').hidden = !preview?.audit?.buildings.some((b) => b.rotors)
   $('single').disabled = !here || !!preview
@@ -801,7 +805,7 @@ async function loadExample(asset) {
   try {
     const data = await source.example(asset)
     if (stale()) return
-    $('code').value = JSON.stringify(readPlan(data, town.id))
+    $('code').value = JSON.stringify(readDraft(data, town.id).source)
     $('replace').checked = false
     $('preview').click()
     if (preview) {
@@ -812,6 +816,64 @@ async function loadExample(asset) {
   } catch {
     if (!stale()) feedback('示例读取失败。', true)
   }
+}
+$('designHouse').onclick = () => {
+  const defaults = designDefaults(town.id)
+  const draft = preview?.brief?.source
+  const designs = draft?.buildings.filter((b) => b.design)
+  const previous = designs?.find((b) => same(b, focus)) ?? designs?.[0]
+  const vacant = Array.from({ length: 49 }, (_, i) => ({ x: i % 7, z: Math.floor(i / 7) })).filter(
+    (p) => !plan.buildings.some((b) => same(p, b)),
+  )
+  const distance = (p) => Math.abs(3 - p.x) + Math.abs(3 - p.z)
+  const { x, z } = previous ??
+    focus ??
+    vacant.sort((a, b) => distance(a) - distance(b))[0] ?? { x: 3, z: 3 }
+  const here = plan.buildings.find((b) => b.x === x && b.z === z)
+  const id = previous?.id ?? here?.id ?? town.buildings.find((b) => b.form === 'house').id
+  const initial = {
+    id,
+    turn: previous?.turn ?? here?.turn ?? 0,
+    design: { ...defaults, ...previous?.design },
+  }
+  const proposal = (input) => ({
+    version: 1,
+    theme: town.id,
+    style: activeLook(),
+    buildings: [{ ...input, x, z }],
+  })
+  openDesigner({
+    town,
+    style: activeLook(),
+    x,
+    z,
+    id,
+    initial,
+    showDialog,
+    renderSample(input) {
+      const b = readPlan(proposal(input), town.id).buildings[0]
+      return { url: thumbnail({ ...building(b.id), ...b }, false), count: b.parts.length }
+    },
+    apply(input) {
+      const data = proposal(input)
+      if (previous) {
+        const updated = data.buildings[0]
+        data.buildings = draft.buildings.map((b) => (b === previous ? updated : b))
+      }
+      mergePlan(plan, data, !!previous && $('replace').checked)
+      $('dialog').close()
+      if (!previous) $('replace').checked = false
+      $('code').value = JSON.stringify(data)
+      $('preview').click()
+    },
+  })
+}
+$('expandDesign').onclick = () => {
+  const brief = preview?.brief
+  if (!brief) return
+  brief.full = !brief.full
+  $('code').value = brief.full ? JSON.stringify(preview.audit) : brief.text
+  $('expandDesign').textContent = brief.full ? '还原简写' : '展开构件'
 }
 $('streetExample').onclick = () => loadExample('street-' + town.id)
 $('localExample').onclick = () => loadExample('facade-' + town.id)
@@ -844,12 +906,16 @@ $('file').onchange = async () => {
 $('preview').onclick = () => {
   dropPreview()
   try {
-    const patch = readPlan($('code').value, town.id)
+    const { plan: patch, source: input } = readDraft($('code').value, town.id)
     review(mergePlan(plan, patch, $('replace').checked), '图纸预览')
     const moving = patch.buildings.find((b) => b.rotors)
     const item = moving ?? patch.buildings.find((b) => b.parts)
     if (item) {
       preview.audit = patch
+      if (input !== patch) {
+        preview.brief = { text: $('code').value, source: input }
+        $('expandDesign').textContent = '展开构件'
+      }
       preview.spot = preview.plan.buildings.find((b) => same(b, item))
       render()
     }
@@ -1058,7 +1124,7 @@ $('ask').onclick = async () => {
       tab !== 'ai'
     )
       throw Error('设计条件已变化，已放弃旧方案。')
-    $('code').value = JSON.stringify(readPlan(data, town.id))
+    $('code').value = JSON.stringify(readDraft(data, town.id).source)
     $('replace').checked = false
     $('preview').click()
   } catch (e) {

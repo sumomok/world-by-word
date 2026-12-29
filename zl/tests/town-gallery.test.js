@@ -42,6 +42,8 @@ test('单文件图鉴的三维展厅、静态和动画导出都由本地模块�
     'gallery/orbit.js',
     'gallery/town-scene.js',
     'gallery/town-paper.js',
+    'gallery/town-design.js',
+    'gallery/town-designer.js',
     'gallery/town-fronts.js',
     'gallery/town-structure.js',
     'gallery/town-utilities.js',
