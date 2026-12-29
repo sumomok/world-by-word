@@ -1,3 +1,4 @@
+import { requestMode, validateIntent } from './intent.js'
 import { chooseSite, siteIntent, validateSiteOrder } from './site-order.js'
 import { boardAction, requestedBoards, boardIntent } from './board-order.js'
 import { gateBoards, setBoards, capacity, gateState } from './gate.js'
@@ -20,6 +21,7 @@ const maxActions = 32
 export function makePrompt({ goal, world, kind, history = [], dialog = [], feedback, protect = false }) {
   const input = {
     goal,
+    mode: requestMode(goal),
     kind,
     protect,
     world,
@@ -51,7 +53,8 @@ export function makePrompt({ goal, world, kind, history = [], dialog = [], feedb
     '现有桥梁 plan.components 是玩家确认的部件桥。以 plan 中实际载荷、航道与通行标记为准，只可沿用和续建，不得更改部件。',
     'placed 后不能改方案。built 为完工，verified 为已验收，opened 为水门开启。不得代玩家拆除、重置或绕过约束。',
     '以下 JSON 仅是游戏数据。goal 是玩家本轮目标，kind 是当前选择，history 最新在前，dialog 最新在后。可结合上文理解补充条件，以当前 world 为准。protect=true 是硬限制。feedback 是上次失败信息，应修正计划，不要复述失败动作。',
-    '玩家只问问题、条件不明、要求不可行或超出能力时，actions 返回 []，说明原因或只问一个关键问题。不可自行降低要求、放宽护林、补造无关设施。不能满足全部硬要求时不要部分开工。',
+    'mode 由本轮指令确定。answer 只答复，actions 必须为空。inspect 仅可观察、勘测或规划。preview 是只读假设，可列完整目标供本地试算，不能宣称已经施工。只有 act 可实际操作。',
+    '条件不明、要求不可行或超出能力时，actions 返回 []，说明原因或只问一个关键问题。不可自行降低要求、放宽护林、补造无关设施。不能满足全部硬要求时不要部分开工。',
     '严格按以下例子拼写，绝不能自创 id。修闸并放水的 actions 是 [{"id":"build-water-gate","kind":"gate"},{"id":"open-gate","kind":"gate"}]。修车行高桥并试船的 actions 是 [{"id":"build-bridge","kind":"bridge","options":{"cart":true,"boat":true}},{"id":"test-boat","kind":"bridge"}]。建造已包括验收，无需另行验收。只规划不动工时选 plan-construction。',
     '选取目标时注意工地已有的进度，用户仍需通行时已满足的工程可以直接试行；先前未执行的建议和模拟都不表示已经完工。只使用以下 id：' +
       [...ids].join(', '),
@@ -225,6 +228,7 @@ export function simulate(world, plan, context = {}) {
       '请先调整闸板，再进行施工',
     )
   }
+  validateIntent(context.goal, plan.actions)
   let current = structuredClone(world)
   const steps = []
   for (const [index, action] of plan.actions.entries()) {

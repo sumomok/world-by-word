@@ -41,6 +41,7 @@ const files = {
   '/board-order.js': 'skill-engine/board-order.js',
   '/gate.js': 'skill-engine/gate.js',
   '/engine.js': 'skill-engine/engine.js',
+  '/intent.js': 'skill-engine/intent.js',
   '/planner.js': 'skill-engine/planner.js',
   '/icons.js': 'node_modules/lucide/dist/umd/lucide.min.js',
   '/three.js': 'node_modules/three/build/three.module.js',

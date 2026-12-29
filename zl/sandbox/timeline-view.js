@@ -9,7 +9,7 @@ function metrics(world) {
   return { ...overview(world), 两岸绕行: crossing(world.station).detour + ' 米' }
 }
 export function showTimeline(modal, scene, current, reference, remember) {
-  modal('三维预演 · 尚未施工', '')
+  modal(current.readOnly ? '三维预演 · 只读试算' : '三维预演 · 尚未施工', '')
   const dialog = document.querySelector('dialog')
   const canvas = document.getElementById('valley')
   const parent = canvas.parentNode
@@ -77,7 +77,9 @@ export function showTimeline(modal, scene, current, reference, remember) {
       : '原状 → 所选步骤'
     pin.textContent = reference ? '清除对照' : '留下对照'
     get('.timeNote').textContent = compare
-      ? '点击 A 或 B 切换画面。返回后只能执行当前方案 B。'
+      ? current.readOnly
+        ? '点击 A 或 B 切换画面。只读试算不会执行。'
+        : '点击 A 或 B 切换画面。返回后只能执行当前方案 B。'
       : reference
         ? '已留在本页。返回修改目标，再次预演即可比较。现场变化后清除。'
         : '留下本方案后，可与下一份方案比较。'

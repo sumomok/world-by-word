@@ -1,3 +1,4 @@
+import { requestMode, localInquiry, stopRequest } from './intent.js'
 import { showTimeline } from './timeline-view.js'
 import { openSaves } from './saves.js'
 import { chooseSite, localSitePlan, siteIntent } from './site-order.js'
@@ -533,7 +534,7 @@ function previewScene(plan) {
   }
   // A reset can produce the same revision number. Keep the actual starting world
   // as the identity, and never attach the comparison to state or the model prompt.
-  const current = { frames, goal: plan.goal, world: state.w }
+  const current = { frames, goal: plan.goal, world: state.w, readOnly: !!plan.readOnly }
   const pinned =
     reference?.goal === plan.goal && JSON.stringify(reference.frames) === JSON.stringify(frames)
   showTimeline(modal, scene, current, pinned ? current : reference, (value) => {
@@ -591,6 +592,29 @@ function offerBoardPlan(goal, steps, after, protect, local) {
   shortcuts()
   if (mobile()) $('agentActions').scrollIntoView({ block: 'nearest' })
 }
+function showInquiry(goal, summary, steps, world, protect) {
+  const actions = []
+  if (steps.length) {
+    const snapshot = { goal, steps, protect, revision: state.w.revision, readOnly: true }
+    preview = snapshot
+    actions.push(['三维预演', () => previewScene(snapshot)])
+  }
+  actions.push(
+    ['修改', () => edit(goal)],
+    [
+      '关闭',
+      () => {
+        cancel()
+        finishPanel()
+        refresh()
+      },
+    ],
+  )
+  showPlan(goal, steps.length ? '只读试算 · 不会施工' : '现场答复 · 未执行', summary, actions)
+  if (steps.length) showSteps(steps, state.w, world)
+  shortcuts()
+  if (mobile()) $('agentActions').scrollIntoView({ block: 'nearest' })
+}
 async function ask(goal, feedback = '', limit = 2) {
   cancel()
   const controller = new AbortController()
@@ -632,6 +656,7 @@ async function ask(goal, feedback = '', limit = 2) {
     state.dialog = [...(state.dialog || []), { user: goal, reply: summary }].slice(-3)
     save()
     requesting = null
+    if (requestMode(goal) !== 'act') return showInquiry(goal, summary, steps, world, data.protect)
     if (!steps.length) {
       showPlan(goal, data.plan.actions.length ? '无需重复施工' : '助手答复', summary, [
         [
@@ -703,7 +728,7 @@ function offerLocal(goal, request) {
   )
 }
 function launch(plan) {
-  if (preview !== plan) return
+  if (preview !== plan || plan.readOnly) return
   preview = null
   if (plan.revision !== state.w.revision) {
     planError(plan.goal, '现场已变化，需要重新规划。')
@@ -842,6 +867,20 @@ document.querySelector('form').onsubmit = (e) => {
     text = input.value.trim()
   if (!text) return input.focus()
   if (mobile()) collapse(true)
+  if (/^(?:请|先)?暂停(?:一下|施工|任务)?[！!。]?$/.test(text)) {
+    input.value = ''
+    input.blur()
+    if (job) {
+      if (!job.paused) $('pause').click()
+    } else if (requesting || preview) stop()
+    else report('未在施工', '当前没有需要暂停的任务。')
+    return
+  }
+  if (stopRequest(text)) {
+    input.value = ''
+    input.blur()
+    return stop()
+  }
   if (prefs.ai) {
     input.value = ''
     input.blur()
@@ -849,6 +888,18 @@ document.querySelector('form').onsubmit = (e) => {
     return
   }
   try {
+    if (requestMode(text) !== 'act') {
+      cancel()
+      const plan = localInquiry(state.w, text, state.kind, {
+        bridge: preferences('bridge'),
+        gate: preferences('gate'),
+      })
+      const { world, steps } = simulate(state.w, plan, { goal: text, protect: prefs.protect })
+      input.value = ''
+      input.blur()
+      showInquiry(text, plan.summary, steps, world, prefs.protect)
+      return
+    }
     if (mentionsBoards(text)) {
       cancel()
       const plan = localBoardPlan(state.w, text, prefs.protect)

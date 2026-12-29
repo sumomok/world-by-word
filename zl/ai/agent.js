@@ -75,18 +75,6 @@ export async function planTurn(payload, { signal, ask = infer } = {}) {
     signal?.throwIfAborted()
     try {
       const plan = decodePlan(raw)
-      if (
-        /只(?:需|要)?(?:规划|给方案|看方案|做方案|出方案|调查|勘察|分析|观察)|先不(?:要)?(?:建|施工|动工|开工)|别(?:开工|动工)|不要(?:开工|动工|施工)/.test(
-          ctx.goal,
-        ) &&
-        plan.actions.some(
-          (a) =>
-            !['plan-construction', 'survey-resources', 'analyze-terrain', 'observe-world'].includes(
-              a.id,
-            ),
-        )
-      )
-        throw new Error('玩家要求先查看或规划，不得开始施工或操作设施。')
       const preview = simulate(ctx.world, plan, ctx)
       if (preview.steps.length > 48) throw new Error('本次最多执行 48 步，请简化操作。')
       return { plan, revision: ctx.world.revision, protect: ctx.protect, attempts: i + 1 }
