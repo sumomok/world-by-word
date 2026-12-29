@@ -23,6 +23,8 @@ const files = {
   '/flume.js': 'skill-engine/flume.js',
   '/workbench.js': 'skill-engine/workbench.js',
   '/library.js': 'sandbox/library.js',
+  '/sluice.js': 'sandbox/sluice.js',
+  '/gate.js': 'skill-engine/gate.js',
   '/engine.js': 'skill-engine/engine.js',
   '/planner.js': 'skill-engine/planner.js',
   '/icons.js': 'node_modules/lucide/dist/umd/lucide.min.js',

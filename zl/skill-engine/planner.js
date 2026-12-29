@@ -1,3 +1,4 @@
+import { gateBoards } from './gate.js'
 // The model selects goals. Only the same local engine used for manual play can change the valley.
 import { crossing, stations, stationTitle } from './river.js'
 import { relocate, design, execute, passage, sequence, skills, toggle } from './engine.js'
@@ -33,7 +34,7 @@ export function makePrompt({ goal, world, kind, history = [], dialog = [], feedb
     '可用技能 ' + skills.map((s) => s.id + '=' + s.name).join('，') + '。',
     '工地 kind 只能是 bridge 下游桥址或 gate 上游闸址。build-bridge 仅用于 bridge，build-water-gate 仅用于 gate。另有 gate 的 open-gate/close-gate 和 bridge 的 test-walk/test-cart/test-boat。',
     'crossings 提供可选桥址，station 从 0 计数，越小越靠上游，界面编号为 station+1。detour 为双岸绕行米数。仅当玩家要求选址、换址或授权自选地点时，可以先添加 {"id":"select-bridge-site","kind":"bridge","options":{"station":1}}，再建造。其余情况沿用 world.station。选址后用新 width 重新计算木料。备料或开挖后不可迁移。比较地点时尽量减少用料和绕行。',
-    '建造只需给出最终技能。引擎会补齐勘察、备料、施工、验收等前置步骤，并跳过已完成部分。单独试行、验收、开关闸不会自动建造。建水门后默认关闭，试船前若已建水门则须保持开启。若要求先后完成多项，按序组合。',
+    '建造只需给出最终技能。引擎会补齐勘察、备料、施工、验收等前置步骤，并跳过已完成部分。单独试行、验收、开关闸不会自动建造。建水门后默认关闭，试船前若已建水门且 gate.boards 大于零则须保持开启。gate.boards 为实际闸板数，空槽可以通船，不能升降。不能替玩家抽插闸板。若要求先后完成多项，按序组合。',
     '除选址外，options 仅含可选布尔值。cart=true 可通载货车，boat=true 让桥下可通船，两者仅用于桥。protect=true 禁止采伐。已有方案省略选项就沿用。每处先消耗本地 stock 和 delivered，再取全局旧木 salvage，不足才砍林木 forest。stone 是可用石料。',
     '基础木料数为工地 width。人行桥另需 4 石，载荷 300 kg，净空 1 米。车行另加 4 木 2 石，载荷提升至 1500 kg。通船另加 2 木 2 石，净空提升至 3 米。车船可叠加。水门需 width 份木和 6 石。',
     '现有桥梁 plan.components 是玩家确认的部件桥。以 plan 中实际载荷、航道与通行标记为准，只可沿用和续建，不得更改部件。',
@@ -132,6 +133,10 @@ export function applyAction(world, action) {
   if (gateControls.has(id)) {
     check(world.gate.verified, '请先建造并验收水门')
     const open = id === 'open-gate'
+    if (!gateBoards(world.gate)) {
+      check(open, '空槽不能关闸，请先手动插入闸板。')
+      return { world, result: '水门是空槽，航道已畅通。' }
+    }
     return {
       world: world.opened === open ? world : toggle(world),
       result: open ? '水门已开启，上游放水。' : '水门已关闭，上游蓄水。',

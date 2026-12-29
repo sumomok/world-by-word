@@ -1401,3 +1401,68 @@ dialog.modelView:has(.bench) {
   white-space: pre-line;
   line-height: 1.85;
 }
+.sluiceHead {
+  font-weight: 650;
+  text-align: center;
+}
+.sluiceDiagram {
+  position: relative;
+  min-height: 199px;
+  background: linear-gradient(#e8f4ef, #cde7df);
+  border-radius: 11px;
+  overflow: hidden;
+  border-bottom: 8px solid #7c8a7f;
+}
+.sluiceDiagram .pool {
+  position: absolute;
+  inset: auto 0 0;
+  background: #70b9c3;
+  border-top: 3px solid #a2e7e5;
+  transition: height 0.28s;
+}
+.sluice .slots {
+  position: relative;
+  margin: 10px auto 0;
+  width: 68%;
+  display: grid;
+  gap: 2px;
+  padding: 5px 6px 2px;
+  border: solid #61756c;
+  border-width: 7px 12px 0;
+  background: #d4ede452;
+}
+.sluice .slots button {
+  height: 25px;
+  min-height: 25px;
+  border-radius: 3px;
+  color: #416554;
+  background: #eef7ef96;
+  font-size: 12px;
+  border: 1px dashed #598476;
+}
+.sluice .slots .installed {
+  background: linear-gradient(90deg, #9a5025, #c37237 30%, #b06331);
+  color: #fff1dc;
+  border: 1px solid #874a23;
+}
+.sluice .slots .removed {
+  color: #6d411a;
+  background: #ffedd0db;
+  border-color: #b76a29;
+}
+.sluice .slots button:hover {
+  box-shadow: inset 0 0 0 2px #edb955;
+}
+.sluiceEffect {
+  font-size: 13px;
+  min-height: 43px;
+}
+@media (max-width: 400px) {
+  .sluice .drawingButtons {
+    gap: 4px;
+  }
+  .sluice .drawingButtons button {
+    font-size: 12px;
+    padding: 4px;
+  }
+}

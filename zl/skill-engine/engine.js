@@ -1,3 +1,4 @@
+import { gateBoards, gateState, capacity } from './gate.js'
 import { bridgeRecipe, verifyRecipe } from './workbench.js'
 import { defaultStation, crossing, stationTitle } from './river.js'
 // All simulation state is JSON. No dependency on the UI, renderer or a model provider.
@@ -23,7 +24,7 @@ export const initial = () => ({
   observed: false,
   station: defaultStation,
   bridge: site(crossing(defaultStation).width),
-  gate: site(6),
+  gate: { ...site(capacity), boards: 0 },
   opened: false,
 })
 export const title = (kind, p) =>
@@ -63,6 +64,9 @@ export function relocate(world, station) {
 }
 export function validateStation(world) {
   const station = world.station ?? defaultStation
+  const boards = gateBoards(world.gate)
+  requireThat(!world.opened || boards > 0, '空槽不能升降')
+  world = { ...world, gate: { ...world.gate, boards } }
   requireThat(world.bridge.width === crossing(station).width, '桥址与实测跨度不匹配')
   if (world.bridge.plan?.components) {
     const plan = verifyRecipe(world.bridge.width, world.bridge.plan)
@@ -78,7 +82,9 @@ register('observe-world', '观察世界', '查看两岸、河水与工地现状'
   w.observed = true
   return (
     '河谷有两处工地。上游可设水门，下游适合架桥。' +
-    (w.gate.built ? (w.opened ? '水门已开启。' : '水门正拦水。') : '河水畅通。')
+    (w.gate.built
+      ? '水门' + gateState(w).label + '，装有 ' + gateBoards(w.gate) + ' 块闸板。'
+      : '河水畅通。')
   )
 })
 register('analyze-terrain', '分析地形', '测量当前工地的跨度与岸高', ({ w, s, kind }) => {
@@ -140,13 +146,14 @@ register('dig-terrain', '开挖地基', '在两岸开挖基础槽，准备安装
   s.dug = true
   return '已开挖两岸基槽，深 0.6 米。'
 })
-register('place-material', '放置材料', '铺设石基，将木梁与板材就位', ({ w, s, p }) => {
+register('place-material', '放置材料', '铺设石基，将木梁与板材就位', ({ w, s, p, kind }) => {
   requireThat(s.dug && s.delivered >= p.wood, '需要先运齐木料、开挖地基')
   requireThat(!s.placed && w.stone >= p.stone, '材料已就位或石料不足')
   w.stone -= p.stone
   w.salvage += s.delivered - p.wood
   s.delivered = 0
   s.placed = true
+  if (kind === 'gate') s.boards = capacity
   return p.stone + ' 份石料筑基，' + p.wood + ' 份木料就位。'
 })
 register('connect-parts', '连接部件', '将承重部件固定在两岸基座上', ({ s, kind }) => {
@@ -177,7 +184,7 @@ register('verify-construction', '建造验收', '检查基础、连接、材料�
     '验收通过 · ' +
     (kind === 'bridge'
       ? '设计载荷 ' + p.load + ' kg，净空 ' + p.clearance + ' 米。'
-      : '闸板可升降，当前' + (w.opened ? '放水。' : '蓄水。'))
+      : '已安装 ' + gateBoards(w.gate) + ' 块闸板，当前' + gateState(w).label + '。')
   )
 })
 export const skills = registry.map(({ run, ...info }) => info)
@@ -196,15 +203,19 @@ export function execute(world, { id, kind, options = {} }) {
 export function dismantle(world, kind) {
   const w = structuredClone(world),
     s = w[kind]
-  w.salvage += s.stock + s.delivered + (s.placed ? s.plan.wood : 0)
+  w.salvage += s.stock + s.delivered + (kind === 'gate' ? gateBoards(s) : s.placed ? s.plan.wood : 0)
   if (s.placed) w.stone += s.plan.stone
   w[kind] = site(s.width)
-  if (kind === 'gate') w.opened = false
+  if (kind === 'gate') {
+    w.opened = false
+    w.gate.boards = 0
+  }
   w.revision++
   return w
 }
 export function toggle(world) {
   requireThat(world.gate.verified, '请先建造并验收水门')
+  requireThat(gateBoards(world.gate) > 0, '水门是空槽，请先插入闸板。')
   return { ...world, opened: !world.opened, revision: world.revision + 1 }
 }
 // Return only the missing prerequisites. An inspection alone never starts a build.
@@ -287,7 +298,6 @@ export function passage(w, mode) {
     return { ok: false, message: '桥墩挤占航道，剩余宽度 ' + b.plan.channel + ' 米，小船需要 3 米。' }
   if (b.plan.clearance < 1.5)
     return { ok: false, message: '船高 1.5 米，桥下净空不足。可拆除后建一座通船高桥。' }
-  if (w.gate.built && !w.opened)
-    return { ok: false, message: '小船可穿过桥洞，但上游水门关闭。请先开闸。' }
+  if (gateState(w).closed) return { ok: false, message: '小船可穿过桥洞，但上游水门关闭。请先开闸。' }
   return { ok: true, message: '航线畅通，小船可沿河上行。' }
 }

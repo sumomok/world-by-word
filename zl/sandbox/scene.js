@@ -1,3 +1,4 @@
+import { gateState, capacity } from './gate.js'
 import { mockup } from './mockup.js'
 import { bend, radius, crossing as riverSection, stations } from './river.js'
 import * as T from 'three'
@@ -397,7 +398,8 @@ export function createScene(canvas, markers, select) {
       if (o.isInstancedMesh) o.dispose()
     })
   }
-  let customDeck
+  let gateLevel = 0,
+    customDeck
   function assemble(s, x, z, ghost = false) {
     const parts = { ...s.plan.components, deck: s.width }
     const pose = mockup(
@@ -613,16 +615,19 @@ export function createScene(canvas, markers, select) {
       logs(dock(z), z + 2.65, first, last)
       cargo = flush()
     }
-    if (w.gate.built) {
+    const status = gateState(w)
+    gateLevel = status.hold
+    if (w.gate.built && status.count) {
       const z = sites.gate,
         x = bend(z)
-      for (let i = 0; i < 7; i++)
-        box(i % 2 ? '#a46132' : '#c27a3a', x, 0.15 + i * 0.302, z, 6.4, 0.29, 0.22)
-      for (let i = -1; i <= 1; i++) box('#6d371e', x + i * 2.4, 1.06, z + 0.14, 0.16, 2.21, 0.13)
+      for (let i = 0; i < status.count; i++)
+        box(i % 2 ? '#a46132' : '#c27a3a', x, 0.17 + i * 0.34, z, 6.4, 0.326, 0.22)
+      const high = status.count * 0.34
+      for (let i = -1; i <= 1; i++) box('#6d371e', x + i * 2.4, high / 2, z + 0.14, 0.16, high, 0.13)
       gateLeaf = flush()
       gateLeaf.position.y = previous?.opened ? 1.85 : 0
     }
-    if (!w.bridge.verified || (trialMode === 'boat' && w.gate.built && !w.opened)) trial = 0
+    if (!w.bridge.verified || (trialMode === 'boat' && status.closed)) trial = 0
   }
   box('#1a5a57', 0, 0.38, 0, 0.38, 0.63, 0.33)
   orb('#ffd292', 0, 0.86, 0, 0.38, 0.41, 0.38)
@@ -739,7 +744,7 @@ export function createScene(canvas, markers, select) {
       } else {
         for (const d of [-1, 1]) box(white, x + d * (r - 0.14), 2.53, z, 0.48, 3.84, 0.66)
         box(white, x, 4.05, z, 2 * r + 1, 0.48, 0.76)
-        for (let i = 0; i < 7; i++) box(mint, x, 0.15 + i * 0.302, z, 6.4, 0.26, 0.22)
+        for (let i = 0; i < capacity; i++) box(mint, x, 0.17 + i * 0.34, z, 6.4, 0.31, 0.22)
       }
     } else if (id === 'gather-material') {
       halo(yard(kind) + 0.28, 0.1, 1.25, gold)
@@ -770,6 +775,12 @@ export function createScene(canvas, markers, select) {
         const y = bridge ? deckHeight(plan, t) + 0.18 : 4.77
         orb(i % 2 ? white : color, x + (t * span) / 2, y, z, 0.15, 0.15, 0.15)
       }
+    } else if (id === 'adjust-boards') {
+      const n = gateState(current).count
+      const y = (current.opened ? 1.85 : 0) + n * 0.34
+      anchors(mint, 1.2)
+      if (n) box(gold, x, y + 0.04, z, 6.4, 0.08, 0.26)
+      halo(-8.15, 0.1, 1.29, gold)
     } else if (id === 'open-gate' || id === 'close-gate') {
       for (let i = 1; i <= 3; i++) {
         const at = sites.gate + (current.opened ? i : -i)
@@ -781,8 +792,7 @@ export function createScene(canvas, markers, select) {
         cross(mode)
         return
       }
-      const blockedAtGate =
-        mode === 'boat' && current.bridge.plan?.boat && current.gate.built && !current.opened
+      const blockedAtGate = mode === 'boat' && current.bridge.plan?.boat && gateLevel > 0
       const stop = blockedAtGate ? sites.gate : sites.bridge
       halo(
         bend(stop),
@@ -885,14 +895,18 @@ export function createScene(canvas, markers, select) {
     }
     controls.update()
     animateCue(t)
-    const hold = current?.gate.built && !current.opened
+    const hold = gateLevel
     if (gateLeaf) gateLeaf.position.y += ((current.opened ? 1.85 : 0) - gateLeaf.position.y) * 0.068
-    reservoir.position.y += (Number(hold) * 0.46 - reservoir.position.y) * 0.03
+    reservoir.position.y += (hold * 0.46 - reservoir.position.y) * 0.03
     for (const [i, [off, u, l]] of seeds.entries()) {
       const z = ((off + t * 0.001) % 52) - 27
       dummy.position.set(bend(z) + radius(z) * u, 0.036 + (z < -6 ? reservoir.position.y : 0), z)
       dummy.rotation.set(0, -0.11 - 0.31 * sin(z * 0.36), 0)
-      dummy.scale.set(0.045, 0.012, l * (0.75 + 0.25 * sin(t * 0.003 + i)) * (hold && z < -6 ? 0.24 : 1))
+      dummy.scale.set(
+        0.045,
+        0.012,
+        l * (0.75 + 0.25 * sin(t * 0.003 + i)) * (z < -6 ? 1 - 0.76 * hold : 1),
+      )
       dummy.updateMatrix()
       ripples.setMatrixAt(i, dummy.matrix)
     }

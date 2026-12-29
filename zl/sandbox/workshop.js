@@ -1,3 +1,4 @@
+import { gateState } from './gate.js'
 import { flumePanel } from './flume-panel.js'
 import { commission } from './blueprints.js'
 import { experimentGuide } from './guide.js'
@@ -236,7 +237,7 @@ export function openBench(modal, world, scene, protect, build) {
         (world.forest - after.forest) +
         '。' +
         '只建桥，试验渠、挡板和水位不带入河谷。' +
-        (recipe.boat && world.gate.built && !world.opened ? '上游水门关闭，仍需开闸才能全程通航。' : '')
+        (recipe.boat && gateState(world).closed ? '上游水门关闭，仍需开闸才能全程通航。' : '')
       button.hidden = false
     } catch (e) {
       text.textContent = e.message

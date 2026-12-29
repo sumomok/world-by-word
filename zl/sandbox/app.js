@@ -1,3 +1,5 @@
+import { gateState } from './gate.js'
+import { manageBoards } from './sluice.js'
 import { openBench } from './workshop.js'
 import { openLibrary } from './library.js'
 import { applyAction, simulate } from './planner.js'
@@ -304,7 +306,23 @@ function shortcuts() {
       button('waves', w.gate.plan ? '继续修闸' : '建造水门', () =>
         start('gate', 'build-water-gate', preferences('gate')),
       )
-    else button('waves', w.opened ? '关闭水门' : '开闸放水', () => operate(!w.opened))
+    else {
+      if (gateState(w).count)
+        button('waves', w.opened ? '关闭水门' : '开闸放水', () => operate(!w.opened))
+      button('layers-3', '调节闸板', () =>
+        manageBoards(w, modal, (next, msg) => {
+          if (state.w !== w || job || preview || requesting)
+            return report('水门', '现场已变化，请重新调节。')
+          cancel()
+          state.kind = 'gate'
+          state.w = next
+          remember('调节闸板', msg)
+          report('水门 · ' + gateState(next).count + ' 块闸板', msg)
+          refresh()
+          scene?.cue('adjust-boards', 'gate')
+        }),
+      )
+    }
     if (w[kind].plan)
       button('hammer', '拆除' + names[kind], () => {
         modal('拆除' + names[kind] + '？', '清空这处工地，木料和石料全部回收。', '确认拆除', () => {
@@ -330,9 +348,7 @@ function refresh() {
     el.querySelector('span').textContent = w[k].built
       ? k === 'bridge'
         ? title(k, w.bridge.plan)
-        : w.opened
-          ? '水门 · 放水'
-          : '水门 · 蓄水'
+        : '水门 · ' + gateState(w).label + ' ' + gateState(w).count + '/6'
       : k === 'bridge'
         ? '桥址 · ' + w.bridge.width + ' 米'
         : '水门工地'
@@ -348,7 +364,9 @@ function select(kind) {
   report(
     names[kind] + '工地',
     s.verified
-      ? '已验收。可体验设施，或拆除回收后尝试新方案。'
+      ? kind === 'gate'
+        ? '已验收，现有 ' + gateState(state.w).count + ' 块闸板。可以抽出木料造桥，也能补回旧木。'
+        : '已验收。可体验设施，或拆除回收后尝试新方案。'
       : s.plan
         ? '需要 ' +
           s.plan.wood +
@@ -367,6 +385,7 @@ function operate(open) {
   cancel()
   try {
     if (!state.w.gate.verified) throw new Error('请先建造并验收水门')
+    if (!gateState(state.w).count) throw new Error('目前是空槽，河水畅通。请先插入闸板再升降。')
     if (state.w.opened !== open) state.w = toggle(state.w)
     state.kind = 'gate'
     const msg = open ? '闸板升起，上游水位回落。' : '闸板落下，上游水位升高。'

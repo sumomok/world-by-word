@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { gateBoards } from '../skill-engine/gate.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
@@ -28,7 +29,7 @@ function check(w) {
   let wood = w.forest + w.salvage,
     stone = w.stone
   for (const s of [w.gate, w.bridge]) {
-    wood += s.stock + s.delivered + (s.placed ? s.plan.wood : 0)
+    wood += s.stock + s.delivered + (s === w.gate ? gateBoards(s) : s.placed ? s.plan.wood : 0)
     stone += s.placed ? s.plan.stone : 0
   }
   assert.equal(wood, 32)
