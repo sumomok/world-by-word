@@ -16,7 +16,7 @@ export async function buildSkill(target = join(project, '.runtime/model-town')) 
   await copyFile(join(source, 'SKILL.md'), join(target, 'SKILL.md'))
   await copyFile(join(source, 'agents/openai.yaml'), join(target, 'agents/openai.yaml'))
   for (const file of await readdir(join(source, 'assets')))
-    if (/^(?:(?:motion|facade)-(?:river|snow|dune|sky)|oasis)\.json$/.test(file))
+    if (/^(?:(?:motion|facade|street)-(?:river|snow|dune|sky)|oasis)\.json$/.test(file))
       await copyFile(join(source, 'assets', file), join(target, 'assets', file))
   for (const town of towns)
     for (const style of Object.keys(looks)) {

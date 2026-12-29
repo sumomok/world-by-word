@@ -10,6 +10,20 @@ import { machineryParts, craftMachine } from './town-machinery.js'
 import { roofParts, craftRoof } from './town-roofs.js'
 import { architecturalParts, craftPart } from './town-parts.js'
 import { cutBox } from './town-bevel.js'
+import { frontParts, craftFront } from './town-fronts.js'
+import { structureParts, craftStructure } from './town-structure.js'
+import { utilityParts, craftUtility } from './town-utilities.js'
+
+const builders = new Map()
+for (const [parts, build] of [
+  [architecturalParts, craftPart],
+  [roofParts, craftRoof],
+  [machineryParts, craftMachine],
+  [frontParts, craftFront],
+  [structureParts, craftStructure],
+  [utilityParts, craftUtility],
+])
+  for (const kind of parts) builders.set(kind, build)
 
 function shape(type, style) {
   const detailed = style !== 'storybook'
@@ -52,6 +66,15 @@ function shape(type, style) {
 }
 const factories = { storybook: buildModel, tech: buildTechModel, real: buildRealModel }
 function inferFinish(shape, style, y, h) {
+  if (frontParts.includes(shape))
+    return style === 'tech' ? 'paint' : shape === 'awning' ? 'fabric' : 'wood'
+  if (structureParts.includes(shape))
+    return style === 'tech' ? 'metal' : shape === 'arcade' ? 'stone' : 'wood'
+  if (utilityParts.includes(shape)) {
+    if (style === 'tech') return shape === 'chimney' ? 'metal' : 'paint'
+    if (shape === 'chimney') return 'stone'
+    return style === 'real' ? 'metal' : 'wood'
+  }
   if (machineryParts.includes(shape)) return shape === 'rim' && style !== 'tech' ? 'wood' : 'metal'
   if (roofParts.includes(shape))
     return style === 'tech' ? 'paint' : shape === 'ribDome' ? 'ceramic' : 'tile'
@@ -86,13 +109,7 @@ export function modelFor(theme, building) {
     building.parts ?? []
   ).entries()) {
     const rotor = motion.get(index)
-    const builder = architecturalParts.includes(kind)
-      ? craftPart
-      : roofParts.includes(kind)
-        ? craftRoof
-        : machineryParts.includes(kind)
-          ? craftMachine
-          : null
+    const builder = builders.get(kind)
     const crafted = !!builder
     const source = builder ? builder(kind, style, w / 100, h / 100, d / 100) : shape(kind, style)
     if (!crafted) source.scale(w / 100, h / 100, d / 100)

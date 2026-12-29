@@ -73,7 +73,7 @@ function uncompressedTexture(file) {
 test('独立包在仓库外运行，提示词复用现场规则且不包含服务端模块', async (t) => {
   const { dir, root, cli } = await isolated(t)
   assert.equal((await readdir(join(root, 'prompts'))).length, 12)
-  assert.equal((await readdir(join(root, 'assets'))).length, 9)
+  assert.equal((await readdir(join(root, 'assets'))).length, 13)
   assert.ok(
     (await readFile(join(root, 'scripts/lib/LICENSE-Three.txt'), 'utf8')).includes('MIT License'),
   )
@@ -94,7 +94,10 @@ test('独立包在仓库外运行，提示词复用现场规则且不包含服�
     }
   const example = readPlan(cli('exhibit', 'river', 'tech'))
   assert.equal(example.buildings.length, 24)
-  assert.equal(cli('parts').length, 18)
+  const parts = cli('parts')
+  assert.equal(parts.length, 27)
+  assert.ok(parts.every((part) => part.mount?.length > 8))
+  assert.equal(cli('fit', join(root, 'assets/street-snow.json'), 'tech').buildings[0].connected, 48)
   const source = join(dir, '原始布局.json')
   await writeFile(source, JSON.stringify(example))
   const motion = join(root, 'assets/motion-river.json')

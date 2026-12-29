@@ -29,7 +29,10 @@ test('单文件图鉴的三维展厅、静态和动画导出都由本地模块�
   const samples = JSON.parse(
     html.match(/<script id="samples" type="application\/json">([^<]+)<\/script>/)[1],
   )
-  for (const slug of ['oasis', ...towns.flatMap((t) => ['facade-' + t.id, 'motion-' + t.id])]) {
+  for (const slug of [
+    'oasis',
+    ...towns.flatMap((t) => ['facade-' + t.id, 'motion-' + t.id, 'street-' + t.id]),
+  ]) {
     const p = readPlan(samples[slug], slug === 'oasis' ? 'dune' : slug.slice(7))
     assert.equal(p.buildings[0].parts.length, 48)
     assert.deepEqual(partNotes(p), [])
@@ -39,6 +42,9 @@ test('单文件图鉴的三维展厅、静态和动画导出都由本地模块�
     'gallery/orbit.js',
     'gallery/town-scene.js',
     'gallery/town-paper.js',
+    'gallery/town-fronts.js',
+    'gallery/town-structure.js',
+    'gallery/town-utilities.js',
     'gallery/town-streams.js',
     'gallery/town-clearance.js',
     'gallery/town-source.js',

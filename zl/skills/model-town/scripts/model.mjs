@@ -9,6 +9,7 @@ import {
   rotorReport,
   shapes,
   partCatalog,
+  partGuides,
   partExample,
 } from '../../../skill-engine/town-plan.js'
 import { towns, evaluateTown } from '../../../skill-engine/towns.js'
@@ -19,7 +20,11 @@ const empty = (theme) => ({ version: 1, theme, buildings: [] })
 try {
   if (mode === 'parts') {
     const kinds = file ? [file] : shapes
-    const rows = kinds.map((kind) => ({ row: partExample(kind), name: partCatalog[kind][0] }))
+    const rows = kinds.map((kind) => ({
+      row: partExample(kind),
+      name: partCatalog[kind][0],
+      mount: partGuides[kind],
+    }))
     console.log(JSON.stringify(rows, null, 2))
   } else if (mode === 'prompt') {
     const town = towns.find((t) => t.id === file)

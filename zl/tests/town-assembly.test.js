@@ -108,7 +108,7 @@ test('加装件计入默认建筑的几何。跳过没有构件的楼，支持�
   assert.equal(it.next().done, true)
   assert.deepEqual(report, [])
 })
-test('九份参考图纸的初始姿态在三套造型下均与地面相连', () => {
+test('十三份参考图纸的初始姿态在三套造型下均与地面相连', () => {
   const dir = new URL('../skills/model-town/assets/', import.meta.url)
   for (const file of readdirSync(dir).filter((f) => f.endsWith('.json'))) {
     const plan = readPlan(readFileSync(new URL(file, dir), 'utf8'))

@@ -57,7 +57,7 @@ npm start
 在 `zl` 安装依赖后执行 `npm run gallery`，生成 `.runtime/四境营造-轻量图鉴.html`。只需发送这一份 HTML 文件，对方使用支持 WebGL 2 和导入映射的现代浏览器打开即可。图鉴包含三套造型、四个场景和全部变体。首次浏览某组建筑时在本机逐张渲染缩略图。勾选「仅看可动」可快速找到风车、升降轮和转台等机构。
 
 - 点击任意卡片可以进入同屏对照、调色、观察夜景或导出单栋文件。「定位」返回刚才所选的造型。「试放沙盘」带入风格、变体、配色和时段，点选地块后再决定是否建造。
-- 「进入沙盘」打开当前场景，可摆放、试排、查看联动街景并撤销。「图纸工坊」直达建模页。选择地方样板，或填写需求，把「复制建模指令」的结果交给其他模型。将返回的 JSON 粘贴回来校验，再决定是否应用。离线文件自带构件图册与九张样板，无须安装 Node 或启动服务。
+- 「进入沙盘」打开当前场景，可摆放、试排、查看联动街景并撤销。「图纸工坊」直达建模页。选择地方样板，或填写需求，把「复制建模指令」的结果交给其他模型。将返回的 JSON 粘贴回来校验，再决定是否应用。离线文件自带构件图册与 13 张样板，无须安装 Node 或启动服务。
 - 点「返回图鉴」后回到同一场景可以继续处理草稿。浏览器可能限制本地文件保存数据，移动或改名后也可能看不到原存档。分享、备份和继续编辑请导出 JSON。离线文件没有联网生成接口，不携带个人存档和服务端环境变量。
 
 ### 整座沙盘一起运转
@@ -85,7 +85,7 @@ npm start
 
 ### 构件图册与地方图纸
 
-进入「AI 建模」点「构件图册」。18 种构件包括分片四坡瓦顶 `tiledHip`、双坡瓦顶 `tiledGable` 和肋拱穹顶 `ribDome`。选形状、尺寸、颜色、材质和转角，复制一个构件数组，粘贴到一栋建筑的 `parts` 中。图册把单件放在画面中央。真实位置由坐标决定。以下图纸各设计了一座 48 件建筑，并搭配两座地方设施。点击本机预览会载入图纸，只有点「应用图纸」才会保存。
+进入「AI 建模」点「构件图册」。27 种构件包括分片四坡瓦顶 `tiledHip`、双坡瓦顶 `tiledGable` 和肋拱穹顶 `ribDome`。选形状、尺寸、颜色、材质和转角，复制一个构件数组，粘贴到一栋建筑的 `parts` 中。图册把单件放在画面中央。真实位置由坐标决定。以下图纸各设计了一座 48 件建筑，并搭配两座地方设施。点击本机预览会载入图纸，只有点「应用图纸」才会保存。
 
 | 本机预览 | 观察部位 | 图纸中的联动 | 源文件 |
 |---|---|---|---|
@@ -100,6 +100,19 @@ npm start
 node skills/model-town/scripts/model.mjs parts railing
 node skills/model-town/scripts/model.mjs check skills/model-town/assets/facade-river.json
 ```
+
+### 用构件建一条街
+
+在「AI 建模」点地方建筑名称，或从下表打开三风格对照。每张图纸用 48 个构件搭起主体，再沿街安排三至四座建筑。首次预览时会避开示范聚落里的现有建筑。在自己的存档里请先看预览中的替换数量。
+
+| 样板 | 近看细节 | 样板独立运行时的联动 | 图纸 |
+|---|---|---|---|
+| [丝商会馆](http://127.0.0.1:8787/town?style=real&sample=street&model=hall&compare=1#river) | 临街遮篷、三面飘窗、二层挑廊与檐撑 | 丝行定价、版印花绸、丝路下江 | [JSON](skills/model-town/assets/street-river.json) |
+| [沙海市厅](http://127.0.0.1:8787/town?style=real&sample=street&model=hall&compare=1#dune) | 连拱柱廊、顶层通风器与蓄水罐 | 秤平货清、盐路开市 | [JSON](skills/model-town/assets/street-dune.json) |
+| [雪岭锻坊](http://127.0.0.1:8787/town?style=real&sample=street&model=forge&compare=1#snow) | 炉前桁架、烟道、积雪与冷却设备 | 冰窖补冰、余热化雪、矿镐回炉 | [JSON](skills/model-town/assets/street-snow.json) |
+| [飞舟栈台](http://127.0.0.1:8787/town?style=tech&sample=street&model=dock&compare=1#sky) | 前后贯通的候船廊、双层檐与引航灯 | 听风辨向、风送飞舟、星图导航 | [JSON](skills/model-town/assets/street-sky.json) |
+
+用 `node skills/model-town/scripts/model.mjs parts balcony` 可取一件挑廊的示范参数与安装提示。查看 `row` 的尺寸和 `mount` 的安装方向，给其他模型时可一并附上。写图纸时只需把 `row` 数组放进 `parts`。单件内部的深浅色来自模型顶点，部件内的玻璃或指示条不会自行发光。做夜景时应另设窗片或灯具。
 
 ### 检查悬空构件
 

@@ -8,6 +8,7 @@ import {
   shapes,
   partExample,
   partCatalog,
+  partGuides,
   finishes,
   mergePlan,
   examplePlan,
@@ -189,6 +190,13 @@ function setTown(t) {
   $('subtitle').textContent = t.subtitle + ' · ' + t.buildings.length + ' 种建筑'
   for (const b of $('themes').children) b.setAttribute('aria-pressed', String(b.dataset.id === t.id))
   $('oasis').hidden = t.id !== 'dune'
+  $('streetExample').textContent = {
+    river: '丝商会馆',
+    dune: '沙海市厅',
+    snow: '雪岭锻坊',
+    sky: '飞舟栈台',
+  }[t.id]
+  $('streetExample').title = '使用新构件的地方建筑与联动街区'
   $('motionExample').title = '预览带自定义转轴的地方建筑与街区'
   $('localExample').textContent = {
     river: '挑台茶铺',
@@ -805,6 +813,7 @@ async function loadExample(asset) {
     if (!stale()) feedback('示例读取失败。', true)
   }
 }
+$('streetExample').onclick = () => loadExample('street-' + town.id)
 $('localExample').onclick = () => loadExample('facade-' + town.id)
 $('motionExample').onclick = () => loadExample('motion-' + town.id)
 $('oasis').onclick = () => loadExample('oasis')
@@ -1123,7 +1132,10 @@ $('partsLibrary').onclick = () => {
   paint.id = 'partPaint'
   const photo = el('img')
   photo.id = 'partDemo'
-  const note = el('small', '单位为厘米。X、Z 是中心位置，Y 是底部高度。转角为正时，正面从 +Z 转向 +X。')
+  const note = el(
+    'small',
+    '单件居中展示，尺寸以厘米计。X、Z 是中心位置，Y 是底高。转角为正时，正面从 +Z 转向 +X。',
+  )
   const controls = el('div', undefined, 'partSettings')
   const fields = {}
   for (const [key, label, min, max] of [
@@ -1195,7 +1207,7 @@ $('partsLibrary').onclick = () => {
       photo.alt = partCatalog[shape][0] + ' · ' + looks[activeLook()]
       photo.style.opacity = ''
       copy.disabled = false
-      status.textContent = '单件居中展示。复制到图纸的 parts 数组中使用。'
+      status.textContent = partGuides[shape]
       row.value = JSON.stringify(part)
     } catch (e) {
       copy.disabled = true
@@ -1243,7 +1255,7 @@ if (source.offline) {
 
   const deepLink = town.buildings.find((b) => b.form === query.get('model'))
   const sample = query.get('sample')
-  if (sample === 'motion' || sample === 'facade' || (sample === 'oasis' && town.id === 'dune')) {
+  if (['street', 'motion', 'facade'].includes(sample) || (sample === 'oasis' && town.id === 'dune')) {
     openTab('ai')
     loadExample(sample === 'oasis' ? 'oasis' : sample + '-' + town.id).then((ok) => {
       if (!ok) return

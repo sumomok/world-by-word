@@ -426,6 +426,11 @@ input {
 #feedback.error {
   color: #ac471b;
 }
+.row.designs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
 .compact button {
   padding: 6px 8px;
 }

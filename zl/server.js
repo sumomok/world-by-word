@@ -18,6 +18,10 @@ const handlers = new Map([
 ])
 const files = {
   '/': 'sandbox/index.html',
+  '/street-river.json': 'skills/model-town/assets/street-river.json',
+  '/street-dune.json': 'skills/model-town/assets/street-dune.json',
+  '/street-snow.json': 'skills/model-town/assets/street-snow.json',
+  '/street-sky.json': 'skills/model-town/assets/street-sky.json',
   '/facade-river.json': 'skills/model-town/assets/facade-river.json',
   '/facade-dune.json': 'skills/model-town/assets/facade-dune.json',
   '/facade-sky.json': 'skills/model-town/assets/facade-sky.json',
@@ -48,6 +52,9 @@ const files = {
   '/town-clearance.js': 'sandbox/town-clearance.js',
   '/town-machinery.js': 'sandbox/town-machinery.js',
   '/town-roofs.js': 'sandbox/town-roofs.js',
+  '/town-fronts.js': 'sandbox/town-fronts.js',
+  '/town-structure.js': 'sandbox/town-structure.js',
+  '/town-utilities.js': 'sandbox/town-utilities.js',
   '/town-parts.js': 'sandbox/town-parts.js',
   '/town-packing.js': 'sandbox/town-packing.js',
   '/town-motion.js': 'sandbox/town-motion.js',
