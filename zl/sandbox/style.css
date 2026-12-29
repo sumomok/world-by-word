@@ -2532,3 +2532,44 @@ dialog:has(.layoutBoard) {
     grid-template-columns: auto minmax(0, 1fr) auto;
   }
 }
+.filmMode {
+  display: flex;
+  gap: 9px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 10px;
+  font-size: 12px;
+  color: #466558;
+}
+.layoutShelf .filmMode select {
+  width: auto;
+}
+.film3d .filmArt {
+  display: none;
+}
+.film3d canvas {
+  position: static;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+  display: block;
+}
+.film3d canvas:focus-visible {
+  outline: 2px solid var(--green);
+}
+.film3d .filmCards {
+  align-items: start;
+}
+@media (max-width: 620px) {
+  .film3d .filmCards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .film3d .filmCard strong {
+    display: inline;
+    margin-left: 9px;
+  }
+  .film3d canvas {
+    max-height: 215px;
+    object-fit: contain;
+  }
+}

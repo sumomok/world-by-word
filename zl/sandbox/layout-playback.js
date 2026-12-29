@@ -1,3 +1,4 @@
+import { pairViewer } from './layout-3d.js'
 import { layoutFrames } from './layout-film.js'
 import { layoutReading } from './layout-run.js'
 import { sketch } from './layout-sketch.js'
@@ -33,6 +34,7 @@ function draw(node, key, site, run, actions) {
       : '不能通行'
   node.querySelector('strong').classList.toggle('closed', !status.walk)
   node.querySelector('div:last-child').textContent = events(actions)
+  return status
 }
 
 export function layoutPlayback(library, site, parts, leaky, pause) {
@@ -43,6 +45,10 @@ export function layoutPlayback(library, site, parts, leaky, pause) {
   root.innerHTML = `
   <summary>逐秒对照</summary>
   <div class="filmBody">
+   <div class="filmMode">
+    <select aria-label="对照视图"><option value="flat">二维剖面</option><option value="both">三维全景</option><option value="channel">三维水槽</option><option value="bridge">三维桥面</option></select>
+    <span role="status"></span>
+   </div>
    <div class="filmCards">${card}${card}</div>
    <div class="filmControl"><button>播放对照</button><input type="range" aria-label="逐秒对照" min="0" step="1"/><b></b></div>
    <div class="layoutHint">只读预览。虚线表示始终不挪板的水位，箭头表示下一秒的水流方向。涨退水和部件调整按两次计时之间的操作统计。</div>
@@ -52,6 +58,43 @@ export function layoutPlayback(library, site, parts, leaky, pause) {
   const play = root.querySelector('button'),
     scrub = root.querySelector('input'),
     label = root.querySelector('.filmControl b')
+  const mode = root.querySelector('select'),
+    message = root.querySelector('.filmMode span')
+  const hint = root.querySelector('.layoutHint')
+  const flatHint = hint.textContent
+  let viewer
+  function leave() {
+    viewer?.dispose()
+    viewer = null
+    mode.value = 'flat'
+    root.classList.remove('film3d')
+    hint.textContent = flatHint
+    message.textContent = ''
+  }
+  function fallback() {
+    leave()
+    message.textContent = '三维视图不可用，已返回二维剖面。'
+  }
+  mode.onchange = () => {
+    stop()
+    pause()
+    if (mode.value === 'flat') {
+      leave()
+      render()
+      return
+    }
+    try {
+      viewer ??= pairViewer([a, b], fallback)
+      root.classList.add('film3d')
+      message.textContent = '拖动任一画面同步旋转 · 方向键微调 · Home 复位'
+      hint.textContent =
+        '只读预览。水槽左侧为内水，右侧为外水。每格 0.5 米。桥面单独测试通行，桥下水面不随试验渠变化。'
+      render()
+      root.scrollIntoView({ block: 'nearest' })
+    } catch {
+      fallback()
+    }
+  }
   let frames = [],
     timer,
     context
@@ -63,8 +106,18 @@ export function layoutPlayback(library, site, parts, leaky, pause) {
   function render() {
     const frame = frames[scrub.valueAsNumber]
     if (!frame) return
-    draw(a, 'A', context, frame.a, frame.actionsA)
-    draw(b, 'B', context, frame.b, frame.actionsB)
+    const readings = [
+      draw(a, 'A', context, frame.a, frame.actionsA),
+      draw(b, 'B', context, frame.b, frame.actionsB),
+    ]
+    if (viewer) {
+      for (const [card, run] of [
+        [a, frame.a],
+        [b, frame.b],
+      ])
+        card.querySelector('b').textContent += ' · 外水 ' + run.water.actual.outer + ' L'
+      viewer.draw(readings, frame, mode.value)
+    }
     const t = frame.a.water.seconds
     label.textContent = frame.after ? '收尾' : t ? '第 ' + t + ' 秒末' : '起点'
     scrub.setAttribute('aria-valuetext', label.textContent)
@@ -90,14 +143,22 @@ export function layoutPlayback(library, site, parts, leaky, pause) {
   }
   root.ontoggle = () => {
     stop()
+    if (!root.open) leave()
     if (root.open) {
       pause()
       render()
       root.scrollIntoView({ block: 'nearest' })
     }
   }
-  library.closest('.layoutShelf').addEventListener('toggle', stop)
-  library.closest('.layoutBoard').addEventListener('layoutclose', stop)
+  const shelf = library.closest('.layoutShelf')
+  shelf.addEventListener('toggle', () => {
+    stop()
+    if (!shelf.open) leave()
+  })
+  library.closest('.layoutBoard').addEventListener('layoutclose', () => {
+    stop()
+    leave()
+  })
   library.closest('.layoutBoard').addEventListener('click', (event) => {
     if (!root.contains(event.target)) stop()
   })
@@ -105,7 +166,7 @@ export function layoutPlayback(library, site, parts, leaky, pause) {
     stop()
     frames = []
     root.hidden = !record
-    if (!record) return
+    if (!record) return leave()
     context = original ? record.site : site
     frames = layoutFrames(
       context,

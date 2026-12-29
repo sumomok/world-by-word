@@ -40,6 +40,8 @@ const files = {
   '/lessons.js': 'skill-engine/lessons.js',
   '/notebook.js': 'sandbox/notebook.js',
   '/advice.js': 'skill-engine/advice.js',
+  '/layout-3d.js': 'sandbox/layout-3d.js',
+  '/layout-model.js': 'sandbox/layout-model.js',
   '/layout-sketch.js': 'sandbox/layout-sketch.js',
   '/layout-playback.js': 'sandbox/layout-playback.js',
   '/layout-film.js': 'skill-engine/layout-film.js',
