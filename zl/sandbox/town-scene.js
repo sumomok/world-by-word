@@ -1,3 +1,5 @@
+import { lotKey } from './town-district.js'
+import { landscapeFor } from './town-landscape.js'
 import { addSpray, paperFalls } from './town-streams.js'
 import { aimShadow, captureBoard, closeLight } from './town-shade.js'
 import { boardClock } from './town-motion.js'
@@ -22,8 +24,6 @@ const palettes = {
   river: {
     sun: '#ffedc8',
     bounce: '#a3cbb6',
-    plots: ['#b0cd79', '#b6d582', '#bfd985', '#b8d47c'],
-    road: '#e3cf96',
     turf: '#95ba62',
     cliff: '#97725b',
     stratum: '#c09964',
@@ -33,8 +33,6 @@ const palettes = {
   dune: {
     sun: '#ffe3b0',
     bounce: '#edb090',
-    plots: ['#f2cc83', '#f5d28d', '#f2ce8f', '#efc581'],
-    road: '#dfac69',
     turf: '#ecc070',
     cliff: '#a55439',
     stratum: '#d78146',
@@ -44,8 +42,6 @@ const palettes = {
   snow: {
     sun: '#fff0d8',
     bounce: '#94b1ed',
-    plots: ['#e1f0fa', '#d5eaf6', '#e6f3fd', '#dcebf4'],
-    road: '#a9c4d8',
     turf: '#bfdced',
     cliff: '#536887',
     stratum: '#7894ad',
@@ -55,8 +51,6 @@ const palettes = {
   sky: {
     sun: '#fff1e3',
     bounce: '#c5a8e1',
-    plots: ['#acd9ab', '#c0e2b0', '#b1d8aa', '#b7dca6'],
-    road: '#f0d7b0',
     turf: '#83bb91',
     cliff: '#64628a',
     stratum: '#9488a6',
@@ -105,32 +99,7 @@ function landscape(theme) {
   ground(p.cliff, 0, -1.37, 0, 21.6, 1.55, 21.6)
   ground(p.stratum, 0, -0.78, 0, 22.05, 0.68, 22.05)
   ground(p.turf, 0, -0.41, 0, 22.35, 0.45, 22.35)
-  ground(p.road, 0, -0.177, 0, 21.02, 0.24, 21.02)
-  for (let i = 0; i < 7; i++)
-    for (let j = 0; j < 7; j++) {
-      const x = centre(i),
-        z = centre(j)
-      const left = river && i === 2,
-        right = river && i === 1,
-        front = river && j === 4,
-        back = river && j === 5
-      const w = left || right ? 2.6 : 2.83
-      const d = front || back ? 2.6 : 2.83
-      ground(pick(p.plots), x + (left - right) * 0.115, -0.063, z + (back - front) * 0.115, w, 0.126, d)
-      // Flecks of blossom, sand and cut stone give vacant sites a sense of scale.
-      for (let n = 0; n < 4; n++) {
-        const size = 0.07 + random() * 0.16
-        ground(
-          n === 0 ? p.turf : p.road,
-          x + random() * 2.25 - 1.125,
-          0.003,
-          z + random() * 2.25 - 1.125,
-          size,
-          0.006,
-          0.065,
-        )
-      }
-    }
+  // The contiguous surface above this cutaway follows the current layout.
   function tree(x, z, size) {
     cluster = addTree(x, z, size * (snow ? 1.91 : dune ? 1.4 : 1.79))
     const trunk = snow ? '#705444' : dock
@@ -288,31 +257,6 @@ function landscape(theme) {
     }
   }
   if (river) {
-    // Two canals and cantilevered plank crossings on the pedestrian grid.
-    for (const horizontal of [true, false]) {
-      const coord = (along, offset = 0) => (horizontal ? [along, 4.5 + offset] : [-4.5 + offset, along])
-      const [x, z] = coord(0)
-      channel(p.water, x, -0.027, z, horizontal ? 22.4 : 0.65, 0.036, horizontal ? 0.65 : 22.4)
-      for (let i = 0; i < 7; i++) {
-        const t = centre(i)
-        if (i % 2 === 0) {
-          for (let n = -2; n <= 2; n++) {
-            const [u, v] = coord(t, n * 0.188)
-            box(
-              n % 2 ? '#bd8750' : '#d6a66c',
-              u,
-              0.077 - Math.abs(n) * 0.024,
-              v,
-              horizontal ? 0.81 : 0.17,
-              0.07,
-              horizontal ? 0.17 : 0.81,
-            )
-          }
-        }
-        const [u, v] = coord(t + 0.73, random() * 0.39 - 0.19)
-        channel('#bcf4e7', u, -0.005, v, horizontal ? 0.39 : 0.045, 0.01, horizontal ? 0.045 : 0.39)
-      }
-    }
     channel(p.water, 0, -2.39, 0, 24.9, 0.52, 24.9)
     for (let i = 0; i < 95; i++) {
       const a = (random() - 0.5) * 23.6,
@@ -629,6 +573,7 @@ export function createTownScene(canvas, makeModel, onCell) {
   scene.add(sun, ambient, rimLight, contact, focusMark, hoverMark)
   const plots = new Map()
   const models = plotLibrary(scene, makeModel)
+  let district, districtKey
   let linkKey, groupSites, groupKey, groupCells, alleyKey, alleys
   let theme, terrain, links, ghost, look, clearEnvironment, inspecting, phase, ghostSources
   function lightBoard(style, changed) {
@@ -704,11 +649,12 @@ export function createTownScene(canvas, makeModel, onCell) {
     disposed = false,
     dirty = false
   function movable() {
-    return models.movable() || !!alleys?.userData.pose
+    return models.movable() || !!alleys?.userData.pose || !!district?.userData.pose
   }
   function pose(time) {
     models.pose(time)
     alleys?.userData.pose?.(time)
+    district?.userData.pose?.(time ?? 0)
     terrain?.userData.drift?.(time ?? 0)
     terrain?.userData.spray?.(time ?? 0)
   }
@@ -763,6 +709,7 @@ export function createTownScene(canvas, makeModel, onCell) {
           )
         })
       }
+      if (district?.userData.sightline?.(blocks)) renderer.shadowMap.needsUpdate = true
       if (terrain?.userData.sightline?.(blocks)) renderer.shadowMap.needsUpdate = true
       for (const { model, bounds } of plots.values()) {
         const hide = model !== inspecting && blocks(model.position.x, model.position.z, bounds.max.y)
@@ -798,6 +745,7 @@ export function createTownScene(canvas, makeModel, onCell) {
     if (!inspecting && !groupSites) return
     groupSites = groupKey = groupCells = undefined
     inspecting = undefined
+    if (district?.userData.sightline?.()) renderer.shadowMap.needsUpdate = true
     if (terrain?.userData.sightline?.()) renderer.shadowMap.needsUpdate = true
     for (const { model } of plots.values())
       if (obscure(model, false)) renderer.shadowMap.needsUpdate = true
@@ -956,6 +904,15 @@ export function createTownScene(canvas, makeModel, onCell) {
         models.release(entry.model)
         plots.delete(id)
       }
+    const lots = lotKey(items, focus)
+    const layoutKey = JSON.stringify([lots, sites.map(({ x, z, along }) => [x, z, along])])
+    if (changed || styleChanged || layoutKey !== districtKey) {
+      release(district)
+      district = landscapeFor(theme, style, lots, terrain.userData.ground, sites)
+      districtKey = layoutKey
+      scene.add(district)
+      lightTerrain(district, phase)
+    } else if (lightChanged) lightTerrain(district, phase)
     const sceneryKey = JSON.stringify(sites)
     if (changed || styleChanged || alleyKey !== sceneryKey) {
       release(alleys)
@@ -1110,6 +1067,7 @@ export function createTownScene(canvas, makeModel, onCell) {
     scene.background?.dispose()
     clearEnvironment?.()
     release(terrain)
+    release(district)
     release(contact)
     release(reflected.mesh)
     sun.shadow.dispose()

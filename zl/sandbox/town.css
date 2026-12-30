@@ -1190,7 +1190,6 @@ body[data-phase='night'] #captureScene {
 }
 
 main:not(.expanded) #photoSize,
-main:not(.expanded) #playScene,
 #playScene[aria-pressed='true'] .lucide-play,
 #playScene[aria-pressed='false'] .lucide-pause {
   display: none;

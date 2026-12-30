@@ -9,7 +9,6 @@ const real = {
   river: {
     sky: ['#f9e7c7', '#deede5', '#728d88'],
     turf: '#82914c',
-    path: '#b6aa89',
     rock: '#646653',
     soil: '#77573c',
     water: '#297e7a',
@@ -18,7 +17,6 @@ const real = {
   dune: {
     sky: ['#f8ddba', '#efc18f', '#a76742'],
     turf: '#ce9253',
-    path: '#a9794b',
     rock: '#a55e35',
     soil: '#7b4c34',
     water: '#21928d',
@@ -27,7 +25,6 @@ const real = {
   snow: {
     sky: ['#feeee0', '#c9dee4', '#637893'],
     turf: '#e4ecf0',
-    path: '#96a9b5',
     rock: '#505961',
     soil: '#655647',
     water: '#5a96a5',
@@ -36,7 +33,6 @@ const real = {
   sky: {
     sky: ['#ffe0c2', '#f9eddc', '#7f879f'],
     turf: '#798f54',
-    path: '#c3b28f',
     rock: '#686670',
     soil: '#625451',
     water: '#5fbabe',
@@ -326,7 +322,6 @@ function noise(c, w, h, random, amount = 1) {
 function floorMap(theme, p, rnd) {
   // One texture covers the entire plot grid, avoiding repeated patches.
   return paint(1344, 1344, (c, w, h) => {
-    const s = w / 7
     c.fillStyle = p.turf
     c.fillRect(0, 0, w, h)
     const dune = theme === 'dune'
@@ -344,29 +339,6 @@ function floorMap(theme, p, rnd) {
     for (let n = 0; n < 49000; n++) {
       c.fillStyle = n % 2 ? '#241a1520' : '#ffffd824'
       c.fillRect(rnd() * w, rnd() * h, 0.6 + rnd() * 1.2, rnd() * 3.6)
-    }
-    for (let i = 0; i < 2; i++) {
-      c.translate(w, 0)
-      c.rotate(PI / 2)
-      for (let k = 0; k <= 7; k++) {
-        const x = k * s
-        c.fillStyle = '#352e2224'
-        c.fillRect(x - 7, 0, 14, h)
-        c.fillStyle = p.path
-        c.fillRect(x - 5.5, 0, 11, h)
-        for (let y = 0; y < h; ) {
-          const size = 8 + floor(rnd() * 11)
-          c.fillStyle = rnd() < 0.5 ? '#c8bca06b' : '#58493d4a'
-          c.fillRect(x - 5.5, y, 11, size - 0.8)
-          c.fillStyle = '#241e191b'
-          c.fillRect(x - 5, y + size - 1, 10, 1)
-          for (let m = 0; m < 14; m++) {
-            c.fillStyle = rnd() < 0.5 ? '#31191022' : '#ffffdb44'
-            c.fillRect(x + (rnd() - 0.5) * 17, y + rnd() * size, 1.3, 1)
-          }
-          y += size
-        }
-      }
     }
     noise(c, w, h, rnd, 0.23)
     // Keep sub-pixel grain and the irregular stone joints sharp at inspection zoom.
@@ -497,7 +469,10 @@ function workshop(group) {
   const water = (map, bumpMap) => {
     group.userData.drift = (seconds) => driftWater(map, bumpMap, seconds)
   }
-  return { use, shape, flush, grove, water }
+  const base = (texture) => {
+    group.userData.ground = use(texture).image
+  }
+  return { use, shape, flush, grove, water, base }
 }
 const box = () => new T.BoxGeometry()
 const pole = () => new T.CylinderGeometry(0.5, 0.5, 1, 14)
@@ -713,12 +688,8 @@ function future(theme, work, rnd) {
     matte({ metalness: 0.31, roughness: 0.16, flatShading: true, userData: { nightGlow: 0x8961dd } }),
   )
   const water = theme === 'river' ? waterSurface(work, rnd, true) : null
-  const map = work.use(panelMap(rnd))
+  work.base(panelMap(rnd))
   const casing = work.shape(plate, matte({ metalness: 0.47, roughness: 0.39 }))
-  const top = work.shape(
-    plate,
-    matte({ map, metalness: 0.39, roughness: 0.52, bumpMap: map, bumpScale: 0.014 }),
-  )
   const dark = '#182534',
     core = '#2c394a',
     steel = '#768390',
@@ -744,66 +715,6 @@ function future(theme, work, rnd) {
   metal(p.shell, 0, -1.82, 0, 21.62, 0.15, 21.62)
   metal(core, 0, -0.34, 0, 22.18, 0.19, 22.18)
   metal('#121b29', 0, -0.21, 0, 21.12, 0.1, 21.12)
-  // Each site is a replaceable socket. Water runs through two of the service
-  // lanes in the delta, the other districts have recessed power tracks.
-  for (let i = 0; i < 7; i++) {
-    const x = i * 3 - 9
-    for (let j = 0; j < 7; j++) {
-      const z = j * 3 - 9
-      const left = theme === 'river' && i === 2,
-        right = theme === 'river' && i === 1
-      const front = theme === 'river' && j === 4,
-        back = theme === 'river' && j === 5
-      const a = x + (left - right) * 0.082,
-        b = z + (back - front) * 0.082
-      const w = left || right ? 2.65 : 2.82,
-        d = front || back ? 2.65 : 2.82
-      const shade = new T.Color(p.deck).multiplyScalar(0.84 + rnd() * 0.29)
-      top(shade, a, -0.075, b, w, 0.15, d)
-      for (const sx of [-1, 1])
-        for (const sz of [-1, 1]) {
-          const r = a + sx * (w / 2 - 0.184),
-            s = b + sz * (d / 2 - 0.184)
-          const hue = (i + j) % 3 === 0 ? secondary : accent
-          light(hue, r, 0.011, s, 0.168, 0.022, 0.043, (-sx * sz * PI) / 4)
-          glow(r, 0.023, s, hue, 0.44)
-        }
-      for (const s of [-1, 1]) metal(steel, a, -0.095, b + d * 0.5 * s, 0.84, 0.074, 0.085)
-    }
-    if (i === 6) continue
-    for (const across of [true, false]) {
-      const channel = theme === 'river' && (across ? i === 4 : i === 1)
-      const yaw = across ? 0 : PI / 2
-      const at = (t) => (across ? [t, x + 1.5] : [x + 1.5, t])
-      const [u, v] = at(0)
-      if (channel) {
-        // Split the secondary channel at the confluence to avoid coplanar
-        // water surfaces and duplicate specular glints at shallow angles.
-        if (across) water(p.water, u, -0.099, v, 21.1, 0.1, 0.49, yaw)
-        else
-          for (const sign of [-1, 1]) {
-            const len = 10.55 - sign * 4.5 - 0.245
-            water(p.water, u, -0.099, sign * (10.55 - len / 2), len, 0.1, 0.49, yaw)
-          }
-        light(accent, u, across ? -0.033 : -0.03, v, 21.08, 0.01, 0.04, yaw)
-        for (let j = -9; j <= 9; j += 3) {
-          const [a, b] = at(j)
-          metal(steel, a, 0.016, b, 0.68, 0.056, 0.75, yaw)
-          for (const d of [-1, 1]) {
-            const [c, f] = at(j + d * 0.28)
-            light(accent, c, 0.052, f, 0.027, 0.022, 0.72, yaw)
-          }
-        }
-      } else {
-        metal(steel, u, across ? -0.112 : -0.116, v, 21, 0.083, 0.067, yaw)
-        for (let j = -9; j <= 9; j += 3) {
-          const [a, b] = at(j)
-          light(accent, a, -0.064, b, 0.72, 0.021, 0.055, yaw)
-        }
-      }
-    }
-  }
-
   for (let side = 0; side < 4; side++) {
     const a = (side * PI) / 2
     const at = (x, z = 10.82) => [x * cos(a) + z * sin(a), z * cos(a) - x * sin(a)]
@@ -1233,14 +1144,7 @@ function countryside(group, theme, work, rnd) {
     }),
     2,
   )
-  const soil = work.use(floorMap(theme, p, rnd))
-  const floorMesh = new T.Mesh(
-    new T.PlaneGeometry(21, 21),
-    matte({ map: soil, bumpMap: soil, bumpScale: snow ? 0.041 : 0.094 }),
-  )
-  floorMesh.receiveShadow = true
-  floorMesh.rotation.x = -PI / 2
-  group.add(floorMesh)
+  work.base(floorMap(theme, p, rnd))
   ridge(group, theme, p, rockMap, rnd)
   const boulder = work.shape(
     gem,
@@ -1447,33 +1351,6 @@ function countryside(group, theme, work, rnd) {
       }
     }
   }
-  for (let i = 0; i < 7; i++)
-    for (let j = 0; j < 7; j++) {
-      for (let m = 0; m < 8; m++) {
-        const r = rnd() * 2.62 - 1.31,
-          s = rnd() < 0.5 ? -1.344 : 1.344
-        const x = i * 3 - 9 + (m % 2 ? r : s),
-          z = j * 3 - 9 + (m % 2 ? s : r)
-        if (river && (abs(x + 4.5) < 0.31 || abs(z - 4.5) < 0.31)) continue
-        if (snow || dune) {
-          leaf(snow ? '#dfebef' : p.rock, x, 0.006, z, 0.096, 0.027, 0.051, r)
-        } else {
-          for (let k = 0; k < 5; k++)
-            needle(
-              tint(sky ? pick(real.river.foliage) : pick(p.foliage)),
-              x + 0.041 * sin(k),
-              0.038,
-              z + 0.044 * cos(k),
-              0.032,
-              0.081 + rnd() * 0.089,
-              0.037,
-              k,
-              k * 0.25,
-            )
-          if (rnd() < 0.45) leaf(m % 3 ? cream : wheat, x, 0.107, z, 0.055, 0.037, 0.056)
-        }
-      }
-    }
   if (river) {
     water(p.water, 0, -2.05, 0, 25.1, 0.29, 25.1)
     // Brass-bound timber tray, shallow reed banks, lily pads and flowers.
@@ -1527,44 +1404,6 @@ function countryside(group, theme, work, rnd) {
         0.009,
         0.011 + rnd() * 0.026,
       )
-    }
-    for (const alongX of [true, false]) {
-      const at = (a, b) => (alongX ? [a, 4.5 + b] : [-4.5 + b, a])
-      const segment = (shape, c, a, b, y, w, h, d) => {
-        const [x, z] = at(a, b)
-        shape(c, x, y, z, w, h, d, alongX ? 0 : PI / 2)
-      }
-      if (alongX) segment(water, p.water, 0, 0, 0.001, 22.65, 0.018, 0.57)
-      else
-        for (const side of [-1, 1]) {
-          const len = 11.325 - 4.5 * side - 0.285
-          segment(water, p.water, side * (11.325 - len / 2), 0, 0.001, len, 0.018, 0.57)
-        }
-      for (let n = -28; n <= 28; n++) {
-        const t = n * 0.4
-        if (abs(t - (alongX ? -4.5 : 4.5)) < 0.45) continue
-        for (const s of [-1, 1]) {
-          segment(stone, tint('#c5bdaa'), t, s * 0.275, 0.038, 0.387, 0.083, 0.097)
-          if (n % 6 === 0) segment(log, wood, t, s * 0.244, 0.135, 0.054, 0.273, 0.06)
-        }
-        segment(foam, '#92cfc8', t, rnd() * 0.32 - 0.16, 0.016, 0.14 + rnd() * 0.14, 0.003, 0.011)
-      }
-      for (let t = -9; t <= 9; t += 6) {
-        for (let n = -3; n <= 3; n++)
-          segment(plank, tint(wood), t, n * 0.112, 0.121 - 0.013 * n * n, 0.77, 0.052, 0.102)
-        for (const s of [-1, 1]) {
-          segment(plank, wood, t + s * 0.338, 0, 0.246, 0.046, 0.046, 0.84)
-          for (const edge of [-1, 1])
-            segment(log, wood, t + s * 0.338, edge * 0.271, 0.154, 0.046, 0.33, 0.046)
-        }
-      }
-      for (const s of [-1, 1]) {
-        segment(stone, '#a29b89', s * 11.035, 0, -0.132, 0.51, 0.22, 0.66)
-        for (const dir of [-1, 1])
-          segment(stone, '#8d897e', s * 11.1, dir * 0.333, -0.354, 0.74, 0.68, 0.13)
-        for (let k = 0; k < 17; k++)
-          segment(leaf, cream, s * (11.61 + 0.35 * rnd()), rnd() - 0.5, -1.91, 0.3, rnd() * 0.34, 0.27)
-      }
     }
     // Quays and a covered ferry on the main channel.
     for (const t of [-8.4, 2.7, 7.4]) {

@@ -496,47 +496,95 @@ export function arrangeLink(value, linkName, focus) {
 // layouts evaluated by the same adjacency rules as a player's construction.
 const exhibitions = {
   river: [
-    '- archive store - wind - -',
-    '- mill yard farm stable - -',
-    'forge hall - - bath - house',
-    '- dock - - - - well',
-    'observatory tower - - tent - shop',
-    'beacon - shrine arena garden pavilion kiln',
-    '- gate - - - - -',
+    '- house - - - store -',
+    'kiln well - - - wind mill',
+    'shop pavilion garden - - farm archive',
+    '- tent - - stable bath yard',
+    'arena shrine - - - hall -',
+    '- - gate tower - dock -',
+    '- - - beacon observatory forge -',
   ],
   dune: [
-    '- arena dock tent - kiln -',
-    'hall - yard shop - forge -',
-    'archive - house - - wind -',
-    'observatory - pavilion - - mill -',
-    'beacon - garden - stable store -',
-    'tower - - bath well farm -',
-    '- gate - shrine - - -',
+    '- - garden bath farm - -',
+    '- pavilion shrine well stable store -',
+    'yard shop - - - mill forge',
+    'house tent - - - wind kiln',
+    'arena dock - - beacon tower -',
+    '- hall - archive - gate -',
+    '- - observatory - - - -',
   ],
   snow: [
-    '- kiln mill forge well store -',
-    '- - yard garden - - hall',
-    'shrine tower archive - - house farm',
-    'wind - - tent - bath -',
-    'dock - - shop - - -',
-    'gate observatory pavilion beacon stable arena -',
-    '- - - - - - -',
+    '- - gate archive - wind -',
+    '- observatory tent dock tower shrine -',
+    'beacon shop pavilion - - yard -',
+    'stable arena - - kiln - -',
+    '- - - forge well mill -',
+    '- bath farm store - garden -',
+    '- - house hall - - -',
   ],
   sky: [
-    '- hall gate tent shop garden -',
-    'archive tower - - - stable -',
-    'store house arena bath - kiln -',
-    'mill - - forge farm well -',
-    'yard - - wind - - -',
-    'beacon - dock pavilion - - -',
-    '- observatory shrine - - - -',
+    '- - stable garden farm - -',
+    'archive shop tower kiln bath well -',
+    'tent hall house arena - forge pavilion',
+    '- gate - - dock wind -',
+    '- - - observatory beacon - -',
+    '- - shrine yard - - -',
+    '- - - mill store - -',
   ],
+}
+
+// Front doors face the local quay, spring, rail approach or mountain path.
+// An unlisted facade keeps its default south-facing entrance.
+const orientations = {
+  river: {
+    well: 1,
+    tent: 1,
+    shop: 1,
+    house: 1,
+    shrine: 1,
+    hall: 3,
+    dock: 3,
+    yard: 3,
+    bath: 3,
+    gate: 1,
+    tower: 2,
+    farm: 3,
+  },
+  dune: {
+    pavilion: 1,
+    house: 1,
+    shop: 1,
+    tent: 1,
+    wind: 3,
+    mill: 3,
+    tower: 3,
+    archive: 2,
+    dock: 1,
+    kiln: 3,
+    gate: 3,
+  },
+  snow: { pavilion: 1, stable: 1, forge: 3, yard: 3, mill: 1, bath: 2, farm: 2, store: 1, observatory: 1 },
+  sky: {
+    gate: 1,
+    tent: 1,
+    shop: 1,
+    tower: 1,
+    dock: 3,
+    shrine: 3,
+    beacon: 1,
+    pavilion: 3,
+    house: 1,
+    yard: 2,
+    store: 1,
+  },
 }
 export function exhibitionPlan(town, style = 'storybook') {
   const buildings = []
   exhibitions[town.id].forEach((row, z) => {
     row.split(' ').forEach((form, x) => {
-      if (form !== '-') buildings.push({ id: town.id + '-' + form, x, z })
+      if (form === '-') return
+      const turn = orientations[town.id][form]
+      buildings.push({ id: town.id + '-' + form, x, z, ...(turn && { turn }) })
     })
   })
   return readPlan({ version: 1, theme: town.id, style, buildings })

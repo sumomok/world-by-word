@@ -177,7 +177,7 @@ function saved(t) {
     return readPlan(starter)
   }
 }
-function setTown(t) {
+function setTown(t, fullLook) {
   controller?.abort()
   controller = null
   resetAsk()
@@ -212,7 +212,7 @@ function setTown(t) {
   $('replace').checked = false
   feedback('')
   $('saveState').textContent = '本机保存'
-  openTab('catalog')
+  openTab('catalog', fullLook)
 }
 function commit(value, remember = true) {
   const next = readPlan(value, town.id)
@@ -293,7 +293,7 @@ function setMotion(on) {
   motor.setAttribute('aria-pressed', String(!!on))
   motor.querySelector('span').textContent = on ? '暂停' : '运转'
   motor.title = motor.disabled
-    ? '当前沙盘没有可动机构或联动街景'
+    ? '当前沙盘没有可动机构或行人'
     : on
       ? '暂停建筑和街景'
       : '运转建筑和街景'
@@ -357,12 +357,16 @@ $('locate').onclick = () => {
 }
 const themes = ['waves', 'sun', 'mountain-snow', 'cloud']
 towns.forEach((t, i) => {
-  const b = button(t.name, () => setTown(t))
+  const b = button(t.name, () => {
+    // Comparing districts keeps the full street plan and its preview finish
+    // without writing either into the saved game or the style preference.
+    setTown(t, preview?.exhibition && activeLook())
+  })
   b.dataset.id = t.id
   b.prepend(icon(themes[i]))
   $('themes').append(b)
 })
-function openTab(next) {
+function openTab(next, fullLook) {
   if (pinned) {
     pinned = null
     scene.home()
@@ -375,7 +379,8 @@ function openTab(next) {
     $(b.dataset.tab).hidden = !on
   }
   $('panel').scrollTop = 0
-  render()
+  if (fullLook) exhibit(fullLook)
+  else render()
 }
 for (const b of app.querySelectorAll('[data-tab]'))
   b.onclick = () => {
@@ -668,7 +673,7 @@ function render() {
     }
     root.replaceChildren(
       el('h2', '联动 ' + result.active.length + ' / ' + town.links.length),
-      button('预览全部 24 座建筑与 21 项联动', exhibit, 'primary'),
+      button('预览全部 24 座建筑与 21 项联动', () => exhibit(), 'primary'),
       el('p', '按主要收益筛选。「看街景」可慢放路边设施。「定位」同屏看参与建筑。'),
       legend,
       el('small', '相邻八格可连通，同一种效果只计一次。试排会保留已有建筑。'),
@@ -678,8 +683,8 @@ function render() {
   }
   icons()
 }
-function exhibit() {
-  const full = exhibitionPlan(town, activeLook())
+function exhibit(look = activeLook()) {
+  const full = exhibitionPlan(town, look)
   trace = false
   review(full, '全景预览', true)
 }
