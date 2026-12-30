@@ -17,6 +17,29 @@ const handlers = new Map([
   ['/api/layout', layoutTurn],
 ])
 const files = {
+  '/pass': 'sandbox/pass.html',
+  '/chentang.glb': 'models/chentang.glb',
+  '/hall': 'sandbox/hall.html',
+  '/reflector.js': 'node_modules/three/examples/jsm/objects/Reflector.js',
+  '/skill-engine/towns.js': 'skill-engine/towns.js',
+  '/skills/model-town/assets/street-dune.json': 'skills/model-town/assets/street-dune.json',
+  '/pass-plan.js': 'sandbox/pass-plan.js',
+  '/pass-kit.js': 'sandbox/pass-kit.js',
+  '/pass-land.js': 'sandbox/pass-land.js',
+  '/pass-landmarks.js': 'sandbox/pass-landmarks.js',
+  '/pass-city.js': 'sandbox/pass-city.js',
+  '/pass-life.js': 'sandbox/pass-life.js',
+  '/pass.js': 'sandbox/pass.js',
+  '/pass.css': 'sandbox/pass.css',
+  '/hall.js': 'sandbox/hall.js',
+  '/hall.css': 'sandbox/hall.css',
+  '/shared-building.js': 'sandbox/shared-building.js',
+  '/dune-hall.glb': 'skills/shared-building/assets/dune-hall.glb',
+  '/dune-hall.manifest.json': 'skills/shared-building/assets/dune-hall.manifest.json',
+  '/dune-hall.drawing.json': 'skills/shared-building/assets/dune-hall.drawing.json',
+  '/dune-hall.wanxiang.json': 'skills/shared-building/assets/dune-hall.wanxiang.json',
+  '/dune-hall.object.json.gz': 'skills/shared-building/assets/dune-hall.object.json.gz',
+
   '/': 'sandbox/index.html',
   '/street-river.json': 'skills/model-town/assets/street-river.json',
   '/street-dune.json': 'skills/model-town/assets/street-dune.json',
@@ -205,6 +228,13 @@ export function createServer({ ask } = {}) {
       const file = files[url]
       if (typeof file !== 'string') return res.writeHead(404).end()
       const data = await readFile(new URL(file, import.meta.url))
+      if (file.endsWith('.glb') || file.endsWith('.gz')) {
+        res.writeHead(200, {
+          'Content-Type': file.endsWith('.glb') ? 'model/gltf-binary' : 'application/gzip',
+          'Content-Length': data.length,
+        }).end(data)
+        return
+      }
       const type = file.endsWith('.json')
         ? 'application/json'
         : file.endsWith('.html')

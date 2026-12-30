@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>陈塘关 · 九湾入海 | 万言界</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/pass.css" />
+    <script type="importmap">
+      { "imports": { "three": "/three.js", "three/addons/objects/Reflector.js": "/reflector.js" } }
+    </script>
+    <script src="/icons.js"></script>
+  </head>
+  <body>
+    <canvas id="view" aria-label="陈塘关三维全景，可拖动转向，滚轮缩放，右键平移"></canvas>
+    <div id="loading" role="status">铺开九湾河的山水…</div>
+    <header class="hud">
+      <div id="identity">
+        <a class="seal" href="/town?style=real&all=1#river" title="返回江南水乡">四境<br />营造</a>
+        <div>
+          <h1>陈塘关</h1>
+          <small id="caption">山海长卷 · 九湾入海</small>
+        </div>
+      </div>
+      <div class="utilities glass">
+        <a href="/hall" class="link" title="切换到赤沙议价厅" aria-label="赤沙议价厅"
+          ><i data-lucide="box"></i><span>议价厅</span></a
+        >
+        <button id="light" title="切换日照与暮色" aria-label="暮色" aria-pressed="false">
+          <i data-lucide="sun-medium"></i><span>日照</span>
+        </button>
+        <button id="play" title="暂停水波和船只" aria-label="暂停"><i data-lucide="pause"></i></button>
+        <a
+          class="getModel"
+          href="/chentang.glb"
+          download
+          title="下载平潮场景 GLB（Draco 压缩）"
+          aria-label="下载陈塘关模型"
+          ><i data-lucide="download"></i
+        ></a>
+        <button id="save" title="保存高清全景 PNG" aria-label="拍照">
+          <i data-lucide="camera"></i>
+        </button>
+        <button id="clear" title="隐藏界面（H）" aria-label="隐藏界面">
+          <i data-lucide="scan"></i>
+        </button>
+      </div>
+    </header>
+    <button id="restore" class="glass" title="显示界面（H）"><i data-lucide="scan"></i></button>
+    <div class="hud" id="right">
+      <div class="zoom glass">
+        <button id="plus" aria-label="放大"><i data-lucide="plus"></i></button>
+        <button id="minus" aria-label="缩小"><i data-lucide="minus"></i></button>
+      </div>
+    </div>
+    <footer class="hud">
+      <div class="left">
+        <div id="hint">拖动环视　·　滚轮推拉　·　右键平移</div>
+        <nav id="scenes" class="glass" aria-label="游览视角"></nav>
+      </div>
+      <section class="tide glass">
+        <label for="level"><i data-lucide="waves"></i> 潮位预览</label>
+        <input
+          type="range"
+          id="level"
+          min="0"
+          max="360"
+          step="1"
+          value="0"
+          title="静态水位剖面，未模拟水流"
+        />
+        <output id="depth" for="level">平潮</output>
+        <button id="reset" title="恢复平潮" aria-label="恢复平潮">
+          <i data-lucide="rotate-ccw"></i>
+        </button>
+      </section>
+    </footer>
+    <script type="module" src="/pass.js"></script>
+  </body>
+</html>

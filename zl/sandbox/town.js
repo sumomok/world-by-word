@@ -255,6 +255,12 @@ function options() {
       $('dialog').close()
       exhibit()
     }),
+    ...(source.offline
+      ? []
+      : [
+          button('游览陈塘关 · 九湾入海', () => location.assign('/pass')),
+          button('赤沙议价厅 · 构件展厅', () => location.assign('/hall')),
+        ]),
     action('恢复示范聚落', town.starter),
     action('清空地块，自由建造', []),
   )

@@ -2,7 +2,7 @@
   "name": "wbw-skill-sandbox",
   "private": true,
   "type": "module",
-  "version": "0.82.0",
+  "version": "0.83.0",
   "engines": {
     "node": ">=22"
   },
@@ -10,6 +10,7 @@
     "start": "node server.js",
     "skill": "node skills/build-model-town.mjs",
     "gallery": "node gallery/build.mjs",
+    "building": "node skills/shared-building/scripts/build.mjs",
     "test": "node --test tests/*.test.js"
   },
   "dependencies": {

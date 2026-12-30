@@ -1,0 +1,1966 @@
+{
+  "schema": "wbw.shared-building",
+  "version": 1,
+  "id": "dune-hall",
+  "label": "赤沙议价厅",
+  "parts": [
+    {
+      "id": "plinth",
+      "role": "base",
+      "label": "双层砂岩台基",
+      "pieces": [
+        [
+          "box",
+          "#AA5834",
+          0,
+          0,
+          -7,
+          244,
+          13,
+          212,
+          "stone"
+        ],
+        [
+          "box",
+          "#FAD092",
+          0,
+          13,
+          -7,
+          237,
+          7,
+          210,
+          "stone"
+        ]
+      ]
+    },
+    {
+      "id": "front-steps",
+      "role": "base",
+      "label": "正门踏步",
+      "pieces": [
+        [
+          "stairs",
+          "#CC804A",
+          0,
+          0,
+          112,
+          101,
+          20,
+          36,
+          "stone"
+        ]
+      ]
+    },
+    {
+      "id": "rear-steps",
+      "role": "base",
+      "label": "后门门阶",
+      "pieces": [
+        [
+          "box",
+          "#ECBA82",
+          0,
+          0,
+          -117,
+          62,
+          20,
+          24,
+          "stone"
+        ]
+      ]
+    },
+    {
+      "id": "portal",
+      "role": "door",
+      "label": "正门 · 孔雀蓝镶板",
+      "pieces": [
+        [
+          "door",
+          "#174E65",
+          0,
+          20,
+          34,
+          44,
+          79,
+          10,
+          "wood"
+        ]
+      ]
+    },
+    {
+      "id": "rear-door",
+      "role": "door",
+      "label": "后门 · 胡桃木镶板",
+      "pieces": [
+        [
+          "door",
+          "#8E5836",
+          0,
+          20,
+          -109,
+          42,
+          77,
+          10,
+          "wood",
+          180
+        ]
+      ]
+    },
+    {
+      "id": "arcade",
+      "role": "beam",
+      "label": "前廊",
+      "pieces": [
+        [
+          "arcade",
+          "#E9B878",
+          0,
+          20,
+          82,
+          218,
+          116,
+          24,
+          "stone"
+        ]
+      ],
+      "cut": "bays"
+    },
+    {
+      "id": "cupola",
+      "role": "roof",
+      "label": "青釉肋拱穹顶",
+      "pieces": [
+        [
+          "ribDome",
+          "#1B7671",
+          -19,
+          226,
+          -4,
+          133,
+          87,
+          133,
+          "ceramic"
+        ]
+      ],
+      "cut": "quarters"
+    },
+    {
+      "id": "finial",
+      "role": "roof",
+      "label": "穹顶金刹",
+      "pieces": [
+        [
+          "pillar",
+          "#D39847",
+          -19,
+          310,
+          -4,
+          12,
+          16,
+          12,
+          "metal"
+        ],
+        [
+          "cone",
+          "#F0B049",
+          -19,
+          326,
+          -4,
+          17,
+          29,
+          17,
+          "metal"
+        ]
+      ]
+    },
+    {
+      "id": "baldachin",
+      "role": "detail",
+      "label": "二层绛红遮篷",
+      "pieces": [
+        [
+          "awning",
+          "#9E3328",
+          -19,
+          192,
+          76,
+          114,
+          24,
+          33,
+          "fabric"
+        ]
+      ]
+    },
+    {
+      "id": "upper-front",
+      "role": "window",
+      "label": "二层菱格长窗",
+      "pieces": [
+        [
+          "box",
+          "#437370",
+          -19,
+          166,
+          62,
+          86,
+          24,
+          6,
+          "window"
+        ],
+        [
+          "lattice",
+          "#84442B",
+          -19,
+          163,
+          67,
+          92,
+          30,
+          6,
+          "wood"
+        ]
+      ]
+    },
+    {
+      "id": "upper-back",
+      "role": "window",
+      "label": "二层北格窗",
+      "pieces": [
+        [
+          "lattice",
+          "#174E65",
+          -19,
+          169,
+          -72,
+          66,
+          34,
+          8,
+          "paint",
+          180
+        ]
+      ]
+    },
+    {
+      "id": "cistern",
+      "role": "detail",
+      "label": "屋面蓄水罐",
+      "pieces": [
+        [
+          "tank",
+          "#2A8985",
+          79,
+          158,
+          -65,
+          51,
+          78,
+          59,
+          "metal"
+        ]
+      ]
+    },
+    {
+      "id": "vent",
+      "role": "detail",
+      "label": "屋面风井",
+      "pieces": [
+        [
+          "vent",
+          "#D38954",
+          79,
+          158,
+          19,
+          50,
+          42,
+          63,
+          "stone"
+        ]
+      ]
+    },
+    {
+      "id": "door-lintel",
+      "role": "beam",
+      "label": "正门过梁",
+      "pieces": [
+        [
+          "box",
+          "#E4AD6D",
+          0,
+          98,
+          24,
+          44,
+          38,
+          12,
+          "plaster"
+        ],
+        [
+          "box",
+          "#874A2A",
+          0,
+          99,
+          31,
+          52,
+          7,
+          5,
+          "wood"
+        ]
+      ]
+    },
+    {
+      "id": "rear-lintel",
+      "role": "beam",
+      "label": "后门过梁",
+      "pieces": [
+        [
+          "box",
+          "#E4AD6D",
+          0,
+          96,
+          -100,
+          40,
+          40,
+          12,
+          "plaster"
+        ],
+        [
+          "box",
+          "#874A2A",
+          0,
+          97,
+          -106,
+          48,
+          6,
+          5,
+          "wood"
+        ]
+      ]
+    },
+    {
+      "id": "clerestory-sill",
+      "role": "wall",
+      "label": "上厅前窗槛",
+      "pieces": [
+        [
+          "box",
+          "#CC804A",
+          -19,
+          158,
+          56,
+          82,
+          9,
+          10,
+          "plaster"
+        ]
+      ]
+    },
+    {
+      "id": "clerestory-head",
+      "role": "wall",
+      "label": "上厅前窗楣",
+      "pieces": [
+        [
+          "box",
+          "#CC804A",
+          -19,
+          189,
+          56,
+          82,
+          31,
+          10,
+          "plaster"
+        ]
+      ]
+    },
+    {
+      "id": "north-sill",
+      "role": "wall",
+      "label": "上厅北窗槛",
+      "pieces": [
+        [
+          "box",
+          "#CC804A",
+          -19,
+          158,
+          -64,
+          62,
+          12,
+          10,
+          "plaster"
+        ]
+      ]
+    },
+    {
+      "id": "north-head",
+      "role": "wall",
+      "label": "上厅北窗楣",
+      "pieces": [
+        [
+          "box",
+          "#CC804A",
+          -19,
+          202,
+          -64,
+          62,
+          18,
+          10,
+          "plaster"
+        ]
+      ]
+    },
+    {
+      "id": "west-front-light",
+      "role": "window",
+      "label": "西廊格窗",
+      "pieces": [
+        [
+          "box",
+          "#517E88",
+          -64,
+          43,
+          31,
+          44,
+          49,
+          6,
+          "window"
+        ],
+        [
+          "lattice",
+          "#8E4026",
+          -64,
+          40,
+          36,
+          50,
+          55,
+          6,
+          "wood"
+        ]
+      ]
+    },
+    {
+      "id": "west-side-shutter",
+      "role": "window",
+      "label": "西侧百叶",
+      "pieces": [
+        [
+          "shutter",
+          "#1B7671",
+          -112,
+          46,
+          -42,
+          57,
+          54,
+          9,
+          "paint",
+          -90
+        ]
+      ]
+    },
+    {
+      "id": "west-rear-shutter",
+      "role": "window",
+      "label": "西后百叶",
+      "pieces": [
+        [
+          "shutter",
+          "#1B7671",
+          -65,
+          48,
+          -109,
+          47,
+          51,
+          9,
+          "paint",
+          180
+        ]
+      ]
+    },
+    {
+      "id": "west-parapet",
+      "role": "wall",
+      "label": "西露台矮墙",
+      "pieces": [
+        [
+          "box",
+          "#AD6042",
+          -104,
+          158,
+          18,
+          13,
+          14,
+          156,
+          "stone"
+        ]
+      ]
+    },
+    {
+      "id": "west-beacon",
+      "role": "column",
+      "label": "西角灯柱",
+      "pieces": [
+        [
+          "pillar",
+          "#EFAB51",
+          -101,
+          158,
+          82,
+          24,
+          65,
+          24,
+          "stone"
+        ]
+      ]
+    },
+    {
+      "id": "west-beacon-cap",
+      "role": "roof",
+      "label": "西角灯釉顶",
+      "pieces": [
+        [
+          "pillar",
+          "#FFAE49",
+          -101,
+          223,
+          82,
+          20,
+          18,
+          20,
+          "glow"
+        ],
+        [
+          "dome",
+          "#1B7671",
+          -101,
+          241,
+          82,
+          20,
+          17,
+          20,
+          "ceramic"
+        ]
+      ]
+    },
+    {
+      "id": "west-lantern",
+      "role": "detail",
+      "label": "西廊吊灯",
+      "pieces": [
+        [
+          "pillar",
+          "#D39847",
+          -32,
+          99,
+          58,
+          5,
+          37,
+          5,
+          "metal"
+        ],
+        [
+          "pillar",
+          "#FFB749",
+          -32,
+          83,
+          58,
+          10,
+          16,
+          10,
+          "glow"
+        ]
+      ]
+    },
+    {
+      "id": "west-rail",
+      "role": "detail",
+      "label": "西廊栏杆",
+      "pieces": [
+        [
+          "railing",
+          "#1B7671",
+          -67,
+          20,
+          93,
+          55,
+          31,
+          9,
+          "paint"
+        ]
+      ]
+    },
+    {
+      "id": "west-upper-light",
+      "role": "window",
+      "label": "西侧高窗",
+      "pieces": [
+        [
+          "lattice",
+          "#174E65",
+          -85,
+          169,
+          -4,
+          68,
+          34,
+          8,
+          "paint",
+          -90
+        ]
+      ]
+    },
+    {
+      "id": "west-front-jamb",
+      "role": "wall",
+      "label": "西正门侧墙",
+      "pieces": [
+        [
+          "box",
+          "#E4AD6D",
+          -32,
+          20,
+          24,
+          20,
+          116,
+          12,
+          "plaster"
+        ]
+      ]
+    },
+    {
+      "id": "west-front-sill",
+      "role": "wall",
+      "label": "西前窗下墙",
+      "pieces": [
+        [
+          "box",
+          "#E4AD6D",
+          -64,
+          20,
+          24,
+          44,
+          24,
+          12,
+          "plaster"
+        ]
+      ]
+    },
+    {
+      "id": "west-front-head",
+      "role": "wall",
+      "label": "西前窗上墙",
+      "pieces": [
+        [
+          "box",
+          "#E4AD6D",
+          -64,
+          91,
+          24,
+          44,
+          45,
+          12,
+          "plaster"
+        ]
+      ]
+    },
+    {
+      "id": "west-front-pier",
+      "role": "wall",
+      "label": "西廊角墙",
+      "pieces": [
+        [
+          "box",
+          "#E4AD6D",
+          -91,
+          20,
+          24,
+          10,
+          116,
+          12,
+          "plaster"
+        ]
+      ]
+    },
+    {
+      "id": "west-back-jamb",
+      "role": "wall",
+      "label": "西后门侧墙",
+      "pieces": [
+        [
+          "box",
+          "#E4AD6D",
+          -32,
+          20,
+          -100,
+          24,
+          116,
+          12,
+          "plaster"
+        ]
+      ]
+    },
+    {
+      "id": "west-back-sill",
+      "role": "wall",
+      "label": "西后窗下墙",
+      "pieces": [
+        [
+          "box",
+          "#E4AD6D",
+          -65,
+          20,
+          -100,
+          42,
+          30,
+          12,
+          "plaster"
+        ]
+      ]
+    },
+    {
+      "id": "west-back-head",
+      "role": "wall",
+      "label": "西后窗上墙",
+      "pieces": [
+        [
+          "box",
+          "#E4AD6D",
+          -65,
+          97,
+          -100,
+          42,
+          39,
+          12,
+          "plaster"
+        ]
+      ]
+    },
+    {
+      "id": "west-back-pier",
+      "role": "wall",
+      "label": "西后角墙",
+      "pieces": [
+        [
+          "box",
+          "#E4AD6D",
+          -91,
+          20,
+          -100,
+          10,
+          116,
+          12,
+          "plaster"
+        ]
+      ]
+    },
+    {
+      "id": "west-wing-sill",
+      "role": "wall",
+      "label": "西百叶槛墙",
+      "pieces": [
+        [
+          "box",
+          "#CC804A",
+          -103,
+          20,
+          -42,
+          14,
+          28,
+          52,
+          "stone"
+        ]
+      ]
+    },
+    {
+      "id": "west-wing-head",
+      "role": "wall",
+      "label": "西百叶顶墙",
+      "pieces": [
+        [
+          "box",
+          "#CC804A",
+          -103,
+          98,
+          -42,
+          14,
+          38,
+          52,
+          "stone"
+        ]
+      ]
+    },
+    {
+      "id": "west-wing-front",
+      "role": "wall",
+      "label": "西廊前侧墙",
+      "pieces": [
+        [
+          "box",
+          "#CC804A",
+          -103,
+          20,
+          27,
+          14,
+          116,
+          86,
+          "stone"
+        ]
+      ]
+    },
+    {
+      "id": "west-wing-back",
+      "role": "wall",
+      "label": "西廊后侧墙",
+      "pieces": [
+        [
+          "box",
+          "#CC804A",
+          -103,
+          20,
+          -87,
+          14,
+          116,
+          38,
+          "stone"
+        ]
+      ]
+    },
+    {
+      "id": "west-high-sill",
+      "role": "wall",
+      "label": "西高窗下墙",
+      "pieces": [
+        [
+          "box",
+          "#CC804A",
+          -77,
+          158,
+          -4,
+          10,
+          12,
+          66,
+          "plaster"
+        ]
+      ]
+    },
+    {
+      "id": "west-high-head",
+      "role": "wall",
+      "label": "西高窗上墙",
+      "pieces": [
+        [
+          "box",
+          "#CC804A",
+          -77,
+          202,
+          -4,
+          10,
+          18,
+          66,
+          "plaster"
+        ]
+      ]
+    },
+    {
+      "id": "west-high-front",
+      "role": "wall",
+      "label": "西上厅前角墙",
+      "pieces": [
+        [
+          "box",
+          "#CC804A",
+          -77,
+          158,
+          45,
+          10,
+          62,
+          32,
+          "plaster"
+        ],
+        [
+          "box",
+          "#CC804A",
+          -66,
+          158,
+          56,
+          12,
+          62,
+          10,
+          "plaster"
+        ]
+      ]
+    },
+    {
+      "id": "west-high-back",
+      "role": "wall",
+      "label": "西上厅后角墙",
+      "pieces": [
+        [
+          "box",
+          "#CC804A",
+          -77,
+          158,
+          -53,
+          10,
+          62,
+          32,
+          "plaster"
+        ],
+        [
+          "box",
+          "#CC804A",
+          -61,
+          158,
+          -64,
+          22,
+          62,
+          10,
+          "plaster"
+        ]
+      ]
+    },
+    {
+      "id": "west-terrace",
+      "role": "roof",
+      "label": "西翼露台",
+      "pieces": [
+        [
+          "box",
+          "#AF6137",
+          -88,
+          136,
+          -6,
+          58,
+          9,
+          213,
+          "stone"
+        ],
+        [
+          "box",
+          "#1B7671",
+          -89,
+          145,
+          -6,
+          61,
+          7,
+          219,
+          "ceramic"
+        ],
+        [
+          "box",
+          "#F5C580",
+          -87,
+          152,
+          -6,
+          58,
+          6,
+          212,
+          "stone"
+        ]
+      ]
+    },
+    {
+      "id": "west-cornice",
+      "role": "beam",
+      "label": "西侧铜檐",
+      "pieces": [
+        [
+          "box",
+          "#D39847",
+          -77,
+          220,
+          -4,
+          17,
+          6,
+          137,
+          "metal"
+        ]
+      ]
+    },
+    {
+      "id": "west-joist",
+      "role": "beam",
+      "label": "西侧承檩",
+      "pieces": [
+        [
+          "box",
+          "#874A2A",
+          -66,
+          123,
+          -38,
+          10,
+          13,
+          116,
+          "wood"
+        ]
+      ]
+    },
+    {
+      "id": "west-post",
+      "role": "column",
+      "label": "西厅内木柱",
+      "pieces": [
+        [
+          "box",
+          "#874A2A",
+          -66,
+          20,
+          -20,
+          10,
+          103,
+          10,
+          "wood"
+        ],
+        [
+          "box",
+          "#D99946",
+          -66,
+          26,
+          -20,
+          12,
+          4,
+          12,
+          "metal"
+        ],
+        [
+          "box",
+          "#D99946",
+          -66,
+          115,
+          -20,
+          12,
+          5,
+          12,
+          "metal"
+        ]
+      ]
+    },
+    {
+      "id": "west-bench",
+      "role": "detail",
+      "label": "西席木凳",
+      "pieces": [
+        [
+          "box",
+          "#874A2A",
+          -73,
+          42,
+          -45,
+          19,
+          5,
+          62,
+          "wood"
+        ],
+        [
+          "box",
+          "#874A2A",
+          -73,
+          20,
+          -68,
+          15,
+          22,
+          5,
+          "wood"
+        ],
+        [
+          "box",
+          "#874A2A",
+          -73,
+          20,
+          -22,
+          15,
+          22,
+          5,
+          "wood"
+        ]
+      ]
+    },
+    {
+      "id": "east-front-light",
+      "role": "window",
+      "label": "东廊格窗",
+      "pieces": [
+        [
+          "box",
+          "#517E88",
+          64,
+          43,
+          31,
+          44,
+          49,
+          6,
+          "window"
+        ],
+        [
+          "lattice",
+          "#8E4026",
+          64,
+          40,
+          36,
+          50,
+          55,
+          6,
+          "wood"
+        ]
+      ]
+    },
+    {
+      "id": "east-side-shutter",
+      "role": "window",
+      "label": "东侧百叶",
+      "pieces": [
+        [
+          "shutter",
+          "#1B7671",
+          112,
+          46,
+          -42,
+          57,
+          54,
+          9,
+          "paint",
+          90
+        ]
+      ]
+    },
+    {
+      "id": "east-rear-shutter",
+      "role": "window",
+      "label": "东后百叶",
+      "pieces": [
+        [
+          "shutter",
+          "#1B7671",
+          65,
+          48,
+          -109,
+          47,
+          51,
+          9,
+          "paint",
+          180
+        ]
+      ]
+    },
+    {
+      "id": "east-parapet",
+      "role": "wall",
+      "label": "东露台矮墙",
+      "pieces": [
+        [
+          "box",
+          "#AD6042",
+          104,
+          158,
+          18,
+          13,
+          14,
+          156,
+          "stone"
+        ]
+      ]
+    },
+    {
+      "id": "east-beacon",
+      "role": "column",
+      "label": "东角灯柱",
+      "pieces": [
+        [
+          "pillar",
+          "#EFAB51",
+          101,
+          158,
+          82,
+          24,
+          65,
+          24,
+          "stone"
+        ]
+      ]
+    },
+    {
+      "id": "east-beacon-cap",
+      "role": "roof",
+      "label": "东角灯釉顶",
+      "pieces": [
+        [
+          "pillar",
+          "#FFAE49",
+          101,
+          223,
+          82,
+          20,
+          18,
+          20,
+          "glow"
+        ],
+        [
+          "dome",
+          "#1B7671",
+          101,
+          241,
+          82,
+          20,
+          17,
+          20,
+          "ceramic"
+        ]
+      ]
+    },
+    {
+      "id": "east-lantern",
+      "role": "detail",
+      "label": "东廊吊灯",
+      "pieces": [
+        [
+          "pillar",
+          "#D39847",
+          32,
+          99,
+          58,
+          5,
+          37,
+          5,
+          "metal"
+        ],
+        [
+          "pillar",
+          "#FFB749",
+          32,
+          83,
+          58,
+          10,
+          16,
+          10,
+          "glow"
+        ]
+      ]
+    },
+    {
+      "id": "east-rail",
+      "role": "detail",
+      "label": "东廊栏杆",
+      "pieces": [
+        [
+          "railing",
+          "#1B7671",
+          67,
+          20,
+          93,
+          55,
+          31,
+          9,
+          "paint"
+        ]
+      ]
+    },
+    {
+      "id": "east-upper-light",
+      "role": "window",
+      "label": "东侧高窗",
+      "pieces": [
+        [
+          "lattice",
+          "#174E65",
+          47,
+          169,
+          -4,
+          68,
+          34,
+          8,
+          "paint",
+          90
+        ]
+      ]
+    },
+    {
+      "id": "east-front-jamb",
+      "role": "wall",
+      "label": "东正门侧墙",
+      "pieces": [
+        [
+          "box",
+          "#E4AD6D",
+          32,
+          20,
+          24,
+          20,
+          116,
+          12,
+          "plaster"
+        ]
+      ]
+    },
+    {
+      "id": "east-front-sill",
+      "role": "wall",
+      "label": "东前窗下墙",
+      "pieces": [
+        [
+          "box",
+          "#E4AD6D",
+          64,
+          20,
+          24,
+          44,
+          24,
+          12,
+          "plaster"
+        ]
+      ]
+    },
+    {
+      "id": "east-front-head",
+      "role": "wall",
+      "label": "东前窗上墙",
+      "pieces": [
+        [
+          "box",
+          "#E4AD6D",
+          64,
+          91,
+          24,
+          44,
+          45,
+          12,
+          "plaster"
+        ]
+      ]
+    },
+    {
+      "id": "east-front-pier",
+      "role": "wall",
+      "label": "东廊角墙",
+      "pieces": [
+        [
+          "box",
+          "#E4AD6D",
+          91,
+          20,
+          24,
+          10,
+          116,
+          12,
+          "plaster"
+        ]
+      ]
+    },
+    {
+      "id": "east-back-jamb",
+      "role": "wall",
+      "label": "东后门侧墙",
+      "pieces": [
+        [
+          "box",
+          "#E4AD6D",
+          32,
+          20,
+          -100,
+          24,
+          116,
+          12,
+          "plaster"
+        ]
+      ]
+    },
+    {
+      "id": "east-back-sill",
+      "role": "wall",
+      "label": "东后窗下墙",
+      "pieces": [
+        [
+          "box",
+          "#E4AD6D",
+          65,
+          20,
+          -100,
+          42,
+          30,
+          12,
+          "plaster"
+        ]
+      ]
+    },
+    {
+      "id": "east-back-head",
+      "role": "wall",
+      "label": "东后窗上墙",
+      "pieces": [
+        [
+          "box",
+          "#E4AD6D",
+          65,
+          97,
+          -100,
+          42,
+          39,
+          12,
+          "plaster"
+        ]
+      ]
+    },
+    {
+      "id": "east-back-pier",
+      "role": "wall",
+      "label": "东后角墙",
+      "pieces": [
+        [
+          "box",
+          "#E4AD6D",
+          91,
+          20,
+          -100,
+          10,
+          116,
+          12,
+          "plaster"
+        ]
+      ]
+    },
+    {
+      "id": "east-wing-sill",
+      "role": "wall",
+      "label": "东百叶槛墙",
+      "pieces": [
+        [
+          "box",
+          "#CC804A",
+          103,
+          20,
+          -42,
+          14,
+          28,
+          52,
+          "stone"
+        ]
+      ]
+    },
+    {
+      "id": "east-wing-head",
+      "role": "wall",
+      "label": "东百叶顶墙",
+      "pieces": [
+        [
+          "box",
+          "#CC804A",
+          103,
+          98,
+          -42,
+          14,
+          38,
+          52,
+          "stone"
+        ]
+      ]
+    },
+    {
+      "id": "east-wing-front",
+      "role": "wall",
+      "label": "东廊前侧墙",
+      "pieces": [
+        [
+          "box",
+          "#CC804A",
+          103,
+          20,
+          27,
+          14,
+          116,
+          86,
+          "stone"
+        ]
+      ]
+    },
+    {
+      "id": "east-wing-back",
+      "role": "wall",
+      "label": "东廊后侧墙",
+      "pieces": [
+        [
+          "box",
+          "#CC804A",
+          103,
+          20,
+          -87,
+          14,
+          116,
+          38,
+          "stone"
+        ]
+      ]
+    },
+    {
+      "id": "east-high-sill",
+      "role": "wall",
+      "label": "东高窗下墙",
+      "pieces": [
+        [
+          "box",
+          "#CC804A",
+          39,
+          158,
+          -4,
+          10,
+          12,
+          66,
+          "plaster"
+        ]
+      ]
+    },
+    {
+      "id": "east-high-head",
+      "role": "wall",
+      "label": "东高窗上墙",
+      "pieces": [
+        [
+          "box",
+          "#CC804A",
+          39,
+          202,
+          -4,
+          10,
+          18,
+          66,
+          "plaster"
+        ]
+      ]
+    },
+    {
+      "id": "east-high-front",
+      "role": "wall",
+      "label": "东上厅前角墙",
+      "pieces": [
+        [
+          "box",
+          "#CC804A",
+          39,
+          158,
+          45,
+          10,
+          62,
+          32,
+          "plaster"
+        ],
+        [
+          "box",
+          "#CC804A",
+          28,
+          158,
+          56,
+          12,
+          62,
+          10,
+          "plaster"
+        ]
+      ]
+    },
+    {
+      "id": "east-high-back",
+      "role": "wall",
+      "label": "东上厅后角墙",
+      "pieces": [
+        [
+          "box",
+          "#CC804A",
+          39,
+          158,
+          -53,
+          10,
+          62,
+          32,
+          "plaster"
+        ],
+        [
+          "box",
+          "#CC804A",
+          23,
+          158,
+          -64,
+          22,
+          62,
+          10,
+          "plaster"
+        ]
+      ]
+    },
+    {
+      "id": "east-terrace",
+      "role": "roof",
+      "label": "东翼露台",
+      "pieces": [
+        [
+          "box",
+          "#AF6137",
+          88,
+          136,
+          -6,
+          58,
+          9,
+          213,
+          "stone"
+        ],
+        [
+          "box",
+          "#1B7671",
+          89,
+          145,
+          -6,
+          61,
+          7,
+          219,
+          "ceramic"
+        ],
+        [
+          "box",
+          "#F5C580",
+          87,
+          152,
+          -6,
+          58,
+          6,
+          212,
+          "stone"
+        ]
+      ]
+    },
+    {
+      "id": "east-cornice",
+      "role": "beam",
+      "label": "东侧铜檐",
+      "pieces": [
+        [
+          "box",
+          "#D39847",
+          39,
+          220,
+          -4,
+          17,
+          6,
+          137,
+          "metal"
+        ]
+      ]
+    },
+    {
+      "id": "east-joist",
+      "role": "beam",
+      "label": "东侧承檩",
+      "pieces": [
+        [
+          "box",
+          "#874A2A",
+          66,
+          123,
+          -38,
+          10,
+          13,
+          116,
+          "wood"
+        ]
+      ]
+    },
+    {
+      "id": "east-post",
+      "role": "column",
+      "label": "东厅内木柱",
+      "pieces": [
+        [
+          "box",
+          "#874A2A",
+          66,
+          20,
+          -20,
+          10,
+          103,
+          10,
+          "wood"
+        ],
+        [
+          "box",
+          "#D99946",
+          66,
+          26,
+          -20,
+          12,
+          4,
+          12,
+          "metal"
+        ],
+        [
+          "box",
+          "#D99946",
+          66,
+          115,
+          -20,
+          12,
+          5,
+          12,
+          "metal"
+        ]
+      ]
+    },
+    {
+      "id": "east-bench",
+      "role": "detail",
+      "label": "东席木凳",
+      "pieces": [
+        [
+          "box",
+          "#874A2A",
+          73,
+          42,
+          -45,
+          19,
+          5,
+          62,
+          "wood"
+        ],
+        [
+          "box",
+          "#874A2A",
+          73,
+          20,
+          -68,
+          15,
+          22,
+          5,
+          "wood"
+        ],
+        [
+          "box",
+          "#874A2A",
+          73,
+          20,
+          -22,
+          15,
+          22,
+          5,
+          "wood"
+        ]
+      ]
+    },
+    {
+      "id": "terrace-center",
+      "role": "roof",
+      "label": "厅顶楼板",
+      "pieces": [
+        [
+          "box",
+          "#AF6137",
+          0,
+          136,
+          -6,
+          118,
+          9,
+          213,
+          "stone"
+        ],
+        [
+          "box",
+          "#1B7671",
+          0,
+          145,
+          -6,
+          117,
+          7,
+          219,
+          "ceramic"
+        ],
+        [
+          "box",
+          "#F5C580",
+          0,
+          152,
+          -6,
+          116,
+          6,
+          212,
+          "stone"
+        ]
+      ]
+    },
+    {
+      "id": "south-cornice",
+      "role": "beam",
+      "label": "南侧铜檐",
+      "pieces": [
+        [
+          "box",
+          "#D39847",
+          -19,
+          220,
+          56,
+          99,
+          6,
+          17,
+          "metal"
+        ]
+      ]
+    },
+    {
+      "id": "south-tie",
+      "role": "beam",
+      "label": "南跨木横梁",
+      "pieces": [
+        [
+          "box",
+          "#874A2A",
+          0,
+          124,
+          7,
+          122,
+          12,
+          10,
+          "wood"
+        ]
+      ]
+    },
+    {
+      "id": "north-cornice",
+      "role": "beam",
+      "label": "北侧铜檐",
+      "pieces": [
+        [
+          "box",
+          "#D39847",
+          -19,
+          220,
+          -64,
+          99,
+          6,
+          17,
+          "metal"
+        ]
+      ]
+    },
+    {
+      "id": "north-tie",
+      "role": "beam",
+      "label": "北跨木横梁",
+      "pieces": [
+        [
+          "box",
+          "#874A2A",
+          0,
+          124,
+          -83,
+          122,
+          12,
+          10,
+          "wood"
+        ]
+      ]
+    },
+    {
+      "id": "exchange-table",
+      "role": "detail",
+      "label": "秤案",
+      "pieces": [
+        [
+          "box",
+          "#874A2A",
+          0,
+          51,
+          -46,
+          76,
+          6,
+          32,
+          "wood"
+        ],
+        [
+          "box",
+          "#874A2A",
+          -30,
+          20,
+          -46,
+          6,
+          31,
+          28,
+          "wood"
+        ],
+        [
+          "box",
+          "#874A2A",
+          30,
+          20,
+          -46,
+          6,
+          31,
+          28,
+          "wood"
+        ],
+        [
+          "box",
+          "#9E3328",
+          0,
+          57,
+          -46,
+          31,
+          1,
+          32,
+          "fabric"
+        ],
+        [
+          "box",
+          "#D99946",
+          0,
+          58,
+          -46,
+          5,
+          28,
+          5,
+          "metal"
+        ],
+        [
+          "box",
+          "#D99946",
+          0,
+          86,
+          -46,
+          47,
+          3,
+          4,
+          "metal"
+        ],
+        [
+          "box",
+          "#D99946",
+          -20,
+          70,
+          -46,
+          1,
+          16,
+          1,
+          "metal"
+        ],
+        [
+          "pillar",
+          "#D99946",
+          -20,
+          68,
+          -46,
+          13,
+          2,
+          13,
+          "metal"
+        ],
+        [
+          "box",
+          "#D99946",
+          20,
+          70,
+          -46,
+          1,
+          16,
+          1,
+          "metal"
+        ],
+        [
+          "pillar",
+          "#D99946",
+          20,
+          68,
+          -46,
+          13,
+          2,
+          13,
+          "metal"
+        ]
+      ]
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "共用建筑 · 分件建模"
+  short_description: "为万言界与爆破空间生成共享构件编号的建筑模型、纹理和清单"
+  default_prompt: "请用 $shared-building 生成赤沙议价厅分件模型，并验证门窗开口和穹顶分片。"

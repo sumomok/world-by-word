@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>赤沙议价厅 · 构件展厅 | 万言界</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/hall.css" />
+    <script type="importmap">
+      { "imports": { "three": "/three.js" } }
+    </script>
+    <script src="/icons.js"></script>
+  </head>
+  <body>
+    <header>
+      <a id="brand" href="/town?style=real&all=1#dune" title="返回赤沙绿洲"
+        ><span class="seal">四境<br />营造</span>构件展厅</a
+      >
+      <nav>
+        <a href="/pass" class="link"><i data-lucide="waves"></i>陈塘关</a>
+        <details id="exports">
+          <summary class="primary">
+            <i data-lucide="download"></i>下载<span>模型</span><i data-lucide="chevron-down"></i>
+          </summary>
+          <div class="assets">
+            <a href="/dune-hall.glb" download
+              ><i data-lucide="box"></i>完整模型<small>GLB</small></a
+            >
+            <a href="/dune-hall.drawing.json" download
+              ><i data-lucide="drafting-compass"></i>可编辑图纸<small>JSON</small></a
+            >
+            <a href="/dune-hall.manifest.json" download
+              ><i data-lucide="list"></i>构件清单<small>JSON</small></a
+            >
+            <a href="/dune-hall.object.json.gz" download
+              ><i data-lucide="package"></i>万象精模<small>JSON.GZ</small></a
+            >
+            <a href="/dune-hall.wanxiang.json" download
+              ><i data-lucide="panels-top-left"></i>万象入口蓝图<small>V1 JSON</small></a
+            >
+            <p>下载保留全部构件。万象入口蓝图需在本机联调版中搭配精模使用。</p>
+          </div>
+        </details>
+      </nav>
+    </header>
+    <main>
+      <section id="stage" aria-label="议价厅模型">
+        <canvas id="view" aria-label="拖动环视，滚轮缩放，点击选取构件，双击单件近看"></canvas>
+        <div class="caption">
+          <small><b></b> 赤沙绿洲　/　写实微缩</small>
+          <h1>赤沙议价厅</h1>
+          <div id="stats"></div>
+        </div>
+        <div id="tools" class="glass">
+          <button id="home" title="复位视角" aria-label="复位视角">
+            <i data-lucide="scan"></i>
+          </button>
+          <button id="zoomIn" title="放大" aria-label="放大"><i data-lucide="plus"></i></button>
+          <button id="zoomOut" title="缩小" aria-label="缩小"><i data-lucide="minus"></i></button>
+          <button id="rotate" title="自动旋转" aria-label="自动旋转" aria-pressed="false">
+            <i data-lucide="rotate-3d"></i>
+          </button>
+        </div>
+        <div id="pin" hidden><span></span></div>
+        <div id="bottom">
+          <div id="modes" class="glass">
+            <button id="assembled" aria-pressed="true"><i data-lucide="box"></i>合模</button>
+            <button id="expanded" aria-pressed="false"><i data-lucide="layers"></i>分解</button>
+            <input
+              type="range"
+              id="spread"
+              min="0"
+              max="100"
+              value="0"
+              aria-label="分解程度"
+              title="拖动调整分解程度"
+            />
+            <button id="restore" title="显示全部构件并复原模型和视角">
+              <i data-lucide="rotate-ccw"></i>复原
+            </button>
+          </div>
+          <small id="hint">拖动环视　·　滚轮缩放　·　点击选件</small>
+        </div>
+        <div id="loading" role="status">正在装配议价厅…</div>
+      </section>
+      <aside>
+        <div class="heading">
+          <h2>构件目录</h2>
+          <button id="reveal" title="恢复所有隐藏的构件" disabled>
+            <i data-lucide="eye"></i><span id="visibility"></span>
+          </button>
+        </div>
+        <div id="roles" role="group" aria-label="构件类别"></div>
+        <div id="list" aria-label="选择构件"></div>
+        <section id="inspector" aria-label="构件信息">
+          <div id="picked" aria-live="polite"></div>
+          <div id="numbers"></div>
+          <div class="actions">
+            <button id="solo" aria-pressed="false">
+              <i data-lucide="focus"></i><span>单件近看</span>
+            </button>
+            <button id="hide">
+              <i data-lucide="eye-off"></i><i data-lucide="eye"></i><span>隐藏</span>
+            </button>
+          </div>
+        </section>
+        <a id="game" href="http://127.0.0.1:8796/" target="_blank" rel="noopener noreferrer">
+          <i data-lucide="blocks"></i><span>爆破空间<small>需启动本机万象联调版</small></span
+          ><i data-lucide="arrow-up-right"></i>
+        </a>
+      </aside>
+    </main>
+    <script type="module" src="/hall.js"></script>
+  </body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "schema": "wanxiang.building",
+  "version": 1,
+  "building": {
+    "name": "赤沙议价厅",
+    "style": "arcade",
+    "floors": 5,
+    "bays": 3,
+    "depth": 3,
+    "material": "stone",
+    "color": "#dea265",
+    "glass": "#4d7b81",
+    "x": -32,
+    "z": 32,
+    "rot": 0
+  }
+}
