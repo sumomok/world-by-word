@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#143f40" />
+    <title>陈塘关 · 三重潮防</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/duel/style.css" />
+    <script src="/icons.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap top">
+        <div class="brand">
+          <div class="seal" aria-hidden="true">陈塘<br />关印</div>
+          <h1>三重潮防</h1>
+          <span>陈塘关 · 代理攻防</span>
+        </div>
+        <nav>
+          <a href="/flood?view=0&t=4.9&play=0"><i data-lucide="waves"></i>三维观潮</a>
+          <a href="/flood/compare" class="compare"><i data-lucide="columns-2"></i>同机位对照</a>
+          <button id="archive"><i data-lucide="history"></i>战报</button
+          ><button id="rules"><i data-lucide="book-open"></i>规则</button>
+        </nav>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="heading">
+        <div><span id="badge">布防中</span><b id="title">守住三关，待潮势耗尽</b></div>
+        <div class="turn">
+          <i data-lucide="hourglass"></i><span>回合</span> <strong id="turn">00</strong
+          ><span>/ 36</span>
+        </div>
+      </div>
+      <div class="grid">
+        <section class="theatre">
+          <div class="map">
+            <svg
+              id="field"
+              viewBox="0 0 800 430"
+              role="img"
+              aria-label="三层城墙和东海三个入潮河口的二维战图"
+            ></svg>
+            <div class="tide">
+              <i data-lucide="waves"></i><span id="tide">候潮</span>
+              <div id="gauge"></div>
+            </div>
+            <div class="fog"><i data-lucide="eye-off"></i><span id="fog">守方视野</span></div>
+          </div>
+          <div id="ramparts" aria-label="三层防线状态"></div>
+          <div class="telemetry">
+            <div class="stock">
+              <i data-lucide="boxes"></i><span id="supplyLabel">我方补给</span> <b id="supply">94</b
+              ><span id="supplyCap"> / 94</span><meter id="stock" value="94" max="94"></meter>
+            </div>
+            <span id="stat">预备队 4 队</span>
+          </div>
+        </section>
+        <aside id="config">
+          <div class="section-title">
+            <h2><i data-lucide="scroll-text"></i>代理兵符</h2>
+            <span id="policyTag">开局配置</span>
+          </div>
+          <div id="sides" class="switch">
+            <button data-role="attack"><i data-lucide="swords"></i>攻方 · 破城</button>
+            <button data-role="defend" aria-pressed="true">
+              <i data-lucide="shield"></i>守方 · 护城
+            </button>
+          </div>
+          <fieldset id="parameters">
+            <div class="choice">
+              <label for="style">策略倾向</label
+              ><select id="style"></select>
+            </div>
+            <div class="choice">
+              <label for="priority" id="priorityLabel">优先守护</label
+              ><select id="priority"></select>
+            </div>
+            <div class="slider">
+              <label for="risk" id="riskLabel">出击倾向</label
+              ><output for="risk" id="riskValue"></output>
+              <input type="range" id="risk" min="0" max="100" />
+            </div>
+            <div class="slider">
+              <label id="weightLabel" for="weight">加固权重</label
+              ><output for="weight" id="weightValue"></output>
+              <input type="range" id="weight" min="0" max="100" />
+            </div>
+            <div class="slider">
+              <label id="thresholdLabel" for="threshold">预备队阈值</label
+              ><output for="threshold" id="thresholdValue"></output>
+              <input type="range" id="threshold" min="0" max="100" step="5" />
+            </div>
+          </fieldset>
+          <p id="guidance"></p>
+          <div class="actions">
+            <select id="mode" aria-label="对战方式">
+              <option value="rules">脚本陪练</option>
+              <option value="dsh">DSH 陪练</option>
+              <option value="friend">邀请对战</option>
+            </select>
+            <button id="start" class="primary">开始对战</button>
+          </div>
+          <p id="hint" role="status"></p>
+          <div id="invite" hidden>
+            <input id="link" aria-label="对战邀请链接" readonly /><button id="copy">
+              复制邀请
+            </button>
+          </div>
+        </aside>
+        <aside id="report" hidden>
+          <div class="section-title">
+            <h2><i data-lucide="flag"></i>战报复盘</h2>
+            <span id="outcome"></span>
+          </div>
+          <p id="verdict"></p>
+          <div id="chart"></div>
+          <div class="legend">
+            <span>攻方补给 <b id="red"></b></span><span>守方补给 <b id="green"></b></span>
+          </div>
+          <div class="scrub">
+            <button id="back" aria-label="上一回合"><i data-lucide="chevron-left"></i></button
+            ><input id="cursor" type="range" min="0" aria-label="战报回合" /><button
+              id="forward"
+              aria-label="下一回合"
+            >
+              <i data-lucide="chevron-right"></i>
+            </button>
+          </div>
+          <p id="orderPair"></p>
+          <div id="events"></div>
+          <div class="actions">
+            <button id="save"><i data-lucide="download"></i>保存战报</button
+            ><button id="reset" class="primary">再开一局</button>
+          </div>
+        </aside>
+        <section class="journal">
+          <div class="section-title">
+            <h2><i data-lucide="radio"></i>前线战讯</h2>
+            <span id="visibility">仅显示己方决策和已发生的战况</span>
+          </div>
+          <ol id="log" aria-live="polite"></ol>
+        </section>
+      </div>
+    </main>
+    <dialog id="help">
+      <div class="section-title">
+        <h2>三关兵法</h2>
+        <button data-close aria-label="关闭">×</button>
+      </div>
+      <p>
+        选定一方，给代理配置目标、权重和触发阈值。每回合双方同时封令，代理根据可见信息自动行动。每隔
+        6 回合可以更新一次策略。
+      </p>
+      <h3>东海 · 攻方</h3>
+      <p>
+        依次突破捍海关、回澜郭、镇潮府。任一河口耐久归零即突破该层。集中冲击消耗 5
+        点补给，分汊压制消耗 4 点并削弱驻军。等待可以蓄潮，最多两次。水位积累会加重后续冲击。
+      </p>
+      <h3>陈塘关 · 守方</h3>
+      <p>
+        守过 36 回合或使进攻补给不足 4 点即胜。加固消耗 3 点，可布置持续三轮的挡潮设施。出击消耗 4
+        点，特别克制蓄潮。预置消耗 6 点和一队预备队，增强下一关驻军。
+      </p>
+      <p>
+        失守三回合内，若下一关耐久至少 70%，代理可花费 13
+        点补给与一队预备队重夺旧关。全局限一次。仅在接敌处结算伤害。
+      </p>
+      <h3>视野与联机</h3>
+      <p>
+        战时只看己方储备与已发生的冲击。橙线显示上一轮冲击。防线卡片按北汊、中闸、南渠排列，最弱一段决定耐久。双方具体指令与消耗在战后回放中公开。
+      </p>
+      <p>
+        邀请对战由两个客户端连接同一台服务器。默认仅本机，可另开窗口。房间等候 5 分钟，断线中止。DSH
+        陪练会调用本机 DeepSeek，每层至多一次，超时或不可用时脚本继续执行。
+      </p>
+    </dialog>
+    <dialog id="records">
+      <div class="section-title">
+        <h2>战报档案</h2>
+        <button data-close aria-label="关闭">×</button>
+      </div>
+      <p>复盘已结束的战斗，拖动回合查看双方决策和补给变化。</p>
+      <button id="recent" hidden>最近一局</button>
+      <button id="sample">真实 DSH 对局 · 回看模型指令</button>
+      <label class="file"
+        >读取本地战报<input id="file" type="file" accept=".json,application/json"
+      /></label>
+      <p id="fileError" role="alert"></p>
+    </dialog>
+    <script type="module" src="/duel/app.js"></script>
+  </body>
+</html>

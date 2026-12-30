@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { towns } from '../skill-engine/towns.js'
 import { modelFor } from './town-kit.js'
+import { surface } from './town-surfaces.js'
 import { landmark } from './pass-landmarks.js'
 import {
   generator,
@@ -26,6 +27,8 @@ import { instances, kit, lane, ship, thicket, villager, handcart } from './pass-
 const { abs, sin, cos, PI, min, max, hypot, floor, atan2 } = Math
 const sides = [-1, 1]
 const block = new T.Mesh(new T.BoxGeometry(), new T.MeshStandardMaterial({ roughness: 0.91 }))
+const masonry = new T.Mesh(block.geometry, surface('stone'))
+masonry.material.vertexColors = false
 const stone = new T.Mesh(
   new T.IcosahedronGeometry(0.5),
   new T.MeshStandardMaterial({ roughness: 1, flatShading: true }),
@@ -68,7 +71,7 @@ function market(i, separate) {
 // Use the same street furniture as the promenade, with detachable lamps
 // and their crossbeam above the vulnerable foot of the timber post.
 function streetLamp(tall) {
-  const { box, section, end } = kit(true)
+  const { box, rod, section, end } = kit(true)
   const offset = tall ? 0.368 : 0.29,
     top = tall ? 1.642 : 1.324,
     size = tall ? 0.289 : 0.237
@@ -81,6 +84,25 @@ function streetLamp(tall) {
     box(0xa3582c, 0, 1.88, 0, 0.95, 0.067, 0.071)
     for (const s of sides) box(0xb98436, s * offset, 1.428, 0, 0.074, 0.13, 0.07)
   } else box(0x642c21, 0, 1.54, 0, 0.75, 0.063, 0.084)
+  for (const s of sides) {
+    const x = s * offset
+    const beam = tall ? 1.88 : 1.54
+    const r = size / 2
+    rod(0x75452b, [0, beam - 0.22, 0], [x * 0.67, beam, 0], 0.042)
+    box(0xe5ac52, x, beam - 0.045, 0, size * 0.58, 0.052, size * 0.53)
+    box(0x6c3424, x, top - 0.171, 0, size * 0.55, 0.039, size * 0.54)
+    box(0xd59638, x, top - 0.201, 0, size * 0.37, 0.03, size * 0.38)
+    for (let j = -1; j <= 1; j++) box(0xb13620, x + 0.021 * j, top - 0.29, 0, 0.015, 0.157, 0.024)
+    for (let j = 0; j < 8; j++) {
+      const a = (j * PI) / 4
+      const p = (k) => [
+        x + (r + 0.003) * sin(a) * cos((k * PI) / 5),
+        top + (tall ? 0.198 : 0.181) * sin((k * PI) / 5),
+        (r + 0.003) * cos(a) * cos((k * PI) / 5),
+      ]
+      for (let k = -2; k < 2; k++) rod(0xa83318, p(k), p(k + 1), 0.009)
+    }
+  }
   const pole = end('街灯')
   for (const s of sides) {
     const geometry = red.geometry
@@ -102,6 +124,11 @@ export function buildCity(world, damage = null) {
   const pick = (a) => a[floor(rnd() * a.length)]
   const house = Array.from({ length: 6 }, (_, i) => lane(i, !!damage)),
     tree = house.map((_, i) => thicket(i))
+  const closeTrees = []
+  const treeAt = (type, x, z) =>
+    z > 10 && z < 23 && abs(x) < 19 && type !== 5
+      ? (closeTrees[type] ??= thicket(type, true))
+      : tree[type]
   const markets = [0, 1, 2].map((i) => market(i, !!damage))
   const lamps = damage && [streetLamp(false), streetLamp(true)]
   const catalog = new Map()
@@ -226,17 +253,26 @@ export function buildCity(world, damage = null) {
           lay(0x575e56, 0.849 * side, 2.21, step + 0.03, 0.063, 0.052)
         }
         for (let m = 0; m < 5; m++) {
-          const off = ((m % 2) - 0.5) * step * 0.6
-          box(
-            pick([0x878c88, 0x989991, 0x777d7b, 0x919389]),
-            cx + uz * 0.84 + ux * off,
-            y + 0.55 + 0.344 * m,
-            cz - ux * 0.84 + uz * off,
-            step - 0.023,
-            0.318,
-            0.038,
-            angle,
-          )
+          // Stagger both faces, adjusting the bond at the ends of each
+          // course so a protruding stone never clips a gate opening.
+          const tint = pick([0x878c88, 0x989991, 0x777d7b, 0x919389])
+          for (const side of sides) {
+            const off = ((m % 2) - 0.5) * step * 0.5 * side
+            const left = -step / 2 + (k === 0 ? 0 : off)
+            const right = step / 2 + (k === n - 1 ? 0 : off)
+            const delta = (left + right) / 2
+            put(
+              masonry,
+              cx + side * uz * 0.839 + ux * delta,
+              y + 0.65 + 0.338 * m,
+              cz - side * ux * 0.839 + uz * delta,
+              angle,
+              right - left - 0.015,
+              0.321,
+              0.049,
+              tint,
+            )
+          }
         }
         if (k % 7 === 4 && mid > 2.8 && mid < total - 2.8) {
           box(0x65452e, cx, y + 3.39, cz, 0.048, 2.1, 0.048)
@@ -291,7 +327,7 @@ export function buildCity(world, damage = null) {
       if (bridges.some((b) => hypot(b.x - x, b.z - z) < b.span / 2 + 1.11) || rnd() > 0.19) return
       const xp = x + (canalSide ? 0 : 0.41 * side),
         zp = z + (canalSide ? 0.41 * side : 0)
-      put(tree[pick([0, 3, 5, 5])], xp, y - 0.09, zp, side * 1.22, 0.59 + rnd() * 0.45)
+      put(treeAt(pick([0, 3, 5, 5]), xp, zp), xp, y - 0.09, zp, side * 1.22, 0.59 + rnd() * 0.45)
     }
     const main = (z) => [river(z) + side * (width(z) + 0.39), z]
     const branch = (x) => [x, canal(x) + side * 1.74]
@@ -475,7 +511,7 @@ export function buildCity(world, damage = null) {
     if (hill && i % 3 === 1) continue
     const type = hill ? pick([0, 0, 1, 2, 2]) : pick([0, 0, 1, 1, 2, 3, 3, 4])
     put(
-      tree[type],
+      treeAt(type, x, z),
       x,
       elevation(x, z) - 0.1,
       z,

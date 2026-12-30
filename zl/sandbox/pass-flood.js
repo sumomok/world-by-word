@@ -60,6 +60,21 @@ function bilerp(arr, i, u, v) {
   )
 }
 
+// Upwind transport on the four signed faces. Both suspended sediment and
+// entrained air follow the same donor-cell rule, including flow reversal.
+function tracer(a, i, h, left, right, back, front, ratio) {
+  const c = a[i]
+  return max(
+    0,
+    c * h +
+      ratio *
+        (left * (left > 0 ? a[i - 1] : c) -
+          right * (right < 0 ? a[i + 1] : c) +
+          back * (back > 0 ? a[i - nx] : c) -
+          front * (front < 0 ? a[i + nx] : c)),
+  )
+}
+
 // Oriented, porous footprints follow the building foundations. Collapse
 // removes most of the resistance while keeping some drag from the debris.
 function footprint({ x, z, turn, size }, town, bed) {
@@ -89,6 +104,15 @@ export function createFlood(lots = historicLots()) {
     vx = field(),
     vz = field()
   const eta = field()
+  // A passive, finite supply of fines. Stock and suspended load (h * silt)
+  // use the same arbitrary mass per plan area. The bed elevation stays put.
+  const stock = field(),
+    deposit = field()
+  const foundations = new Uint8Array(count)
+  let silt = field(),
+    mixed = field(),
+    air = field(),
+    nextAir = field()
   let qx = field(),
     qz = field(),
     nextX = field(),
@@ -105,6 +129,8 @@ export function createFlood(lots = historicLots()) {
     damage: 0,
     broken: false,
     brokenAt: null,
+    aperture: 0,
+    discharge: 0,
   }))
   const openings = gates.map(() => [])
   for (let i = 0; i < count; i++) {
@@ -114,8 +140,11 @@ export function createFlood(lots = historicLots()) {
     town[i] = Number(inside(x, z))
     if (town[i] && bed[i] > 0.2) dryCells++
     // Smooth pavement and river beds route the first wave into the alleys.
-    if (bed[i] < 0) natural[i] = town[i] ? 0.023 : 0.006
-    else natural[i] = town[i] && roadDistance(x, z).distance < 0.12 ? 0.043 : 0.22
+    const paved = bed[i] >= 0 && town[i] && roadDistance(x, z).distance < 0.12
+    natural[i] = bed[i] < 0 ? (town[i] ? 0.023 : 0.006) : paved ? 0.043 : 0.22
+    // Clean offshore reservoir, fine sand along the beach, loose earth on
+    // the banks and alleys. Stone pavement has much less to wash away.
+    stock[i] = bed[i] < -1 ? (town[i] ? 0.16 : 0) : paved ? 0.22 : 0.71
   }
   const homes = lots.map((lot) => footprint(lot, town, bed))
 
@@ -138,21 +167,39 @@ export function createFlood(lots = historicLots()) {
     }
   }
   function reset() {
-    sim.time = sim.inundation = 0
-    for (const a of [vx, vz, qx, qz, nextX, nextZ]) a.fill(0)
+    sim.time = sim.inundation = sim.siltExport = 0
+    for (const a of [vx, vz, qx, qz, nextX, nextZ, silt, mixed, air, nextAir]) a.fill(0)
     for (let i = 0; i < count; i++) {
       eta[i] = max(0, bed[i])
       depth[i] = eta[i] - bed[i]
     }
     drag.set(natural)
-    for (const home of homes) for (const i of home) drag[i] = 2.8
+    deposit.set(stock)
+    for (const home of homes)
+      for (const i of home) {
+        drag[i] = 2.8
+        deposit[i] = 0
+        foundations[i] = 1
+      }
     for (let k = 0; k < gates.length; k++) {
-      Object.assign(gates[k], { damage: 0, broken: false, brokenAt: null })
+      Object.assign(gates[k], {
+        damage: 0,
+        broken: false,
+        brokenAt: null,
+        aperture: 0,
+        discharge: 0,
+      })
       for (const i of openings[k]) crestZ[i] = Infinity
     }
   }
   function collapse(index) {
-    if (homes[index]) for (const i of homes[index]) drag[i] = 0.41
+    if (!homes[index]) return
+    for (const i of homes[index]) {
+      if (!foundations[i]) continue
+      foundations[i] = 0
+      drag[i] = 0.41
+      deposit[i] += 0.89
+    }
   }
   function breach(dt) {
     for (let k = 0; k < gates.length; k++) {
@@ -176,6 +223,30 @@ export function createFlood(lots = historicLots()) {
       for (const i of openings[k]) crestZ[i] = max(bed[i], bed[i + nx])
     }
   }
+  // Releasing the latch starts a breach. Planks in the centre are swept out
+  // first. Restrict the signed face flux itself, so both cells see exactly
+  // the same quantity of water and sediment crossing the opening.
+  function openGates(dt) {
+    for (let k = 0; k < gates.length; k++) {
+      const gate = gates[k]
+      if (!gate.broken) continue
+      const age = sim.time - gate.brokenAt + dt
+      const faces = openings[k]
+      const middle = (faces.length - 1) / 2
+      let open = 0,
+        flow = 0
+      for (let j = 0; j < faces.length; j++) {
+        const i = faces[j]
+        const delay = (abs(j - middle) / middle) * (k ? 0.19 : 0.13)
+        const fraction = smooth(delay, delay + 0.18, age)
+        open += fraction
+        nextZ[i] *= fraction
+        flow -= nextZ[i] * dx
+      }
+      gate.aperture = open / faces.length
+      gate.discharge = flow
+    }
+  }
   function integrate(dt) {
     sim.time += dt
     for (let i = edge; i < count; i++) {
@@ -196,23 +267,51 @@ export function createFlood(lots = historicLots()) {
       nextX[i] = discharge(q1, a, eta[i + 1], crestX[i], (drag[i] + drag[i + 1]) / 2, dt)
       nextZ[i] = discharge(q2, a, eta[i + nx], crestZ[i], (drag[i] + drag[i + nx]) / 2, dt)
     }
+    openGates(dt)
     ;[nextX, qx] = [qx, nextX]
     ;[nextZ, qz] = [qz, nextZ]
     // The last row is an offshore reservoir. Its inward velocity gives
     // the flux entering the simulated domain, including any reflected wave.
-    for (let i = edge; i < count; i++) vz[i] = qz[i - nx] / depth[i]
+    for (let i = edge; i < count; i++) {
+      vz[i] = qz[i - nx] / depth[i]
+      sim.siltExport += max(0, qz[i - nx]) * silt[i - nx] * dt * dx
+    }
     let wet = 0
+    const vent = Math.exp(-dt * 1.12)
     for (let i = 0; i < edge; i++) {
       const left = i === 0 ? 0 : qx[i - 1],
         back = i < nx ? 0 : qz[i - nx]
       const h = max(0, depth[i] + ((left - qx[i] + back - qz[i]) * dt) / dx)
       const water = max(h, depth[i], 0.08)
-      depth[i] = h
-      eta[i] = bed[i] + h
       vx[i] = (left + qx[i]) * (0.5 / water)
       vz[i] = (back + qz[i]) * (0.5 / water)
+      // Upwind tracer flux on the same four staggered faces as water. A
+      // closed gate is impermeable even when its opposite bank is muddy.
+      // A thin retreating film leaves its load behind for the next surge.
+      if (h > 0 || depth[i] > 0) {
+        const load = tracer(silt, i, depth[i], left, qx[i], back, qz[i], dt / dx)
+        const speed2 = vx[i] * vx[i] + vz[i] * vz[i]
+        // Bounded pickup by bed shear and settling in slack water. Keep
+        // both terms local; erosion cannot exceed the remaining supply.
+        const up = min(deposit[i], dt * 0.099 * max(0, speed2 - 0.26))
+        const down = load * min(1, (dt * 0.047) / max(0.0001, h * (1 + 2 * speed2)))
+        const carried = h < 0.002 ? 0 : min(h, load + up - down)
+        deposit[i] = max(0, deposit[i] + load - carried)
+        mixed[i] = carried ? carried / h : 0
+        // A compressing bore and drag against a drowned obstacle entrain
+        // air. Track the proxy on simulation ticks so a seek to a breach
+        // preserves its downstream plume, regardless of display frame rate.
+        const churn = tracer(air, i, depth[i], left, qx[i], back, qz[i], dt / dx)
+        const impact = max(0, h - depth[i] - dt * 0.13) * min(1, speed2 * 0.55)
+        const dragAir = dt * min(0.8, drag[i] * max(0, speed2 - 0.43)) * 0.51
+        nextAir[i] = h > 0.026 ? min(1, (vent * churn + impact * 1.47 + dragAir) / h) : 0
+      } else mixed[i] = nextAir[i] = 0
+      depth[i] = h
+      eta[i] = bed[i] + h
       if (town[i] && bed[i] > 0.2 && h > 0.12) wet++
     }
+    ;[silt, mixed] = [mixed, silt]
+    ;[air, nextAir] = [nextAir, air]
     sim.inundation = wet / dryCells
   }
   function advance(dt = step) {
@@ -247,6 +346,15 @@ export function createFlood(lots = historicLots()) {
     depth,
     vx,
     vz,
+    deposit,
+    foundations,
+    get silt() {
+      return silt
+    },
+    get air() {
+      return air
+    },
+    siltExport: 0,
     gates,
     time: 0,
     duration: 60,

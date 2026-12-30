@@ -127,12 +127,12 @@ function breakerOffset(x, z, t) {
 const vertex = /* glsl */ `
   #include <common>
   #include <shadowmap_pars_vertex>
-  uniform sampler2D head, wake;
+  uniform sampler2D head, wake, drift;
   uniform float t;
   uniform vec4 grid;
   uniform mat4 textureMatrix;
   varying vec3 p;
-  varying vec4 vMirror, vWake;
+  varying vec4 vMirror, vWake, vWash;
   varying vec3 vFlow;
   varying vec2 vSlope;
   varying float vCrest;
@@ -143,17 +143,21 @@ const vertex = /* glsl */ `
                         +.21*sin(q.x*.146-t*2.82)+.12*sin(q.x*3.73+t*2.1));
     vec4 h=texture2D(head,uvw);
     vWake=texture2D(wake,uvw);
+    vWash=texture2D(drift,uvw);
+    vWash.y=2.*vWash.y-1.;
     vFlow=h.gba;
     // Extra wind waves are sub-grid and diminish sharply on wetting fronts.
     float sea=smoothstep(23.,49.,q.y);
     float swash=smoothstep(.06,.86,h.a);
     float churn=vWake.a;
-    float scale=swash*(.038+.106*sea+.216*churn);
+    float rush=smoothstep(.14,3.1,length(vFlow.xy));
+    float scale=swash*(.014+.13*sea+.174*churn+.036*rush+.039*vWash.z);
     float lip=smoothstep(.21,.71,3.*(vWake.g-.5))*smoothstep(.66,2.22,-vFlow.y)*
               churn*smoothstep(24.,34.,q.y);
     float ridge=lip*(.83+.22*sin(q.x*2.75+t*3.9)+.19*sin(q.x*.71-t*1.37));
+    // A fine component turns with the local vorticity at jet margins.
     float a=q.y*1.36+q.x*.25+t*3.34+sin(q.x*.39)*.74;
-    float b=q.y*2.83-q.x*.61+t*4.88+sin(q.x*.51+t*.89);
+    float b=q.y*2.83-q.x*.61+t*4.88+sin(q.x*.51+t*.89)+vWash.y*.48;
     float c=q.y*1.68+q.x*2.49-t*3.58;
     float amp=sin(a)*.68+sin(b)*.29+sin(c)*.16;
     vCrest=amp;
@@ -177,7 +181,7 @@ const fragment = /* glsl */ `
   uniform vec3 mist;
   uniform vec2 haze;
   varying vec3 p;
-  varying vec4 vMirror, vWake;
+  varying vec4 vMirror, vWake, vWash;
   varying vec3 vFlow;
   varying vec2 vSlope;
   varying float vCrest;
@@ -201,23 +205,35 @@ const fragment = /* glsl */ `
     float sea=smoothstep(24.,57.,p.z);
     float fade=smoothstep(50.,121.,length(cameraPosition-p));
     float churning=vWake.w;
-    vec4 broad=advect(p.xz*vec2(.067,.12)+vec2(-.013,.093)*t,
+    float spin=vWash.y, shear=vWash.z, collision=vWash.w;
+    vec2 along=speed/max(.12,length(speed)), across=vec2(-along.y,along.x);
+    vec4 broad=advect(p.xz*vec2(.067,.12)+vec2(-.013,.062)*t,
                      speed*vec2(.092,.152),t*.73);
-    vec2 warp=(broad.rg-.5)*.14;
-    vec4 small=advect(p.xz*vec2(.25,.44)+warp+vec2(.053,-.11)*t,
+    vec2 warp=(broad.rg-.5)*.14+across*spin*.043;
+    vec4 small=advect(p.xz*vec2(.25,.44)+warp+vec2(.037,-.074)*t,
                      speed*vec2(.204,.336),t*1.14+.61);
     vec4 lace=advect(p.xz*.96+(small.gb-.5)*.195+warp*.77,speed*.59,t*1.58+.41);
     // An eddy pattern is carried by the same current but curled by the
     // wave gradient. Short-lived streaks then turn with the flow rather
     // than stretching along a single world axis.
     vec2 bend=vec2(broad.b-.5,small.b-.5)*.24+warp*.34;
-    vec2 swirl=vec2(vWake.g-.5,.5-vWake.r);
+    vec2 swirl=vec2(vWake.g-.5,.5-vWake.r)+across*spin*.27;
     vec4 eddy=advect(p.xz*.31+bend+(broad.gb-.5)*.108,(speed+swirl*2.3)*.24,t*1.28+.24);
     float whisker=eddy.b*.74+eddy.a*.19+small.b*.17;
+    // Short line integral along the measured current. Bend the downstream
+    // sample into the lee eddy to stretch fine bubbles and plumes together.
+    vec2 tow=p.xz*.57+warp*.82+(eddy.rg-.5)*.095;
+    vec2 stepUV=along*.082, turn=across*spin*.064;
+    vec2 travel=speed*.51;
+    float filament=.42*advect(tow,travel,t*1.11).b+
+                   .29*advect(tow-stepUV+turn,travel,t*1.11).b+
+                   .29*advect(tow+stepUV+turn,travel,t*1.11).b;
+    float streak=smoothstep(.46,.79,filament)*rush;
     vec2 ripple=(broad.rg-.5)+.62*(small.rg-.5)+.32*(lace.rg-.5)+.32*(eddy.rg-.5);
+    ripple+=across*(filament-.5)*rush*1.9;
     vec2 slope=(vWake.rg-.5)*3.+vSlope;
     vec3 N=normalize(vec3(-slope.x,1.,-slope.y)+
-             vec3(ripple.x,0.,ripple.y)*(.27+.39*rush+.17*sea));
+             vec3(ripple.x,0.,ripple.y)*(.27+.46*rush+.18*sea+.27*shear));
     float fresnel=pow(1.-clamp(dot(N,V),0.,1.),3.);
     float sunlit=1.;
     #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
@@ -238,17 +254,25 @@ const fragment = /* glsl */ `
     #endif
     vec3 solar=normalize(mix(vec3(-55.,62.,25.),vec3(-79.,33.,-30.),dusk));
     vec3 tint=mix(vec3(1.,.945,.8),vec3(1.,.56,.31),dusk);
-    vec3 water=mix(vec3(.021,.199,.178),vec3(.004,.064,.096),
-                   clamp(.72*sea+.34*smoothstep(1.,4.5,d),0.,1.));
-    water=mix(water,vec3(.19,.43,.343),.81*(1.-smoothstep(0.,1.1,d)));
-    water+=vec3(.012,.088,.079)*(.54*(broad.b-.5)+.25*vCrest+.45*churning+.42*(eddy.b-.5));
+    float thick=clamp(d/(.34+.66*max(0.,V.y)),.02,5.);
+    vec3 water=mix(vec3(.012,.158,.139),vec3(.004,.044,.085),
+                   clamp(.64*sea+.46*smoothstep(1.,5.1,thick),0.,1.));
+    water=mix(water,vec3(.135,.34,.264),.77*(1.-smoothstep(0.,1.45,thick)));
+    // Local optical depth follows the transported suspension. Each flush
+    // dilutes the sediment, leaving clear ribbons through the street mud.
+    float suspended=vWash.x*max(.0,1.+.39*(filament-.5)+.42*(eddy.b-.5));
+    float cloud=1.-exp(-suspended*min(6.5,3.4*thick+.86));
+    vec3 mud=mix(vec3(.276,.183,.076),vec3(.111,.073,.037),smoothstep(.4,3.8,thick));
+    water=mix(water,mud,.92*cloud);
+    water+=mix(vec3(.012,.074,.065),vec3(.051,.035,.016),cloud)*
+               (.69*(broad.b-.5)+.25*vCrest+.45*churning+.66*(eddy.b-.5)+.47*streak);
     water*=mix(vec3(1.),vec3(.66,.48,.58),dusk)*(.45+.55*sunlit)*
            (.68+.46*max(0.,dot(N,solar)));
-    vec2 proj=vMirror.xy/vMirror.w+N.xz*vec2(.025,.059);
+    vec2 proj=vMirror.xy/vMirror.w+N.xz*vec2(.034,.074);
     vec3 reflected=texture2D(tDiffuse,clamp(proj,.003,.997)).rgb;
     float aligned=clarity/(1.+.48*abs(p.y-plane));
     vec3 reflection=mix(mist*.48,reflected,aligned);
-    vec3 result=mix(water,reflection,(.114+fresnel*.58)*(1.-.42*churning));
+    vec3 result=mix(water,reflection,(.068+fresnel*.66)*(1.-.56*churning)*(1.-.16*cloud));
     float glint=clamp(dot(N,normalize(solar+V)),0.,1.);
     float sparkle=smoothstep(.654,.917,broad.b*.39+small.b*.61)*
                   smoothstep(.34,.68,lace.b)*(.58+.42*vCrest);
@@ -261,16 +285,16 @@ const fragment = /* glsl */ `
     float bank=1.-smoothstep(.045,.86,vFlow.z);
     float tip=smoothstep(.54,.92,vCrest)*(.15*sea+.37*churning);
     float bubbles=(lace.a*.49+small.a*.17)*smoothstep(.18,.65,small.b);
-    float white=clamp(vWake.b*.75+churning*.38+tip+.43*edge+
-                      .29*bank+.14*rush,0.,1.);
+    float white=clamp(vWake.b*.79+churning*.34+tip+.32*edge+
+                      .19*bank+.09*rush+.21*shear+.49*collision,0.,1.);
     float density=broad.b*.33+small.b*.39+lace.b*.28;
     float windrow=eddy.b;
-    float lines=smoothstep(.52,.84,whisker)*rush*(.45+.55*churning);
-    float foam=smoothstep(.75,1.31,white*.75+density*1.34+bubbles*.58-.48+
-                          (windrow-.5)*.35+lines*.28);
-    foam=max(foam,white*(.076+.66*bubbles)+.26*edge+.26*lines);
+    float lines=smoothstep(.5,.84,whisker)*streak*(.37+shear+churning);
+    float foam=smoothstep(.78,1.26,white*.78+density*1.18+bubbles*.55-.48+
+                          (windrow-.5)*.24+lines*.22+.33*streak);
+    foam=max(foam,white*(.066+.71*bubbles)+.19*edge+.29*lines+.22*collision);
     vec3 froth=mix(vec3(.88,1.03,1.04),vec3(.97,.70,.58),dusk);
-    froth*= (.43+.57*sunlit)*(.48+density*.72);
+    froth*= (.43+.57*sunlit)*(.48+density*.72)*mix(vec3(1.),vec3(1.,.85,.63),cloud);
     result=mix(result,froth,min(.96,foam));
     result=mix(result,mist,smoothstep(haze.x,haze.y,length(cameraPosition-p)));
     float alpha=mix(.48,.997,smoothstep(0.,.59,d))*
@@ -399,8 +423,10 @@ function makeFields(sim, spray) {
   const count = nx * nz
   const levels = new Uint16Array(4 * count)
   const ripples = new Uint8ClampedArray(4 * count)
+  const transport = new Uint8ClampedArray(4 * count)
   const head = map(levels, nx, nz, T.HalfFloatType)
   const wake = map(new Uint8Array(ripples.buffer), nx, nz)
+  const drift = map(new Uint8Array(transport.buffer), nx, nz)
   const half = T.DataUtils.toHalfFloat
   const eta = new Float32Array(count)
   const sample = {}
@@ -519,6 +545,7 @@ function makeFields(sim, spray) {
     old = new Float32Array(count)
   function update(dt) {
     const diffusion = exp(-dt * 0.69)
+    const { silt, air, foundations } = sim
     for (let i = 0; i < count; i++) eta[i] = bed[i] + depth[i]
     for (let i = 0; i < count; i++) {
       const j = 4 * i,
@@ -552,6 +579,8 @@ function makeFields(sim, spray) {
         levels[j] = half(wet ? sum / wet : bed[i] - 0.23)
         levels[j + 1] = levels[j + 2] = levels[j + 3] = 0
         ripples[j] = ripples[j + 1] = 128
+        transport[j] = transport[j + 2] = transport[j + 3] = 0
+        transport[j + 1] = 128
         foam[i] = ripples[j + 2] = ripples[j + 3] = 0
         continue
       }
@@ -568,14 +597,36 @@ function makeFields(sim, spray) {
       // Convergence and surface slope supply bubbles. Backtrace in world
       // velocity to give foam a finite lifetime in a downstream eddy.
       const convergence = max(0, vx[l] - vx[r] + vz[b] - vz[f]) / (2 * dx)
+      const dv = (vz[r] - vz[l]) / (2 * dx),
+        du = (vx[f] - vx[b]) / (2 * dx)
+      const curl = dv - du
+      // High shear at a jet margin, as distinct from a flat, uniform run.
+      const shear = smooth(0.27, 2.34, abs(dv) + abs(du)) * smooth(0.06, 0.62, speed)
+      // Project velocity onto the upstream face of intact foundations.
+      // Removal of the hydraulic obstacle and of this wake are co-timed.
+      const strike =
+        smooth(
+          0.18,
+          1.71,
+          u * (foundations[r] - foundations[l]) + v * (foundations[f] - foundations[b]),
+        ) * smooth(0.03, 0.23, depth[i])
+      transport[j] = silt[i] * 255
+      transport[j + 1] = 128 + curl * 54
+      transport[j + 2] = shear * 255
+      transport[j + 3] = strike * 255
       const jump = max(a0, a1, a2, a3, 0)
       const energy =
-        (0.13 * speed + 0.36 * convergence + 0.67 * sqrt(gx * gx + gz * gz) + 0.14 * jump) *
+        (0.103 * speed +
+          0.34 * convergence +
+          0.58 * sqrt(gx * gx + gz * gz) +
+          0.13 * jump +
+          0.43 * shear +
+          0.77 * strike) *
         smooth(0.01, 0.26, depth[i]) *
         smooth(0, 2, nz - iz - 1)
       const active = smooth(0.39, 1.17, energy)
       const entrained = backtrace(old, nx, nz, ix - (u * dt) / dx, iz - (v * dt) / dx) * diffusion
-      foam[i] = max(entrained, smooth(0.28, 1.12, energy))
+      foam[i] = max(entrained, 0.77 * air[i], smooth(0.28, 1.12, energy))
       levels[j] = half(h)
       levels[j + 1] = half(u)
       levels[j + 2] = half(v)
@@ -596,24 +647,24 @@ function makeFields(sim, spray) {
           z - breakerOffset(x, z, sim.time) - lip * 0.67,
           u,
           v - lip * 1.88,
-          0.49 + 0.61 * active + 0.62 * lip,
-          (9 + 21 * lip) * active * active,
+          0.42 + 0.53 * active + 0.66 * lip + 0.29 * strike,
+          (9 + 21 * lip + 33 * strike) * active * active,
         )
       }
     }
-    for (const gate of sim.gates) {
+    for (const [index, gate] of sim.gates.entries()) {
       if (!gate.damage) continue
       const { x, z } = gate
       const water = sim.sample(x, z + 1.64, sample)
-      const kick = gate.broken ? max(0, 1 - (sim.time - gate.brokenAt) / 1.32) : 0
+      const kick = gate.broken ? max(0, 1 - (sim.time - gate.brokenAt) / 1.32) * gate.aperture : 0
+      const radius = index ? 2.6 : 1.2
+      const jet = smooth(0.51, 3.71, gate.discharge / (2 * radius * max(0.18, water.depth)))
       // The incoming jet separates around both piers. Upon failure the
       // upstream head is released and the sheet of spray follows it inward.
-      const force = gate.broken
-        ? smooth(1, 4, abs(water.vz)) * 0.72 + 1.48 * kick
-        : 0.86 + 0.61 * gate.damage
+      const force = gate.broken ? 0.72 * jet + 1.48 * kick : 0.86 + 0.61 * gate.damage
       if (force < 0.2) continue
       for (let side = -1; side <= 1; side++) {
-        const offset = (gate.broken ? 1.33 : 0.91) * side
+        const offset = (gate.broken ? 0.71 * radius * gate.aperture : 0.91) * side
         const height = sim.sample(x + offset, z + (gate.broken ? -0.8 : 1.28), sample).surface
         spray.burst(
           sim.time,
@@ -626,16 +677,30 @@ function makeFields(sim, spray) {
           force,
           142 * force,
         )
+        if (!side || !gate.broken || !jet) continue
+        // Integrate two separated shear layers away from the surviving
+        // jambs. Stop on a dry bank or if the current turns upstream.
+        let px = x + offset,
+          pz = z - 0.64
+        for (let j = 0; j < 12; j++) {
+          const w = sim.sample(px, pz, sample)
+          if (w.depth < 0.06 || w.vz >= -0.12) break
+          const strength = jet * (1 - j / 12) * smooth(0.31, 2.44, -w.vz)
+          aerate(px, pz, 1.18 * strength)
+          px += w.vx * 0.107 + side * 0.036
+          pz += w.vz * 0.107
+        }
       }
     }
     hullWakes(dt)
     rings()
     ;[old, foam] = [foam, old]
-    head.needsUpdate = wake.needsUpdate = true
+    head.needsUpdate = wake.needsUpdate = drift.needsUpdate = true
   }
   return {
     head,
     wake,
+    drift,
     update,
     splash,
     hulls(list) {
@@ -665,6 +730,7 @@ export function createSurge(world, sim, bedMap) {
       clarity: { value: 1 },
       head: { value: null },
       wake: { value: null },
+      drift: { value: null },
       detail: { value: null },
       bed: { value: null },
       haze: { value: new T.Vector2() },
@@ -691,6 +757,7 @@ export function createSurge(world, sim, bedMap) {
   const uniform = sea.material.uniforms
   uniform.head.value = fields.head
   uniform.wake.value = fields.wake
+  uniform.drift.value = fields.drift
   uniform.detail.value = capillaries()
   uniform.bed.value = bedMap
   uniform.mist.value = world.fog.color
@@ -734,7 +801,11 @@ export function createSurge(world, sim, bedMap) {
     const moving = !matrix.equals(camera.matrixWorld)
     const old = matrix.elements,
       current = camera.matrixWorld.elements
-    const translation = Math.hypot(old[12] - current[12], old[13] - current[13], old[14] - current[14])
+    const translation = Math.hypot(
+      old[12] - current[12],
+      old[13] - current[13],
+      old[14] - current[14],
+    )
     const rotation = Math.hypot(old[8] - current[8], old[9] - current[9], old[10] - current[10])
     const error = translation / max(2, camera.position.y - y) + 1.7 * rotation
     const stale = moving || abs(y - sea.position.y) > 0.21
@@ -765,6 +836,7 @@ export function createSurge(world, sim, bedMap) {
       sea.geometry.dispose()
       fields.head.dispose()
       fields.wake.dispose()
+      fields.drift.dispose()
       uniform.detail.value.dispose()
       spray.dispose()
     },

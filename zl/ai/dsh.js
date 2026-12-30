@@ -56,8 +56,11 @@ function failure(stderr) {
     )
   if (/402|insufficient.balance|quota/i.test(stderr))
     return new HarnessError('quota', 'DeepSeek 余额或额度不足。可继续用本地规则。')
-  if (/429|rate.limit/i.test(stderr)) return new HarnessError('rate', 'DeepSeek 暂时限流，请稍后重试。')
-  if (/dsh: SERVER:|ENOTFOUND|ETIMEDOUT|ECONN|fetch failed|network|timeout|connection/i.test(stderr))
+  if (/429|rate.limit/i.test(stderr))
+    return new HarnessError('rate', 'DeepSeek 暂时限流，请稍后重试。')
+  if (
+    /dsh: SERVER:|ENOTFOUND|ETIMEDOUT|ECONN|fetch failed|network|timeout|connection/i.test(stderr)
+  )
     return new HarnessError('network', 'dsh 连接模型失败，请检查网络或代理后重试。')
   return new HarnessError('harness', 'dsh 未完成请求，请检查版本、凭据和网络。')
 }
@@ -90,7 +93,9 @@ function run(bin, args, input, { cwd, env, signal }, limit = 65536) {
       err = (err + s).slice(-4096)
     })
     child.stdin.on('error', () => {})
-    child.on('error', () => reject(new HarnessError('spawn', '无法启动 dsh，请确认已安装并可执行。')))
+    child.on('error', () =>
+      reject(new HarnessError('spawn', '无法启动 dsh，请确认已安装并可执行。')),
+    )
     child.on('close', (code) => {
       signal.removeEventListener('abort', abort)
       clearTimeout(kill)
@@ -161,7 +166,7 @@ export function patchFor(tree, useEnv) {
   )
 }
 
-export async function infer(prompt, { signal, timeoutMs = 22000 } = {}) {
+export async function infer(prompt, { signal, timeoutMs = 22000, metered = false } = {}) {
   const bin = await locate()
   const cwd = await mkdtemp(join(tmpdir(), 'wbw-'))
   const timeout = AbortSignal.timeout(timeoutMs)
@@ -187,10 +192,38 @@ export async function infer(prompt, { signal, timeoutMs = 22000 } = {}) {
     const args = ['--profile', 'headless']
     const tree = await run(bin, [...args, '--dump-default-config'], '', opts, 160000)
     const file = join(cwd, 'plan.patch.yml')
-    await writeFile(file, patchFor(tree, provider === 'deepseek-official' && !!env.DEEPSEEK_API_KEY), {
-      mode: 0o600,
-    })
-    return await run(bin, [...args, '--patch', file, '-'], prompt, opts)
+    await writeFile(
+      file,
+      patchFor(tree, provider === 'deepseek-official' && !!env.DEEPSEEK_API_KEY),
+      {
+        mode: 0o600,
+      },
+    )
+    if (!metered) return await run(bin, [...args, '--patch', file, '-'], prompt, opts)
+    // DSH reports actual provider usage at step_end. Never turn an absent
+    // measurement into a zero or return the stream, session or other metadata.
+    const raw = await run(bin, [...args, '--patch', file, '--json', '-'], prompt, opts)
+    const events = raw
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line))
+    const text = events.findLast((e) => e.type === 'final')?.text
+    const ended = events.filter((e) => e.type === 'status' && e.phase === 'step_end')
+    if (typeof text !== 'string') throw new HarnessError('format', 'dsh 没有返回最终文本')
+    const tokens = (key) =>
+      ended.length && ended.every((e) => Number.isSafeInteger(e.usage?.[key]))
+        ? ended.reduce((sum, e) => sum + e.usage[key], 0)
+        : null
+    return {
+      text,
+      model,
+      provider,
+      input: tokens('inputTokens'),
+      output: tokens('outputTokens'),
+      total: tokens('totalTokens'),
+      cacheRead: tokens('cacheReadTokens'),
+      cacheWrite: tokens('cacheWriteTokens'),
+    }
   } catch (e) {
     if (timeout.aborted)
       throw new HarnessError('timeout', 'dsh 请求超时。未执行新操作，可以重试或切到本地规则。')

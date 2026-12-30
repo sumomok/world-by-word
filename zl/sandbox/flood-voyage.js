@@ -69,7 +69,9 @@ export function createVoyage(fleet, sim) {
   const boats = hulls(fleet)
   const pose = new T.Object3D(),
     probe = {},
-    face = {}
+    face = {},
+    fore = {},
+    aft = {}
   const level = (x, z) => sim.sample(x, z, probe).surface
   function step(dt) {
     const time = sim.time
@@ -81,12 +83,15 @@ export function createVoyage(fleet, sim) {
       const sY = sin(yaw),
         cY = cos(yaw)
       const swell = sin(phase) * 0.023 + sin(phase * 1.8 + 1.9) * 0.011
-      const bow = level(x + sY * s, z + cY * s),
-        stern = level(x - sY * s, z - cY * s)
+      sim.sample(x + sY * s, z + cY * s, fore)
+      sim.sample(x - sY * s, z - cY * s, aft)
+      const bow = fore.surface,
+        stern = aft.surface
       const left = level(x - cY * s * 0.48, z + sY * s * 0.48)
       const right = level(x + cY * s * 0.48, z - sY * s * 0.48)
       // Damped heave, pitch and heel derived from the four local samples.
-      const draft = surface + swell - 0.018 * s - boat.list * 0.28 * s
+      const waterline = 0.5 * surface + (bow + stern + left + right) * 0.125
+      const draft = waterline + swell - 0.018 * s - boat.list * 0.28 * s
       const restoring = 10 / Math.sqrt(s)
       boat.vy += dt * (restoring ** 2 * (draft - boat.y) - 1.45 * restoring * boat.vy)
       boat.y = max(surface - (0.18 + boat.list * 0.28) * s, boat.y + dt * boat.vy)
@@ -142,7 +147,17 @@ export function createVoyage(fleet, sim) {
             boat.vx *= -0.32
           }
         }
-        heading += sin(phase * 0.37) * 0.056 + clamp(broadside * 0.19, -0.65, 0.65)
+        // A diagonal bore pushes the two ends in succession. Opposite
+        // lateral flows can yaw the hull even with no current at midships.
+        const shear = (fore.vx - aft.vx) * cY - (fore.vz - aft.vz) * sY
+        const coupling = (0.31 + 0.81 * boat.load) * afloat
+        boat.spin += dt * coupling * clamp(shear / s, -1.54, 1.54)
+        const held = sin(phase * 0.37) * 0.056 + clamp(broadside * 0.19, -0.65, 0.65)
+        // After the line parts the current, rather than the old berth,
+        // tends to align the hull's long axis. Either end can lead.
+        const angleToFlow = atan2(vx, vz) - yaw
+        const turn = 0.5 * sin(2 * angleToFlow) * smooth(0.1, 1.22, v)
+        heading = yaw + angle(heading + held - yaw) * spring + turn * boat.load
       } else if (bank === 'river') {
         boat.z = clamp(boat.z, boat.lo, boat.hi)
         boat.x = clamp(boat.x, river(boat.z) - 0.94, river(boat.z) + 0.94)

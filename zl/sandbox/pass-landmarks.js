@@ -152,6 +152,33 @@ function workshop(separate) {
 // Original centreline drawings in a 10-unit square. The two plaques work
 // offline and survive glTF export without a system font or a text texture.
 const strokes = {
+  镇: [
+    '10 02',
+    '12 32',
+    '13 33',
+    '05 35',
+    '23 29 38',
+    '41 91',
+    '60 63',
+    '43 83 87 47 43',
+    '45 85',
+    '46 86',
+    '37 97',
+    '58 39',
+    '78 99',
+  ],
+  海: [
+    '00 12',
+    '03 14',
+    '07 18',
+    '40 24',
+    '32 92',
+    '43 83 89 79',
+    '43 38 98',
+    '25 95',
+    '54 65',
+    '56 67',
+  ],
   陈: ['01 21 14 26 17', '01 09', '32 92', '60 35 95', '63 69 59', '47 38', '87 99'],
   塘: [
     '04 34',
@@ -286,6 +313,28 @@ function roof({ polygon, beam, box, drum, section, separate }, y, w, d, h, ornat
             q = lift(high, -0.041)
           polygon(i % 2 ? bronze : gold, p, q, high, low)
           if (!split) polygon(timber, q, p, [0, y - 0.113, 0])
+          if (name && i % 2 === 0) {
+            // Round end caps alternate with the drip tiles. Each rosette is
+            // stored in its own truss strip, including the return faces.
+            const du = cos((PI * s) / 2)
+            const dv = sin((PI * s) / 2)
+            const radial = (k, distance, depth) => {
+              const t = (k * PI) / 4
+              const r = distance * cos(t)
+              return [
+                low[0] + r * du + depth * dv,
+                low[1] + 0.021 + distance * sin(t),
+                low[2] - r * dv + depth * du,
+              ]
+            }
+            for (let k = 0; k < 8; k++)
+              polygon(
+                k % 2 ? ridge : glaze,
+                radial(0, 0, 0.042),
+                radial(k, 0.052, 0.006),
+                radial(k + 1, 0.052, 0.006),
+              )
+          }
         }
       }
       if (split) strip(0)
@@ -318,6 +367,15 @@ function roof({ polygon, beam, box, drum, section, separate }, y, w, d, h, ornat
     beam(ridge, [s * cap, high + 0.05, 0], end, 0.12)
     beam(gold, end, [end[0] - s * 0.06, high + 0.31, 0], 0.064)
     if (ornate) drum(gold, s * (cap - 0.085), high + 0.095, 0, 0.087, 0.115, 0.036)
+    if (name === 'crown') {
+      const count = Math.floor(cap / 0.273)
+      for (let i = 0; i < count; i++) {
+        const x = (s * (i + 0.5) * cap) / count
+        box(gold, x, high + 0.039, 0, 0.058, 0.078, 0.165)
+        drum(ink, x, high + 0.087, 0, 0.069, 0.055, 0.059)
+        drum(bronze, x, high + 0.142, 0, 0.061, 0.055, 0.02)
+      }
+    }
   }
 }
 
@@ -339,7 +397,85 @@ function lattice({ box, polygon }, x, y, z, w, h, door = false) {
   for (let i = -1; i <= 1; i++) box(timber, x + i * w * 0.25, y, f + 0.008, 0.024, h, 0.027)
   for (const i of sides) box(bronze, x, y + i * h * 0.24, f + 0.014, w, 0.023, 0.029)
 }
-function hall(c, y, w, d, h, bays, lights = true, name) {
+// Mounted to one bay each, including their inclined arms. A fallen post
+// takes its own carved corbel, not the surrounding row of brackets.
+function gateBrackets({ box, beam }, x, y, span) {
+  box(glaze, x, y - 0.26, 0.084, 0.132, 0.079, 0.193)
+  for (const s of sides) {
+    beam(cinnabar, [x, y - 0.264, 0.12], [x + 0.166 * s, y - 0.177, 0.206], 0.06)
+    box(glaze, x + s * 0.165, y - 0.16, 0.187, 0.105, 0.081, 0.137)
+    box(gold, x + s * 0.165, y - 0.144, 0.262, 0.069, 0.034, 0.015)
+  }
+  box(cinnabar, x, y - 0.117, 0.213, 0.551, 0.05, 0.098)
+  beam(timber, [x, y - 0.144, 0.17], [x, y - 0.092, 0.47], 0.074)
+  box(gilt, x, y - 0.09, 0.47, 0.074, 0.073, 0.034)
+  box(glaze, x + span / 2, y - 0.118, 0.073, span - 0.36, 0.063, 0.072)
+  box(gold, x + span / 2, y - 0.154, 0.094, span - 0.39, 0.015, 0.018)
+}
+
+// Head-on reliefs on the inside of the two piers help identify a gate
+// through blowing spray. The silk hangs clear of the movable gate leaves.
+function tideBanner({ box, beam, polygon, drum }, water) {
+  box(timber, 0, 1.954, 0.067, 0.114, 0.365, 0.215)
+  box(bronze, 0, 2.033, 0.158, 0.649, 0.041, 0.05)
+  for (const s of sides) drum(gold, s * 0.32, 1.99, 0.158, 0.04, 0.086)
+  const point = (u, t, lift = 0) => [
+    u * 0.235,
+    2.036 - 1.143 * t - 0.134 * max(0, t * 4 - 3) * (1 - abs(u)),
+    0.169 + 0.058 * t + 0.042 * sin(9 * t + 1.7 * u) * t + lift,
+  ]
+  for (let i = 0; i < 6; i++) {
+    const a = i / 6,
+      b = (i + 1) / 6
+    for (const [u, v] of [
+      [-1, -0.88],
+      [-0.88, 0],
+      [0, 0.88],
+      [0.88, 1],
+    ]) {
+      const colour = abs(u + v) > 1 ? gold : water ? shade(glaze, 0.79) : red
+      const pts = [point(u, a), point(u, b), point(v, b), point(v, a)]
+      polygon(colour, ...pts)
+      polygon(colour, ...pts.reverse())
+    }
+  }
+  for (const a of [0.26, 0.5, 0.74]) {
+    for (const s of sides)
+      for (const u of sides)
+        beam(gilt, point(0, a + s * 0.098, 0.026), point(u * 0.49, a, 0.027), 0.023)
+    const [, y, z] = point(0, a, 0.027)
+    box(gold, 0, y, z, 0.042, 0.048, 0.022)
+  }
+}
+
+// Raised wave crest above the south gate. The inscription is on its arch.
+function waveRoundel({ polygon, beam }, y) {
+  const at = (i, radius, z) => [radius * sin((i * PI) / 12), y + radius * cos((i * PI) / 12), z]
+  for (let i = 0; i < 24; i++) {
+    polygon(ink, [0, y, 0.211], at(i + 1, 0.201, 0.216), at(i, 0.201, 0.216))
+    polygon(
+      gold,
+      at(i, 0.199, 0.216),
+      at(i + 1, 0.199, 0.216),
+      at(i + 1, 0.222, 0.217),
+      at(i, 0.222, 0.217),
+    )
+    polygon(
+      timber,
+      at(i, 0.222, 0.217),
+      at(i + 1, 0.222, 0.217),
+      at(i + 1, 0.222, 0.175),
+      at(i, 0.222, 0.175),
+    )
+    polygon(cinnabar, [0, y, 0.173], at(i, 0.222, 0.175), at(i + 1, 0.222, 0.175))
+  }
+  for (let j = -1; j <= 1; j++) {
+    const p = (i) => [0.025 * i, y + j * 0.065 + 0.025 * sin(0.84 * i), 0.229]
+    for (let i = -6; i < 6; i++) beam(gilt, p(i), p(i + 1), 0.021)
+  }
+}
+
+function hall(c, y, w, d, h, bays, lights = true, name, water = false) {
   const { box, faces, drum } = c
   const split = name && c.separate
   if (split) {
@@ -380,6 +516,30 @@ function hall(c, y, w, d, h, bays, lights = true, name) {
       box(bronze, x, y + h - 0.246, 0, 0.158, 0.059, 0.16)
       box(cinnabar, x, y + h - 0.17, 0, 0.32, 0.096, 0.225)
       box(gold, x, y + h - 0.116, 0.13, 0.133, 0.052, 0.102)
+      if (name === 'guard' || name === 'turret') {
+        gateBrackets(c, x, y + h, gap)
+        const centre = x + gap * 0.5
+        if (!isDoor) {
+          // Darker lower apron, contrasting fretwork in the paper transom.
+          const low = y + h * 0.214
+          box(cinnabar, centre, low, -0.105, gap * 0.753, 0.071, 0.116)
+          box(gold, centre, low, -0.041, gap * 0.716, 0.016, 0.018)
+          for (const side of sides)
+            for (const sign of sides)
+              c.beam(
+                bronze,
+                [centre, y + h * (0.5 + side * 0.212), -0.108],
+                [centre + sign * gap * 0.154, y + h / 2, -0.108],
+                0.025,
+              )
+        }
+        if (name === 'guard' && abs(side) === 1 && (i + 0.5) * 2 === n) {
+          for (const s of sides)
+            box(cinnabar, s * (water ? 0.306 : 0.093), y + h - 0.182, 0.154, 0.042, 0.273, 0.229)
+          if (water) plaque(c, '镇海', y + h - 0.396, 0.224, 0.371)
+          else waveRoundel(c, y + h - 0.423)
+        }
+      }
       if (lights && abs(side) === 1 && (i === 0 || i === n - 1)) {
         const hook = x + gap * 0.5
         box(timber, hook, y + h - 0.066, 0.12, 0.056, 0.064, 0.27)
@@ -537,6 +697,18 @@ function doors({ section, box, beam }, water) {
     section('bolt:' + s)
     if (water) {
       beam(bronze, [s * 0.071, 1.81, z + 0.177], [s * 2.44, -1.38, z + 0.177], 0.12)
+      // Braces on the protected side bear against the rails. Each leaves
+      // with its own bolt group when the gate fails.
+      beam(timber, [s * 0.078, 1.88, z - 0.247], [s * 2.47, -1.4, z - 0.247], 0.143)
+      for (const [u, v] of [
+        [0.109, 1.875],
+        [0.781, 0.914],
+        [1.581, -0.19],
+        [2.452, -1.413],
+      ]) {
+        box(ink, u * s, v, z - 0.318, 0.188, 0.147, 0.05)
+        box(gold, u * s, v, z - 0.352, 0.064, 0.064, 0.04)
+      }
     } else {
       box(ink, s * 0.204, 0.87, z + 0.107, 0.212, 0.236, 0.043)
       const v = (i) => [
@@ -547,6 +719,18 @@ function doors({ section, box, beam }, water) {
       for (let i = 0; i < 12; i++) beam(gold, v(i), v(i + 1), 0.029)
       box(gold, s * 0.204, 0.906, z + 0.146, 0.055, 0.061, 0.088)
       box(timber, x, 0.68, z - 0.18, w / 2, 0.099, 0.13)
+      for (const dx of [0.134, 0.93]) {
+        box(ink, s * dx, 0.68, z - 0.241, 0.106, 0.195, 0.053)
+        box(gold, s * dx, 0.68, z - 0.28, 0.047, 0.047, 0.045)
+      }
+      box(ink, s * 0.204, 0.994, z - 0.101, 0.197, 0.172, 0.055)
+      box(gold, s * 0.204, 1.028, z - 0.149, 0.056, 0.061, 0.092)
+      const ring = (i) => [
+        s * 0.204 + 0.089 * sin((i * PI) / 6),
+        0.946 + 0.089 * cos((i * PI) / 6),
+        z - 0.183,
+      ]
+      for (let i = 0; i < 12; i++) beam(gold, ring(i), ring(i + 1), 0.031)
     }
   }
 }
@@ -558,6 +742,7 @@ function gate(c, water) {
     d = water ? 3.42 : 3.52
   for (const s of sides) {
     place((w + gap - 0.1) * 0.25 * s, 0, 0, 0, () => pier(c, (w - gap - 0.1) * 0.5, 2.8))
+    place((w + gap) * 0.25 * s, 0, -1.391, PI, () => tideBanner(c, water))
     if (water) {
       winch(c, s)
       box(timber, s * 2.71, 1.142, 1.45, 0.133, 2.284, 0.143)
@@ -614,7 +799,7 @@ function gate(c, water) {
   }
   const lowerW = water ? 6.46 : 5.03
   c.section('guard')
-  hall(c, 2.51, lowerW, 2.05, 1.068, 5, true, 'guard')
+  hall(c, 2.51, lowerW, 2.05, 1.068, 5, true, 'guard', water)
   for (const s of sides) {
     c.section('parapet:' + s)
     place(0, 2.512, 1.365 * s, 0, () => balustrade(c, lowerW + 0.27, 0, false, 'parapet:' + s))

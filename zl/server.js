@@ -1,3 +1,5 @@
+import { mountArena } from './duel/room.js'
+import { sparring } from './duel/spar.js'
 import { townProvider } from './ai/town-provider.js'
 import { townTurn } from './ai/town.js'
 import { layoutTurn } from './ai/layout.js'
@@ -17,8 +19,20 @@ const handlers = new Map([
   ['/api/layout', layoutTurn],
 ])
 const files = {
+  '/duel': 'duel/index.html',
+  '/duel/style.css': 'duel/style.css',
+  '/duel/app.js': 'duel/app.js',
+  '/duel/map.js': 'duel/map.js',
+  '/duel/wire.js': 'duel/wire.js',
+  '/duel/policy.js': 'duel/policy.js',
+  '/duel/engine.js': 'duel/engine.js',
+  '/duel/replay.js': 'duel/replay.js',
+  '/duel/proof/dsh.json': 'duel/proof/dsh.json',
+  '/duel/proof/matches.json': 'duel/proof/matches.json',
+  '/duel/proof/thresholds.json': 'duel/proof/thresholds.json',
   '/pass': 'sandbox/pass.html',
   '/flood': 'sandbox/flood.html',
+  '/flood/compare': 'sandbox/pass-compare.html',
   '/pass-flood.js': 'sandbox/pass-flood.js',
   '/pass-damage.js': 'sandbox/pass-damage.js',
   '/pass-damage-parts.js': 'sandbox/pass-damage-parts.js',
@@ -190,10 +204,10 @@ async function readPayload(req) {
     throw new RequestError(400, '请求格式错误')
   }
 }
-export function createServer({ ask } = {}) {
+export function createServer({ ask, arenaOptions } = {}) {
   let busy = false
   const requests = []
-  return http.createServer(async (req, res) => {
+  const server = http.createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader(
@@ -210,6 +224,11 @@ export function createServer({ ask } = {}) {
     if (!['127.0.0.1:' + port, 'localhost:' + port].includes(host))
       return reply(403, { error: '仅支持本机访问' })
     try {
+      if (url === '/api/duel/spar' && req.method === 'POST') {
+        if (req.headers.origin !== 'http://' + host || req.headers['x-wbw'] !== 'valley')
+          return reply(403, { error: '仅接受沙盘内的指令' })
+        return reply(...invite(await readPayload(req), port))
+      }
       const handler = handlers.get(url)
       if (handler && req.method === 'POST') {
         if (req.headers.origin !== 'http://' + host || req.headers['x-wbw'] !== 'valley')
@@ -235,14 +254,22 @@ export function createServer({ ask } = {}) {
       if (req.method !== 'GET' || handler) return reply(405, { error: '方法不支持' })
       if (url === '/api/town-provider') return reply(200, townProvider())
       if (url === '/api/status') return reply(200, await status())
-      const file = files[url]
+      const file = /^\/flood-stages\/[0-3]-[0-9]{1,2}(?:\.[0-9]{1,2})?\.jpg$/.test(url)
+        ? 'models' + url
+        : files[url]
       if (typeof file !== 'string') return res.writeHead(404).end()
       const data = await readFile(new URL(file, import.meta.url))
-      if (file.endsWith('.glb') || file.endsWith('.gz')) {
-        res.writeHead(200, {
-          'Content-Type': file.endsWith('.glb') ? 'model/gltf-binary' : 'application/gzip',
-          'Content-Length': data.length,
-        }).end(data)
+      if (file.endsWith('.glb') || file.endsWith('.gz') || file.endsWith('.jpg')) {
+        res
+          .writeHead(200, {
+            'Content-Type': file.endsWith('.glb')
+              ? 'model/gltf-binary'
+              : file.endsWith('.jpg')
+                ? 'image/jpeg'
+                : 'application/gzip',
+            'Content-Length': data.length,
+          })
+          .end(data)
         return
       }
       const type = file.endsWith('.json')
@@ -255,11 +282,18 @@ export function createServer({ ask } = {}) {
       res.writeHead(200, { 'Content-Type': type + '; charset=utf-8' }).end(data)
     } catch (e) {
       if (res.destroyed) return
+      if (e.code === 'ENOENT') return res.writeHead(404).end()
       if (e instanceof RequestError) return reply(e.status, { error: e.message })
       if (e instanceof HarnessError) return reply(502, { error: e.message, code: e.code })
       reply(500, { error: '本地服务异常，请确认已安装依赖并重新启动。' })
     }
   })
+  const arena = mountArena(server, {
+    onReject: (e) => console.warn('守关裁判', e),
+    ...arenaOptions,
+  })
+  const invite = sparring(arena)
+  return server
 }
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const port = Number(process.env.PORT || 8787)

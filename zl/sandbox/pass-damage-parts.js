@@ -56,6 +56,56 @@ function splitBatch(mesh) {
   return pieces
 }
 
+// The empty attic inside upright roof bounds should not collide with the
+// pavement. Fit a slope to the actual panels, accounting for non-uniform
+// scale. Weight by face area so that high-poly finials do not set the pitch.
+// Retain the original extents for the attached structure's loading.
+function pitchedSlab(name, slices, scale, center) {
+  if (!/^(?:roof|eave|crown):-?\d/.test(name)) return null
+  const component = name.startsWith('roof:') || Number(name.split(':')[1]) % 2 === 0 ? 'z' : 'x'
+  const a = new T.Vector3(),
+    b = a.clone(),
+    c = a.clone(),
+    u = a.clone(),
+    v = a.clone()
+  let sum = 0,
+    x = 0,
+    y = 0,
+    xx = 0,
+    xy = 0
+  for (const { batch, id } of slices) {
+    const pos = batch.geometries[id].attributes.position
+    for (let j = 0; j < pos.count; j += 3) {
+      a.fromBufferAttribute(pos, j).multiply(scale)
+      b.fromBufferAttribute(pos, j + 1).multiply(scale)
+      c.fromBufferAttribute(pos, j + 2).multiply(scale)
+      const area = u.subVectors(b, a).cross(v.subVectors(c, a)).length()
+      for (const point of [a, b, c]) {
+        const t = point[component]
+        sum += area
+        x += area * t
+        y += area * point.y
+        xx += area * t * t
+        xy += area * t * point.y
+      }
+    }
+  }
+  const variance = sum * xx - x * x
+  if (variance < 1e-9) return null
+  const normal = new T.Vector3(0, 1, 0)
+  normal[component] = -(sum * xy - x * y) / variance
+  const rotation = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), normal.normalize())
+  const inverse = rotation.clone().invert(),
+    bounds = new T.Box3()
+  for (const { batch, id } of slices) {
+    const pos = batch.geometries[id].attributes.position
+    for (let j = 0; j < pos.count; j++)
+      bounds.expandByPoint(a.fromBufferAttribute(pos, j).multiply(scale).applyQuaternion(inverse))
+  }
+  bounds.getCenter(center).applyQuaternion(rotation).divide(scale)
+  return { rotation, half: bounds.getSize(a).multiplyScalar(0.5) }
+}
+
 // One draw batch per surface instead of a separate scene graph node for
 // each timber. Repeated houses share vertex storage but never share poses.
 export function damageMeshes(world) {
@@ -94,6 +144,7 @@ export function damageMeshes(world) {
     for (const { name, bounds, slices } of cut(model).values()) {
       const center = bounds.getCenter(new T.Vector3())
       const half = bounds.getSize(new T.Vector3()).multiply(site.scale).multiplyScalar(0.5)
+      const slab = pitchedSlab(name, slices, site.scale, center)
       const home = center
         .clone()
         .multiply(site.scale)
@@ -108,6 +159,8 @@ export function damageMeshes(world) {
         name,
         site,
         half,
+        shape: slab?.half ?? half,
+        pitch: slab?.rotation,
         home,
         offset,
         draws,

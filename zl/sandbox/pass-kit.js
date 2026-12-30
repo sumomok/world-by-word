@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { generator } from './pass-plan.js'
+import { mapSurface, surface } from './town-surfaces.js'
 
 // The same prototype is shared by hundreds of buildings, trees and sails.
 // Each material pass costs one draw call, independent of the number of sites.
@@ -43,7 +44,7 @@ const leafGeo = new T.IcosahedronGeometry(0.5).attributes.position
 const v = new T.Vector3(),
   q = new T.Quaternion(),
   yAxis = new T.Vector3(0, 1, 0)
-export function kit(separate = false) {
+export function kit(separate = false, finishes = null) {
   let current = 'base'
   const section = (name) => {
     current = name
@@ -79,7 +80,7 @@ export function kit(separate = false) {
   function leaf(c, x, y, z, w, h = w, d = w, layer) {
     shape(leafGeo, c, x, y, z, w, h, d, null, layer)
   }
-  function rod(c, a, b, width, depth = width) {
+  function rod(c, a, b, width, depth = width, layer) {
     v.fromArray(b).sub(new T.Vector3(...a))
     const length = v.length()
     q.setFromUnitVectors(yAxis, v.normalize())
@@ -93,6 +94,7 @@ export function kit(separate = false) {
       length,
       depth,
       q,
+      layer,
     )
   }
   function quad(c, a, b, d, e, layer) {
@@ -108,10 +110,17 @@ export function kit(separate = false) {
       geo.setAttribute('color', new T.Float32BufferAttribute(color, 3))
       geo.computeVertexNormals()
       if (spans) geo.userData.spans = spans
-      const mesh = new T.Mesh(
-        geo,
-        new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, side: T.DoubleSide }),
-      )
+      const finish = finishes?.[layer]
+      const material = finish
+        ? surface(finish)
+        : new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 })
+      if (finish) {
+        mapSurface(geo, finish)
+        // Keep double-sided eaves separate from the closed, single-sided landmark batches.
+        material.name = name + ' / ' + finish
+      }
+      material.side = T.DoubleSide
+      const mesh = new T.Mesh(geo, material)
       mesh.name = layer === 'main' ? name : layer
       group.add(mesh)
     }
@@ -123,39 +132,264 @@ export function kit(separate = false) {
 const { sin, cos, PI } = Math
 const tile = [0x344c50, 0x3b535e, 0x445358, 0x3d5856, 0x495158, 0x32464b]
 const sides = [-1, 1]
+// One sloping leaf per face. Concave roof pitch, kicked corners, pan and
+// cover tiles, and the timber soffit all move together if the truss lets go.
+function tiledSlope({ rod, quad, box }, side, w, d, top, variant) {
+  const tone = new T.Color(tile[variant])
+  const rows = 5
+  const n = w > 1.1 ? 38 : 34
+  function at(col, row, offset = 0) {
+    const t = row / rows
+    const u = (col * 2) / n - 1
+    const up = u ** 6 * (1 - t) ** 2 * (0.082 + (variant % 3) * 0.024)
+    return [
+      side * u * (w + 0.215 - t * 0.058),
+      top + 0.58 * (0.47 * t + 0.53 * t * t) + up + offset,
+      side * d * 1.32 * (1 - t),
+    ]
+  }
+  for (let j = 0; j < rows; j++) {
+    for (let k = 0; k < n; k++) {
+      const a = k % 2 ? 0 : 0.031
+      const b = 0.031 - a
+      const wear = ((k >> 1) * 5 + j * 31 + side + variant + 1) % 9
+      quad(
+        tone.clone().multiplyScalar(0.77 + wear * 0.072),
+        at(k, j, a),
+        at(k + 1, j, b),
+        at(k + 1, j + 1, b),
+        at(k, j + 1, a),
+        'tile',
+      )
+      if (!j) {
+        quad(0x28393c, at(k, 0, -0.046), at(k + 1, 0, -0.046), at(k + 1, 0, b), at(k, 0, a), 'tile')
+        if (!(k % 2)) {
+          const [x, y, z] = at(k, 0)
+          box(0x6e807e, x, y - 0.012, z, 0.057, 0.048, 0.079, 0, 'tile')
+        }
+      }
+    }
+    for (const [a, b] of [
+      [0, 5],
+      [5, n - 5],
+      [n - 5, n],
+    ]) {
+      quad(0x563326, at(b, j, -0.05), at(a, j, -0.05), at(a, j + 1, -0.05), at(b, j + 1, -0.05))
+      if (!j) rod(0x783c22, at(a, 0, -0.055), at(b, 0, -0.055), 0.056)
+    }
+    for (const col of [0, n]) rod(0x3a5054, at(col, j), at(col, j + 1), 0.085, 0.085, 'tile')
+  }
+  for (let j = 3; j < n; j += 4) rod(0x854631, at(j, 0, -0.066), at(j, 1, -0.062), 0.039)
+}
+
+// Fire walls extend above the tile ridges in steps. Cap stones and end
+// finials belong to the gable, so the walls can stand after a roof slides off.
+function fireWall({ box, rod }, side, w, d, top, variant) {
+  const x = side * (w - 0.012)
+  const tiers = variant % 2 ? 3 : 2
+  const lift = [0, 0.038, 0.094, 0.025, 0.045, 0.107][variant]
+  let y = top - 0.045
+  for (let j = 0; j < tiers; j++) {
+    const z = d * (1.045 - (0.71 * j) / (tiers - 1))
+    const cap = top + 0.372 + lift + (0.314 * j) / (tiers - 1)
+    box(0xece6d7, x, (y + cap) / 2, 0, 0.143, cap - y, 2 * z, 0, 'plaster')
+    box(0xb7aa94, x, cap - 0.035, 0, 0.165, 0.044, 2 * z + 0.029, 0, 'plaster')
+    box(0x2a4149, x, cap, 0, 0.185, 0.045, 2 * z + 0.06, 0, 'tile')
+    box(0x506466, x, cap + 0.034, 0, 0.201, 0.029, 2 * z + 0.095, 0, 'tile')
+    for (const s of sides) {
+      rod(0x40575a, [x, cap, s * z], [x, cap + 0.078, s * (z + 0.072)], 0.069, 0.069, 'tile')
+      if (j === tiers - 1)
+        box(0x7b847c, x, cap + 0.102, s * (z + 0.071), 0.077, 0.045, 0.082, 0, 'tile')
+    }
+    y = cap + 0.038
+  }
+  const face = x + side * 0.082
+  box(0x605c50, face, top + 0.228, 0, 0.042, 0.168, 0.296)
+  for (let j = -2; j <= 2; j++)
+    box(0xb6a583, face + side * 0.027, top + 0.228, j * 0.059, 0.024, 0.172, 0.022)
+}
+
+function streetSign({ box, quad, rod }, w, d, i) {
+  const x = -w + 0.044,
+    z = d + 0.75
+  box(0x61391e, x, 1.73, z - 0.28, 0.048, 0.058, 0.97)
+  rod(0x75482c, [x, 1.47, d + 0.055], [x, 1.73, z - 0.31], 0.044)
+  for (const s of sides) box(0xc39e54, x, 1.66, z + s * 0.115, 0.021, 0.097, 0.024)
+  const color = i === 1 ? 0x912719 : 0x295d62
+  box(0x582c22, x, 1.227, z, 0.074, 0.783, 0.347)
+  box(0xe6b769, x, 1.227, z, 0.08, 0.73, 0.3)
+  box(color, x, 1.227, z, 0.087, 0.698, 0.277)
+  // Hand-drawn centre lines for 茶楼 / 布庄 on the two faces.
+  const chars =
+    i === 1
+      ? [
+          ['01 91', '30 32', '60 62', '43 25 05', '43 75 95', '16 86', '45 49', '37 19', '67 89'],
+          [
+            '02 32',
+            '10 19',
+            '12 05',
+            '12 35',
+            '41 53',
+            '91 73',
+            '60 65',
+            '43 93',
+            '63 45',
+            '63 95',
+            '46 96',
+            '65 58 99',
+            '87 79 49',
+          ],
+        ]
+      : [
+          ['02 92', '40 36 09', '25 85 89 79', '25 29', '54 59'],
+          ['50 61', '92 22 26 09', '45 85', '63 68', '38 98'],
+        ]
+  for (const face of sides) {
+    const u = x + face * 0.045
+    const point = (p, row) => [
+      1.38 - 0.308 * row + (4.5 - +p[1]) * 0.024,
+      z + face * (4.5 - +p[0]) * 0.024,
+    ]
+    for (const [row, glyph] of chars.entries())
+      for (const line of glyph) {
+        const p = line.split(' ')
+        for (let j = 1; j < p.length; j++) {
+          const [a, b] = point(p[j - 1], row)
+          const [c, e] = point(p[j], row)
+          const k = 0.009 / Math.hypot(c - a, e - b),
+            da = k * (c - a),
+            db = k * (e - b)
+          quad(
+            0xffdf8c,
+            [u, a - da + db, b - db - da],
+            [u, c + da + db, e + db - da],
+            [u, c + da - db, e + db + da],
+            [u, a - da - db, b - db + da],
+          )
+        }
+      }
+  }
+  box(0xc59353, x, 0.82, z, 0.102, 0.05, 0.135)
+  for (const n of [-1, 0, 1]) box(0xbb3b1c, x, 0.75, z + n * 0.03, 0.021, 0.12, 0.021)
+}
+
+// A different street frontage for each trade. Posts and cloth stay with
+// their own awning, while shutters and window grilles travel as single leaves.
+function shadeCloth({ box, rod, quad }, d, i) {
+  const tint = [0xb44227, 0x2c7469, 0xb4813a][i / 2]
+  const at = (j, t) => {
+    const x = j * 0.16 - 0.8
+    return [x, 1.05 - 0.18 * t - 0.052 * sin(t * PI) + 0.022 * t * (j % 2), d + 0.08 + t * 0.5]
+  }
+  for (let j = 0; j < 10; j++) {
+    const c = j === 1 || j === 8 ? 0xe9ce88 : tint
+    for (const t of [0, 0.5])
+      quad(c, at(j, t), at(j + 1, t), at(j + 1, t + 0.5), at(j, t + 0.5), 'fabric')
+    const low = (n) => [n * 0.16 - 0.8, 0.761 - (n % 2) * 0.04, d + 0.58]
+    quad(c, at(j, 1), at(j + 1, 1), low(j + 1), low(j), 'fabric')
+    const hem = (n) => [low(n)[0], low(n)[1] - 0.017, d + 0.58]
+    quad(0xffda8e, low(j), low(j + 1), hem(j + 1), hem(j), 'fabric')
+  }
+  for (const side of sides) {
+    const x = 0.78 * side
+    box(0x653929, x, 0.448, d + 0.55, 0.048, 0.896, 0.05)
+    box(0x8f9189, x, 0.018, d + 0.55, 0.104, 0.25, 0.107, 0, 'plaster')
+    rod(0x734532, [x, 0.63, d + 0.55], [x, 0.898, d + 0.27], 0.037)
+    box(0xaa773e, x, 0.714, d + 0.55, 0.065, 0.056, 0.066)
+  }
+}
+
+function balcony({ box, leaf, rod, quad }, d, i) {
+  const wood = 0x683622
+  const rail = 0xa45134
+  const z = d + 0.37
+  box(wood, 0, 1.06, d + 0.15, 2.39, 0.11, 0.53)
+  box(rail, 0, 1.4, z, 2.4, 0.067, 0.08)
+  box(0xd79a53, 0, 1.37, z, 2.39, 0.022, 0.09)
+  for (let n = -5; n <= 5; n++) {
+    const x = n * 0.224
+    box(wood, x, 1.24, z, 0.044, 0.34, 0.056)
+    if (n % 2) {
+      box(rail, x, 1.43, z, 0.083, 0.088, 0.081)
+      box(0xc49c62, x, 1.48, z, 0.093, 0.041, 0.097)
+    } else {
+      for (const s of sides) rod(rail, [x, 1.134, z], [x + s * 0.205, 1.36, z], 0.031)
+    }
+  }
+  for (const s of sides) {
+    box(rail, s * 1.12, 1.4, d + 0.189, 0.063, 0.067, 0.378)
+    rod(wood, [s * 1.06, 0.771, d], [s * 1.06, 1.028, z], 0.062)
+  }
+  if (i === 5 || i === 2) {
+    // Dyed lengths drying over the rail, and a pot of trailing leaves.
+    for (let j = 0; j < 2; j++) {
+      const x = j * 0.26 + 0.136
+      const colour = j === 0 ? 0x386783 : i === 5 ? 0xe5c18d : 0x9b4d39
+      box(colour, x, 1.443, z, 0.209, 0.021, 0.127, 0, 'fabric')
+      for (let k = 0; k < 4; k++) {
+        const p = (n, v) => [
+          x - 0.104 + 0.052 * n,
+          1.444 - (0.32 - j * 0.1) * v,
+          z + 0.058 + 0.032 * (n % 2) * v,
+        ]
+        for (const [a, b, c] of [
+          [0, 0.8, colour],
+          [0.8, 0.87, 0xf5e0b0],
+          [0.87, 1, colour],
+        ])
+          quad(c, p(k, a), p(k + 1, a), p(k + 1, b), p(k, b), 'fabric')
+      }
+    }
+    box(0x925332, -0.65, 1.449, z, 0.406, 0.104, 0.13)
+    for (let j = 0; j < 5; j++) {
+      leaf(j % 2 ? 0x84944b : 0x4c7139, -0.825 + j * 0.083, 1.52, z, 0.142, 0.096, 0.154)
+      if (j % 2) leaf(0xe6a38e, -0.825 + j * 0.083, 1.562, z, 0.075)
+    }
+  }
+}
+
 export function lane(i, separate = false) {
-  const { box, leaf, rod, quad, end, section } = kit(separate)
-  const roof = tile[i],
-    wood = 0x683622,
+  const c = kit(separate, { main: 'wood', tile: 'tile', plaster: 'plaster', fabric: 'fabric' })
+  const { box, leaf, rod, end, section } = c
+  const wood = 0x683622,
     dark = 0x382826,
     wall = 0xeee8d7
   const floor = i % 3 === 0 ? 1 : 2,
     top = floor * 0.92 + 0.14,
     w = 1.05 + (i % 2) * 0.1,
     d = 0.88 + (i % 3) * 0.046
-  box(0x939891, 0, 0.075, 0, 2 * w, 0.15, 2 * d)
-  if (!separate) box(wall, 0, (top + 0.14) / 2, 0, w * 2 - 0.11, top - 0.14, d * 2 - 0.1)
+  box(0x939891, 0, 0.075, 0, 2 * w, 0.15, 2 * d, 0, 'plaster')
+  if (!separate)
+    box(wall, 0, (top + 0.14) / 2, 0, w * 2 - 0.11, top - 0.14, d * 2 - 0.1, 0, 'plaster')
   for (let level = 0; level < floor; level++) {
     const y = 0.15 + level * 0.92
     section('deck' + level)
     box(wood, 0, y + 0.85, 0, w * 2 + 0.03, 0.13, d * 2 + 0.05)
     for (const side of sides) {
+      section('deck' + level)
+      box(dark, side * w, y + 0.819, 0, 0.111, 0.111, d * 2 + 0.093)
+      box(dark, 0, y + 0.808, side * (d + 0.033), 2 * w, 0.066, 0.113)
+      for (const s of sides) {
+        const x = s * (w - 0.041)
+        box(0x834029, x, y + 0.782, side * d, 0.213, 0.069, 0.212)
+        box(0xbf874b, x, y + 0.743, side * d, 0.134, 0.041, 0.137)
+      }
       // Replace the solid core only during a flood: real jambs, sills and
       // separate shutters leave openings when the current shears them off.
       if (separate) {
         section('post' + level + ':' + side)
         const sx = (w - 0.11) * side
-        box(wall, sx, y + 0.1, 0, 0.11, 0.2, 2 * d - 0.1)
-        box(wall, sx, y + 0.8, 0, 0.11, 0.17, 2 * d - 0.1)
-        box(wall, sx, y + 0.45, (-d - 0.05) / 2, 0.11, 0.55, d - 0.05)
-        box(wall, sx, y + 0.45, (d + 0.47) / 2, 0.11, 0.55, d - 0.47)
+        box(wall, sx, y + 0.1, 0, 0.11, 0.2, 2 * d - 0.1, 0, 'plaster')
+        box(wall, sx, y + 0.8, 0, 0.11, 0.17, 2 * d - 0.1, 0, 'plaster')
+        box(wall, sx, y + 0.45, (-d - 0.05) / 2, 0.11, 0.55, d - 0.05, 0, 'plaster')
+        box(wall, sx, y + 0.45, (d + 0.47) / 2, 0.11, 0.55, d - 0.47, 0, 'plaster')
         const sz = (d - 0.1) * side
         section('wall' + level + ':' + side)
-        box(wall, 0, y + 0.8, sz, w * 2 - 0.11, 0.04, 0.1)
+        box(wall, 0, y + 0.8, sz, w * 2 - 0.11, 0.04, 0.1, 0, 'plaster')
         for (const s of sides) {
-          box(wall, s * 0.33, y + 0.41, sz, 0.104, 0.82, 0.1)
+          box(wall, s * 0.33, y + 0.41, sz, 0.104, 0.82, 0.1, 0, 'plaster')
           const edge = w - 0.055 - 0.94
-          box(wall, s * (0.94 + edge / 2), y + 0.41, sz, edge, 0.82, 0.1)
+          box(wall, s * (0.94 + edge / 2), y + 0.41, sz, edge, 0.82, 0.1, 0, 'plaster')
         }
       }
       for (const j of [-1, 0, 1]) {
@@ -166,76 +400,149 @@ export function lane(i, separate = false) {
         if (door) {
           box(i % 2 ? 0x9c4930 : 0x336062, x, y + 0.39, d * side + 0.06 * side, 0.43, 0.74, 0.06)
           box(dark, x, y + 0.38, d * side + 0.097 * side, 0.024, 0.73, 0.029)
+          for (const s of sides) {
+            box(0x4a3225, s * 0.069, y + 0.403, side * (d + 0.094), 0.076, 0.089, 0.024)
+            leaf(0xd8a54b, s * 0.069, y + 0.414, side * (d + 0.123), 0.049)
+            box(0x912717, s * 0.251, y + 0.425, side * (d + 0.049), 0.05, 0.53, 0.025)
+            for (const height of [0.19, 0.637])
+              box(0xb97c44, s * 0.188, y + height, side * (d + 0.092), 0.093, 0.039, 0.014)
+          }
         } else {
-          box(0xe2ae69, x, y + 0.46, d * side + 0.047 * side, 0.46, 0.48, 0.03, 0, 'window')
+          const colour = [0xe2ae69, 0xc98d51, 0xe0b579][(i + j + level + 4 + side) % 3]
+          box(colour, x, y + 0.46, d * side + 0.047 * side, 0.46, 0.48, 0.03, 0, 'window')
+          if (level && !j) {
+            for (const dir of sides)
+              for (const s of sides)
+                rod(
+                  0x8d4e27,
+                  [x, y + 0.453 + dir * 0.15, (d + 0.088) * side],
+                  [x + s * 0.115, y + 0.453, (d + 0.088) * side],
+                  0.019,
+                )
+          }
           for (const off of [-0.112, 0, 0.112])
             box(wood, x + off, y + 0.46, d * side + 0.072 * side, 0.028, 0.5, 0.028)
-          box(wood, x, y + 0.57, d * side + 0.076 * side, 0.5, 0.028, 0.028)
+          for (const height of [0.296, 0.604])
+            box(wood, x, y + height, side * (d + 0.076), 0.5, 0.028, 0.028)
+          box(0x8c5030, x, y + 0.172, side * (d + 0.049), 0.568, 0.052, 0.12)
+          box(wood, x, y + 0.102, side * (d + 0.051), 0.424, 0.079, 0.034)
         }
       }
       section('post' + level + ':' + side)
       for (const n of [-1, 1])
         box(wood, side * (w - 0.03), y + 0.43, n * (d - 0.035), 0.096, 0.86, 0.105)
-      box(wood, side * w, y + 0.45, 0.21, 0.052, 0.54, 0.52)
+      // Recess the jamb into the side-wall opening, even when the core is hollow.
+      box(wood, side * (w - 0.045), y + 0.45, 0.21, 0.146, 0.556, 0.555)
       box(0xab8965, side * (w + 0.033), y + 0.45, 0.21, 0.025, 0.44, 0.37, 0, 'window')
-      box(wood, side * (w + 0.05), y + 0.45, 0.21, 0.028, 0.46, 0.032)
+      const face = side * (w + 0.053)
+      for (const t of sides) {
+        box(wood, face, y + 0.45, 0.21 + 0.101 * t, 0.028, 0.46, 0.026)
+        box(wood, face, y + 0.45 + t * 0.14, 0.21, 0.031, 0.027, 0.414)
+        for (const u of sides)
+          rod(
+            0x885333,
+            [face, y + 0.45 + 0.14 * t, 0.21],
+            [face, y + 0.45, 0.21 + 0.102 * u],
+            0.018,
+          )
+      }
+      box(0x674238, face, y + 0.167, 0.21, 0.119, 0.071, 0.61)
+      for (const t of sides) {
+        const corner = side * (w + 0.002)
+        box(
+          level ? 0x8b4a2e : 0x929588,
+          corner,
+          y + 0.052,
+          t * (d - 0.054),
+          0.148,
+          0.104,
+          0.147,
+          0,
+          level ? 'main' : 'plaster',
+        )
+        rod(
+          0x74391f,
+          [corner, y + 0.531, t * (d - 0.044)],
+          [corner, y + 0.79, t * (d - 0.285)],
+          0.043,
+        )
+      }
     }
   }
   if (floor === 2) {
     section('balcony')
-    box(wood, 0, 1.06, d + 0.15, 2.39, 0.11, 0.53)
-    box(0xa45134, 0, 1.4, d + 0.37, 2.4, 0.067, 0.08)
-    for (let n = -5; n <= 5; n++) box(wood, n * 0.224, 1.24, d + 0.37, 0.044, 0.34, 0.056)
+    balcony(c, d, i)
   }
   for (const side of sides) {
     section('gable:' + side)
-    box(0xdcdace, side * (w - 0.004), top + 0.16, 0, 0.135, 0.46, 2 * d)
-    box(0xece6d7, side * (w - 0.004), top + 0.4, 0, 0.135, 0.35, 0.96 * d)
-    box(roof, side * w, top + 0.58, 0, 0.179, 0.061, d * 1.03)
-    box(roof, side * (w - 0.004), top + 0.39, 0, 0.2, 0.078, 2 * d + 0.09)
+    fireWall(c, side, w, d, top, i)
     section('roof:' + side)
-    const a = [-w - 0.18, top + 0.58, 0],
-      b = [w + 0.18, top + 0.58, 0]
-    const l = [-w - 0.22, top, d * 1.32 * side],
-      r = [w + 0.22, top, d * 1.32 * side]
-    if (side > 0) quad(roof, a, b, r, l)
-    else quad(roof, b, a, l, r)
-    rod(0x223a42, l, r, 0.083)
-    for (let j = -7; j <= 7; j++)
-      rod(0x607174, [j * 0.165, top + 0.59, 0], [j * 0.17, top + 0.006, l[2]], 0.026)
-    for (const s of sides)
-      rod(roof, [s * (w + 0.2), top, l[2]], [s * (w + 0.2), top + 0.59, 0], 0.097)
+    tiledSlope(c, side, w, d, top, i)
     section('lantern:' + side)
-    leaf(0xe44422, side * 0.9, 0.88, d + 0.2, 0.177, 0.274, 0.177, 'window')
-    rod(0xb04729, [side * 0.9, 0.67, d + 0.2], [side * 0.9, 1.04, d + 0.2], 0.029)
+    const x = side * 0.895,
+      z = d + 0.203
+    box(0x673126, x, 0.98, d + 0.105, 0.047, 0.048, 0.263)
+    leaf(0xe44422, x, 0.827, z, 0.193, 0.241, 0.193, 'window')
+    for (const t of sides) box(0xd9a34e, x, 0.827 + t * 0.099, z, 0.093, 0.034, 0.089)
+    box(0xab3423, x, 0.79, z, 0.037, 0.406, 0.037)
+    for (const s of sides)
+      rod(0x99321f, [x + s * 0.028, 0.724, z], [x + s * 0.028, 0.601, z + 0.006], 0.012)
   }
   section('ridge')
-  box(0x516268, 0, top + 0.64, 0, w * 2 + 0.6, 0.13, 0.16)
+  box(0x304448, 0, top + 0.617, 0, w * 2 + 0.397, 0.114, 0.14, 0, 'tile')
+  box(0x627675, 0, top + 0.674, 0, w * 2 + 0.424, 0.037, 0.167, 0, 'tile')
+  for (const s of sides) {
+    const corner = [s * (w + 0.277), top + 0.751, 0]
+    rod(0x405357, [s * (w + 0.134), top + 0.638, 0], corner, 0.084, 0.084, 'tile')
+    rod(0x627775, corner, [s * (w + 0.241), top + 0.835, 0], 0.059, 0.059, 'tile')
+  }
   if (i % 2 === 0) {
     section('awning')
-    const c = [0xb44227, 0x2c7469, 0xb4813a][i / 2]
-    quad(
-      c,
-      [-0.8, 1.05, d + 0.08],
-      [0.8, 1.05, d + 0.08],
-      [0.8, 0.87, d + 0.58],
-      [-0.8, 0.87, d + 0.58],
-    )
-    box(c, 0, 0.8, d + 0.58, 1.6, 0.15, 0.032)
-    for (const s of sides) box(wood, s * 0.78, 0.46, d + 0.55, 0.048, 0.9, 0.05)
+    shadeCloth(c, d, i)
   }
   if (i === 1 || i === 4) {
     section('sign')
-    box(0x61391e, -0.84, 1.73, 1.39, 0.048, 0.058, 0.87)
-    box(0x652519, -0.84, 1.26, 1.67, 0.077, 0.96, 0.311)
-    box(0xb43c1e, -0.84, 1.26, 1.67, 0.091, 0.84, 0.249)
-    for (let k = 0; k < 3; k++) box(0xffda80, -0.84, 1.48 - 0.224 * k, 1.67, 0.112, 0.116, 0.112)
+    streetSign(c, w, d, i)
   }
   return end('水巷里宅')
 }
 
-export function thicket(i) {
-  const { leaf, rod, end } = kit(),
+// Limit the smaller flowering branch tips to trees on the two gate
+// approaches. The other thousand trees keep the inexpensive hill mesh.
+function branchTips(leaf, quad, palette, blossom, random, x, y, z) {
+  const base = random() * 2 * PI
+  for (let k = 0; k < 7; k++) {
+    const a = base + k * 2.4
+    const radius = 0.215 + 0.135 * random()
+    const dx = cos(a),
+      dz = sin(a)
+    const u = x + radius * dx,
+      w = z + radius * dz
+    const h = y - 0.14 + 0.33 * random()
+    const shade = new T.Color(palette[k % 3 === 0 ? 1 : 2]).multiplyScalar(0.56 + 0.65 * random())
+    leaf(shade, u, h, w, 0.281, 0.201, 0.26)
+    for (let j = 0; j < 4; j++) {
+      const t = a + j * 1.558
+      const xx = cos(t),
+        zz = sin(t)
+      const length = (blossom ? 0.102 : 0.143) + 0.099 * random()
+      const width = blossom ? 0.071 : 0.047
+      const b = h + 0.074 + random() * 0.057
+      const colour = palette[(j + k) % 3 ? 2 : 1]
+      quad(
+        colour,
+        [u, h, w],
+        [u + xx * 0.108 + zz * width, b, w + zz * 0.108 - xx * width],
+        [u + xx * length, b - 0.012, w + zz * length],
+        [u + xx * 0.113 - zz * width, b - 0.034, w + zz * 0.113 + xx * width],
+      )
+    }
+  }
+}
+
+export function thicket(i, near = false) {
+  const tips = generator(1471 + i)
+  const { leaf, rod, quad, end } = kit(),
     r = generator(7121 + 2041 * i)
   const color = [
     [0x3e6344, 0x60824a, 0x91a750],
@@ -258,7 +565,11 @@ export function thicket(i) {
     for (let k = 0; k < 3; k++) {
       const u = x + r() * 0.47 - 0.24,
         v = z + r() * 0.47 - 0.24
-      leaf(color[k === 2 && j >= 2 ? 2 : 1], u, y + 0.1 * k, v, 0.69 + r() * 0.33, 0.68, 0.78)
+      const radius = 0.69 + r() * 0.33
+      if (near) {
+        leaf(color[1], u, y + 0.1 * k, v, radius * 0.85, 0.51, 0.613)
+        branchTips(leaf, quad, color, i === 3, tips, u, y + 0.1 * k, v)
+      } else leaf(color[k === 2 && j >= 2 ? 2 : 1], u, y + 0.1 * k, v, radius, 0.68, 0.78)
       if (i === 3 || willow)
         for (let t = 0; t < 5; t++) {
           const a = t * 1.233 + k * 1.558 + j * 2.612

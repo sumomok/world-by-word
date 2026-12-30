@@ -2,7 +2,7 @@
   "name": "wbw-skill-sandbox",
   "private": true,
   "type": "module",
-  "version": "0.84.0",
+  "version": "0.85.0",
   "engines": {
     "node": ">=22"
   },
@@ -11,10 +11,14 @@
     "skill": "node skills/build-model-town.mjs",
     "gallery": "node gallery/build.mjs",
     "building": "node skills/shared-building/scripts/build.mjs",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "duel:live": "node duel/live.js",
+    "duel:verify": "node duel/verify.js",
+    "duel:join": "node duel/join.js"
   },
   "dependencies": {
     "lucide": "^0.468.0",
-    "three": "0.170.0"
+    "three": "0.170.0",
+    "ws": "8.22.1"
   }
 }

@@ -1,0 +1,587 @@
+{
+  "calls": [
+    {
+      "turn": 0,
+      "wall": 0,
+      "applied": 1,
+      "model": "deepseek-flash",
+      "provider": "deepseek-official",
+      "input": 146,
+      "output": 11,
+      "total": 413,
+      "cacheRead": 256,
+      "cacheWrite": 0,
+      "doctrine": 1,
+      "opening": {
+        "type": "focus",
+        "wall": 0,
+        "lane": 2
+      },
+      "ms": 1249,
+      "direct": true
+    },
+    {
+      "turn": 8,
+      "wall": 1,
+      "applied": 9,
+      "model": "deepseek-flash",
+      "provider": "deepseek-official",
+      "input": 328,
+      "output": 11,
+      "total": 467,
+      "cacheRead": 128,
+      "cacheWrite": 0,
+      "doctrine": 1,
+      "opening": {
+        "type": "wait",
+        "wall": 1
+      },
+      "ms": 1374,
+      "direct": true
+    },
+    {
+      "turn": 20,
+      "wall": 2,
+      "applied": 21,
+      "model": "deepseek-flash",
+      "provider": "deepseek-official",
+      "input": 477,
+      "output": 11,
+      "total": 488,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "doctrine": 1,
+      "opening": {
+        "type": "focus",
+        "wall": 2,
+        "lane": 0
+      },
+      "ms": 852,
+      "direct": true
+    }
+  ],
+  "tape": {
+    "version": 1,
+    "seed": 5,
+    "rounds": [
+      {
+        "actions": [
+          {
+            "type": "focus",
+            "wall": 0,
+            "lane": 1
+          },
+          {
+            "type": "sally",
+            "wall": 0
+          }
+        ],
+        "late": []
+      },
+      {
+        "actions": [
+          {
+            "type": "focus",
+            "wall": 0,
+            "lane": 2
+          },
+          {
+            "type": "brace",
+            "wall": 0,
+            "lane": 1
+          }
+        ],
+        "late": []
+      },
+      {
+        "actions": [
+          {
+            "type": "wait",
+            "wall": 0
+          },
+          {
+            "type": "brace",
+            "wall": 0,
+            "lane": 2
+          }
+        ],
+        "late": []
+      },
+      {
+        "actions": [
+          {
+            "type": "focus",
+            "wall": 0,
+            "lane": 1
+          },
+          {
+            "type": "sally",
+            "wall": 0
+          }
+        ],
+        "late": []
+      },
+      {
+        "actions": [
+          {
+            "type": "focus",
+            "wall": 0,
+            "lane": 1
+          },
+          {
+            "type": "brace",
+            "wall": 0,
+            "lane": 1
+          }
+        ],
+        "late": []
+      },
+      {
+        "actions": [
+          {
+            "type": "focus",
+            "wall": 0,
+            "lane": 1
+          },
+          {
+            "type": "sally",
+            "wall": 0
+          }
+        ],
+        "late": []
+      },
+      {
+        "actions": [
+          {
+            "type": "focus",
+            "wall": 0,
+            "lane": 1
+          },
+          {
+            "type": "reserve",
+            "wall": 0
+          }
+        ],
+        "late": []
+      },
+      {
+        "actions": [
+          {
+            "type": "focus",
+            "wall": 0,
+            "lane": 1
+          },
+          {
+            "type": "reserve",
+            "wall": 0
+          }
+        ],
+        "late": []
+      },
+      {
+        "actions": [
+          {
+            "type": "focus",
+            "wall": 1,
+            "lane": 1
+          },
+          {
+            "type": "sally",
+            "wall": 1
+          }
+        ],
+        "late": []
+      },
+      {
+        "actions": [
+          {
+            "type": "wait",
+            "wall": 1
+          },
+          {
+            "type": "brace",
+            "wall": 1,
+            "lane": 1
+          }
+        ],
+        "late": []
+      },
+      {
+        "actions": [
+          {
+            "type": "wait",
+            "wall": 1
+          },
+          {
+            "type": "sally",
+            "wall": 1
+          }
+        ],
+        "late": []
+      },
+      {
+        "actions": [
+          {
+            "type": "focus",
+            "wall": 1,
+            "lane": 1
+          },
+          {
+            "type": "sally",
+            "wall": 1
+          }
+        ],
+        "late": []
+      },
+      {
+        "actions": [
+          {
+            "type": "focus",
+            "wall": 1,
+            "lane": 1
+          },
+          {
+            "type": "brace",
+            "wall": 1,
+            "lane": 1
+          }
+        ],
+        "late": []
+      },
+      {
+        "actions": [
+          {
+            "type": "wait",
+            "wall": 1
+          },
+          {
+            "type": "brace",
+            "wall": 1,
+            "lane": 1
+          }
+        ],
+        "late": []
+      },
+      {
+        "actions": [
+          {
+            "type": "focus",
+            "wall": 1,
+            "lane": 1
+          },
+          {
+            "type": "sally",
+            "wall": 1
+          }
+        ],
+        "late": []
+      },
+      {
+        "actions": [
+          {
+            "type": "focus",
+            "wall": 1,
+            "lane": 1
+          },
+          {
+            "type": "reserve",
+            "wall": 1
+          }
+        ],
+        "late": []
+      },
+      {
+        "actions": [
+          {
+            "type": "wait",
+            "wall": 1
+          },
+          {
+            "type": "brace",
+            "wall": 1,
+            "lane": 1
+          }
+        ],
+        "late": []
+      },
+      {
+        "actions": [
+          {
+            "type": "focus",
+            "wall": 1,
+            "lane": 1
+          },
+          {
+            "type": "sally",
+            "wall": 1
+          }
+        ],
+        "late": []
+      },
+      {
+        "actions": [
+          {
+            "type": "focus",
+            "wall": 1,
+            "lane": 1
+          },
+          {
+            "type": "brace",
+            "wall": 1,
+            "lane": 1
+          }
+        ],
+        "late": []
+      },
+      {
+        "actions": [
+          {
+            "type": "focus",
+            "wall": 1,
+            "lane": 1
+          },
+          {
+            "type": "brace",
+            "wall": 1,
+            "lane": 1
+          }
+        ],
+        "late": []
+      },
+      {
+        "actions": [
+          {
+            "type": "focus",
+            "wall": 2,
+            "lane": 1
+          },
+          {
+            "type": "sally",
+            "wall": 2
+          }
+        ],
+        "late": []
+      },
+      {
+        "actions": [
+          {
+            "type": "focus",
+            "wall": 2,
+            "lane": 0
+          },
+          {
+            "type": "brace",
+            "wall": 2,
+            "lane": 1
+          }
+        ],
+        "late": []
+      },
+      {
+        "actions": [
+          {
+            "type": "focus",
+            "wall": 2,
+            "lane": 0
+          },
+          {
+            "type": "brace",
+            "wall": 2,
+            "lane": 0
+          }
+        ],
+        "late": []
+      },
+      {
+        "actions": [
+          {
+            "type": "focus",
+            "wall": 2,
+            "lane": 0
+          },
+          {
+            "type": "sally",
+            "wall": 2
+          }
+        ],
+        "late": []
+      },
+      {
+        "actions": [
+          {
+            "type": "wait",
+            "wall": 2
+          },
+          {
+            "type": "brace",
+            "wall": 2,
+            "lane": 0
+          }
+        ],
+        "late": []
+      },
+      {
+        "actions": [
+          {
+            "type": "focus",
+            "wall": 2,
+            "lane": 0
+          },
+          {
+            "type": "hold",
+            "wall": 2
+          }
+        ],
+        "late": []
+      },
+      {
+        "actions": [
+          {
+            "type": "wait",
+            "wall": 2
+          },
+          {
+            "type": "hold",
+            "wall": 2
+          }
+        ],
+        "late": []
+      },
+      {
+        "actions": [
+          {
+            "type": "focus",
+            "wall": 2,
+            "lane": 0
+          },
+          {
+            "type": "hold",
+            "wall": 2
+          }
+        ],
+        "late": []
+      },
+      {
+        "actions": [
+          {
+            "type": "wait",
+            "wall": 2
+          },
+          {
+            "type": "hold",
+            "wall": 2
+          }
+        ],
+        "late": []
+      },
+      {
+        "actions": [
+          {
+            "type": "focus",
+            "wall": 2,
+            "lane": 0
+          },
+          {
+            "type": "hold",
+            "wall": 2
+          }
+        ],
+        "late": []
+      }
+    ],
+    "result": {
+      "winner": "attack",
+      "reason": "core"
+    }
+  },
+  "summary": {
+    "seed": 5,
+    "winner": "attack",
+    "reason": "core",
+    "turns": 30,
+    "events": [
+      [
+        8,
+        "breach",
+        1
+      ],
+      [
+        20,
+        "breach",
+        2
+      ],
+      [
+        30,
+        "breach",
+        3
+      ]
+    ],
+    "attack": [
+      136,
+      129,
+      124,
+      124,
+      117,
+      112,
+      105,
+      100,
+      95,
+      88,
+      88,
+      82,
+      75,
+      70,
+      70,
+      63,
+      58,
+      58,
+      51,
+      46,
+      41,
+      34,
+      29,
+      24,
+      17,
+      17,
+      12,
+      12,
+      7,
+      7,
+      2
+    ],
+    "defend": [
+      94,
+      90,
+      87,
+      84,
+      80,
+      77,
+      73,
+      67,
+      61,
+      57,
+      54,
+      50,
+      46,
+      43,
+      40,
+      36,
+      30,
+      27,
+      23,
+      20,
+      17,
+      13,
+      10,
+      7,
+      3,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "late": 0
+  }
+}

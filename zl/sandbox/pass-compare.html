@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>水淹陈塘关 · 三次同机位对照</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f2f1e9;
+        color: #21433d;
+        font:
+          15px/1.62 -apple-system,
+          BlinkMacSystemFont,
+          'PingFang SC',
+          sans-serif;
+      }
+      header {
+        background: #133e3d;
+        color: #faf2d9;
+        border-bottom: 3px solid #c09f6a;
+      }
+      header > div,
+      main {
+        max-width: 1570px;
+        padding: 24px clamp(14px, 4vw, 62px);
+        margin: auto;
+      }
+      header > div,
+      .row,
+      nav,
+      figcaption {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+      }
+      a {
+        color: inherit;
+        text-decoration: underline;
+        text-underline-offset: 4px;
+      }
+      h1,
+      h2 {
+        font:
+          700 clamp(24px, 2.6vw, 37px) / 1.4 'Songti SC',
+          serif;
+        letter-spacing: 0.04em;
+        margin: 0;
+      }
+      h2 {
+        font-size: clamp(21px, 2vw, 26px);
+      }
+      p {
+        margin: 10px 0;
+      }
+      small {
+        color: #567269;
+        font-size: 13px;
+      }
+      header small {
+        color: #dbc28b;
+        letter-spacing: 0.14em;
+      }
+      nav {
+        gap: 20px;
+        font-size: 14px;
+      }
+      button {
+        cursor: pointer;
+        color: #1d554a;
+        background: #fcfbf6;
+        border-radius: 7px;
+        border: 1px solid #c4ccbf;
+        padding: 8px 15px;
+        font: inherit;
+      }
+      button[aria-pressed='true'] {
+        background: #195746;
+        color: white;
+        border-color: transparent;
+      }
+      button:hover {
+        border-color: #176450;
+      }
+      .modes {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .modes button {
+        font-size: 14px;
+      }
+      section {
+        margin: 22px 0 37px;
+        padding-top: 18px;
+        border-top: 1px solid #c8d2c5;
+        scroll-margin-top: 18px;
+      }
+      section .row > a {
+        font-size: 14px;
+      }
+      .stage {
+        color: #af492c;
+        margin-right: 13px;
+      }
+      section p {
+        max-width: 880px;
+        min-height: 26px;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 13px;
+        margin-top: 15px;
+      }
+      figure {
+        margin: 0;
+        background: #fffdf5;
+        border: 1px solid #d3d7c9;
+        overflow: hidden;
+        border-radius: 11px;
+      }
+      figure img {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+      figcaption {
+        padding: 9px 15px;
+        font-size: 14px;
+      }
+      figcaption b {
+        color: #984128;
+      }
+      .new b {
+        color: #176853;
+      }
+      input {
+        display: none;
+      }
+      .wipe .pair {
+        display: block;
+        position: relative;
+        max-width: 1140px;
+        margin: 15px auto 0;
+      }
+      .wipe .new {
+        position: absolute;
+        inset: 0;
+        clip-path: inset(0 0 0 var(--split, 50%));
+      }
+      .wipe .pair:after {
+        content: '';
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: var(--split, 50%);
+        width: 2px;
+        background: #f4d695;
+        pointer-events: none;
+      }
+      .wipe figcaption {
+        display: none;
+      }
+      .wipe input {
+        display: block;
+        max-width: 1140px;
+        width: 100%;
+        accent-color: #195746;
+        cursor: ew-resize;
+        margin: 9px auto;
+      }
+      aside {
+        background: #e4e9db;
+        border-radius: 8px;
+        padding: 13px 18px;
+        margin: 15px 0 34px;
+        font-size: 14px;
+      }
+      @media (max-width: 690px) {
+        .pair {
+          grid-template-columns: 1fr;
+        }
+        header > div,
+        main {
+          padding: 16px;
+        }
+        nav {
+          gap: 13px;
+        }
+        .modes button {
+          padding: 6px 9px;
+        }
+        button {
+          font-size: 13px;
+          padding: 6px 9px;
+        }
+        figcaption {
+          font-size: 13px;
+        }
+        section p {
+          min-height: 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <div>
+          <small>万言界　 /　 v0.84 → v0.85</small>
+          <h1>水淹陈塘关 · 同机位对照</h1>
+        </div>
+        <nav><a href="/flood?view=0&t=4.9&play=0">三维推演</a><a href="/duel">进入三重潮防</a></nav>
+      </div>
+    </header>
+    <main>
+      <div class="row">
+        <nav>
+          <a href="#build">壹　屋宇</a><a href="#water">贰　潮水</a><a href="#fall">叁　倒塌</a>
+        </nav>
+        <div class="modes">
+          <button id="two" aria-pressed="true">并排对照</button
+          ><button id="one" aria-pressed="false">拖动分界线</button>
+        </div>
+      </div>
+      <p>
+        每组左侧或上方为本阶段改动前，另一侧为改动后。选择不同时间查看细节。每个阶段只替换对应模块，其余改进累积保留。
+      </p>
+      <div id="groups"></div>
+      <aside>
+        以 Git 版本 64c41a2 为起点，依次替换建筑、水流与船只、分件动力学模块。在原场景中以每秒 30
+        步从零推演，同组使用相同的日景、观察位置、目标点、36° 视角及 1440 × 850
+        分辨率。取图关闭了随水面升降的自动移机与震动。实时推演中的机位会避开水面，泡沫和飞沫随显示帧刷新。平潮
+        GLB 只包含静态模型。
+      </aside>
+    </main>
+    <script>
+      const tests = [
+        [
+          'build',
+          '壹',
+          '江南里宅与两座海门',
+          '原版建筑',
+          '细化建筑',
+          [
+            ['8.6', '水关', '闸门加上斜撑与包铁扣件。对照匾额、窗棂、檐下斗拱与两岸树冠。'],
+            ['10.3', '南门', '看门钹、铜环、灯笼骨架和楼上窗格。城楼与门扇仍能分别受损。'],
+            [
+              '15.7',
+              '沿河街屋',
+              '近处山墙增加层叠压顶、通风格与墙脚，沿河铺面换上细瓦、木格窗和招幌。六种宅屋样板覆盖 95 处。',
+            ],
+          ],
+        ],
+        [
+          'water',
+          '贰',
+          '过闸水流与悬沙',
+          '原版水流',
+          '渐开闸口与泥沙输运',
+          [
+            ['16', '清浊交界', '观察街道带起的泥沙如何汇入九湾河，水色随当地的悬沙与夹气变化。'],
+            ['11.8', '南门破口', '闸板从中部向两侧失效，携沙的第一道水舌沿街外扩。'],
+            [
+              '35',
+              '海潮入城',
+              '沿城墙比较海水与街区积水的清浊。船只会受船首、船尾横流差影响而转向。',
+            ],
+          ],
+        ],
+        [
+          'fall',
+          '叁',
+          '失托、倾覆与堆积',
+          '原版分件',
+          '结构受力与碰撞',
+          [
+            [
+              '17.47',
+              '首宅失稳',
+              '左岸近景宅屋的单侧支承先失效。楼板、山墙和屋面随支点偏转，脱落后保留原速度。',
+            ],
+            [
+              '28.65',
+              '长街屋架',
+              '比较长街中段的倒伏方向。屋面使用贴合坡度的薄碰撞体，落稳的碎件仍能承托上方构件。',
+            ],
+            [
+              '12.9',
+              '关楼下沉',
+              '门楼木柱失稳后，重檐下沉，石墩与梁架参与接触。水体与碎片碰撞采用游戏级近似。',
+            ],
+          ],
+        ],
+      ]
+      const images = /*IMAGES*/ {}
+      function path(stage, t) {
+        return images[stage + '-' + t] || '/flood-stages/' + stage + '-' + t + '.jpg'
+      }
+      for (const [i, [id, n, title, oldName, newName, shots]] of tests.entries()) {
+        const section = document.createElement('section')
+        section.id = id
+        section.innerHTML =
+          '<div class="row"><h2><span class="stage">' +
+          n +
+          '</span>' +
+          title +
+          '</h2><div class="modes"></div></div><p></p><div class="row"><small></small><a>在三维场景慢放 ↗</a></div><div class="pair"><figure><img width="1440" height="850"><figcaption><b>改动前</b>' +
+          oldName +
+          '</figcaption></figure><figure class="new"><img width="1440" height="850"><figcaption><b>改动后</b>' +
+          newName +
+          '</figcaption></figure></div><input type="range" min="0" max="100" value="50" aria-label="对照图分界线">'
+        document.getElementById('groups').append(section)
+        const input = section.querySelector('input')
+        input.oninput = () => section.style.setProperty('--split', input.value + '%')
+        const all = shots.map(([t, label, caption]) => {
+          const b = document.createElement('button')
+          section.querySelector('.modes').append(b)
+          b.textContent = label + ' ' + t + 's'
+          b.onclick = () => {
+            all.forEach((a) => a.setAttribute('aria-pressed', a === b))
+            section.querySelector('p').textContent = caption
+            section.querySelector('small').textContent =
+              '第 ' + t + ' 秒　·　' + oldName + '　→　' + newName
+            section.querySelector('.row a').href =
+              '/flood?view=0&play=1&speed=0.25&t=' + Math.max(0, t - 0.7).toFixed(2)
+            section.querySelectorAll('img').forEach((img, j) => {
+              img.src = path(i + j, t)
+              img.alt = label + ' · ' + (j ? newName : oldName)
+            })
+          }
+          return b
+        })
+        all[0].click()
+      }
+      for (const id of ['one', 'two'])
+        document.getElementById(id).onclick = () => {
+          document.body.classList.toggle('wipe', id === 'one')
+          for (const other of ['one', 'two'])
+            document.getElementById(other).setAttribute('aria-pressed', other === id)
+        }
+    </script>
+  </body>
+</html>
