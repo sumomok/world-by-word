@@ -39,15 +39,17 @@ const red = new T.Mesh(
     emissiveIntensity: 0.45,
   }),
 )
-function market(i) {
-  const { box, leaf, quad, end } = kit(),
+function market(i, separate) {
+  const { box, leaf, quad, end, section } = kit(separate),
     paints = [0xbb3820, 0x26766d, 0xd58b30]
+  section('canopy')
   for (let j = 0; j < 7; j++) {
     const c = j % 2 === 0 ? paints[i] : 0xf2d8a1
     const x = j * 0.19 - 0.665
     quad(c, [x, 0.99, -0.52], [x + 0.19, 0.99, -0.52], [x + 0.19, 0.87, 0.49], [x, 0.87, 0.49])
     box(c, x + 0.095, 0.815, 0.485, 0.19, 0.115, 0.04)
   }
+  section('counter')
   for (const s of sides)
     for (const t of sides) box(0x6e3d20, 0.57 * s, 0.48, 0.37 * t, 0.056, 0.96, 0.056)
   box(0x84462a, 0, 0.16, 0.17, 1.14, 0.31, 0.51)
@@ -63,14 +65,45 @@ function market(i) {
   return end('沿街摊档')
 }
 
-export function buildCity(world) {
+// Use the same street furniture as the promenade, with detachable lamps
+// and their crossbeam above the vulnerable foot of the timber post.
+function streetLamp(tall) {
+  const { box, section, end } = kit(true)
+  const offset = tall ? 0.368 : 0.29,
+    top = tall ? 1.642 : 1.324,
+    size = tall ? 0.289 : 0.237
+  if (tall) box(0x73716a, 0, 0.15, 0, 0.267, 0.33, 0.28)
+  section('mast')
+  if (tall) box(0x513222, 0, 1.02, 0, 0.074, 2.04, 0.076)
+  else box(0x563628, 0, 0.77, 0, 0.067, 1.54, 0.067)
+  section('arm')
+  if (tall) {
+    box(0xa3582c, 0, 1.88, 0, 0.95, 0.067, 0.071)
+    for (const s of sides) box(0xb98436, s * offset, 1.428, 0, 0.074, 0.13, 0.07)
+  } else box(0x642c21, 0, 1.54, 0, 0.75, 0.063, 0.084)
+  const pole = end('街灯')
+  for (const s of sides) {
+    const geometry = red.geometry
+      .toNonIndexed()
+      .scale(size, tall ? 0.393 : 0.361, size)
+      .translate(s * offset, top, 0)
+    geometry.userData.spans = [{ name: 'arm', start: 0 }]
+    const lantern = new T.Mesh(geometry, red.material)
+    lantern.name = '红灯笼'
+    pole.add(lantern)
+  }
+  return pole
+}
+
+export function buildCity(world, damage = null) {
   const bank = instances(world),
     { put } = bank,
     rnd = generator(48711)
   const pick = (a) => a[floor(rnd() * a.length)]
-  const house = Array.from({ length: 6 }, (_, i) => lane(i)),
+  const house = Array.from({ length: 6 }, (_, i) => lane(i, !!damage)),
     tree = house.map((_, i) => thicket(i))
-  const markets = [market(0), market(1), market(2)]
+  const markets = [0, 1, 2].map((i) => market(i, !!damage))
+  const lamps = damage && [streetLamp(false), streetLamp(true)]
   const catalog = new Map()
   function sample(form) {
     if (form.startsWith('lane')) return house[Number(form.at(-1))]
@@ -78,11 +111,22 @@ export function buildCity(world) {
       const info =
         !['manor', 'pagoda', 'bridge', 'gate', 'watergate', 'tower'].includes(form) &&
         towns.find((t) => t.id === 'river').buildings.find((b) => b.form === form)
-      catalog.set(form, info ? modelFor('river', { ...info, style: 'real' }) : landmark(form))
+      catalog.set(
+        form,
+        info
+          ? modelFor('river', { ...info, style: 'real' })
+          : landmark(form, !!damage && ['bridge', 'gate', 'watergate'].includes(form)),
+      )
     }
     return catalog.get(form)
   }
-  const lots = historicLots()
+  // Flood mode owns individual component transforms. Keep the default
+  // instancer and export path untouched when no structural solver is attached.
+  const place = (type, index, ...args) => {
+    if (damage) damage.place(type, index, ...args)
+    else put(...args)
+  }
+  const lots = damage?.lots ?? historicLots()
   const contacts = []
   const box = (c, x, y, z, w, h, d, a = 0) => put(block, x, y, z, a, w, h, d, c)
   const foot = (x, y, z, w, d, turn = 0, h = 0.7) => {
@@ -101,21 +145,31 @@ export function buildCity(world) {
       const at = z + d / 2 + 0.22 * i
       const top = streetLevel(x, at + 0.18) + 0.105
       box(i % 2 === 0 ? 0xc1bbad : 0xafaca1, x, top - 0.38, at, opening, 0.76, 0.269)
-      for (const side of sides) box(0x95998d, x + (side * opening) / 2, top - 0.27, at, 0.17, 0.76, 0.29)
+      for (const side of sides)
+        box(0x95998d, x + (side * opening) / 2, top - 0.27, at, 0.17, 0.76, 0.29)
     }
     for (const side of sides)
       for (let i = 0; i < 5; i++) {
         const over = z + d * (i / 5 - 0.4),
           a = x + side * (w / 2 + 0.55)
-        put(tree[pick([1, 2, 3])], a, elevation(a, over) - 0.1, over, rnd() * 6, 0.76 + rnd() * 0.57)
+        put(
+          tree[pick([1, 2, 3])],
+          a,
+          elevation(a, over) - 0.1,
+          over,
+          rnd() * 6,
+          0.76 + rnd() * 0.57,
+        )
       }
   }
   terrace(manor, 13.75, 9.62, 'manor')
   terrace(pagoda, 5.3, 5.3, 'pagoda')
-  for (const { x, z, turn, size, form } of lots) {
+  for (const [index, { x, z, turn, size, form }] of lots.entries()) {
     const a = streetLevel(x, z) + 0.053
     foot(x, a, z, 2.29 * size, 2.22 * size, turn)
-    put(
+    place(
+      'house',
+      index,
       sample(form),
       x,
       a,
@@ -127,9 +181,9 @@ export function buildCity(world) {
       pick([0xfff6e9, 0xfffefb, 0xe7efef, 0xfffdf8]),
     )
   }
-  for (const { x, z, turn, span } of bridges) {
+  for (const [index, { x, z, turn, span }] of bridges.entries()) {
     const y = streetLevel(x, z) - 0.012
-    put(sample('bridge'), x, y, z, turn, span / 7, 1, 1)
+    place('bridge', index, sample('bridge'), x, y, z, turn, span / 7, 1, 1)
     for (const s of sides) {
       const along = (span / 2) * s
       const u = x + cos(turn) * along,
@@ -192,9 +246,10 @@ export function buildCity(world) {
       }
     }
   }
-  for (const g of strongholds) {
+  for (const [index, g] of strongholds.entries()) {
     const y = streetLevel(g.x, g.z)
-    put(sample(g.type), g.x, y - 0.025, g.z, g.turn)
+    if (damage && g.edge === 8) damage.place('gate', index, sample(g.type), g.x, y - 0.025, g.z)
+    else put(sample(g.type), g.x, y - 0.025, g.z, g.turn)
     if (g.type === 'watergate')
       for (const side of sides) {
         box(
@@ -279,6 +334,10 @@ export function buildCity(world) {
     stands.push([x, z])
     const y = streetLevel(x, z)
     if (stands.length % 3 === 0) {
+      if (damage) {
+        damage.place('fixture', -1, lamps[0], x, y, z, turn)
+        continue
+      }
       box(0x563628, x, y + 0.77, z, 0.067, 1.54, 0.067)
       box(0x642c21, x, y + 1.54, z, 0.75, 0.063, 0.084, turn)
       for (const s of sides)
@@ -293,7 +352,7 @@ export function buildCity(world) {
           0.237,
         )
     } else {
-      put(pick(markets), x, y, z, turn, 1.1)
+      place('fixture', -1, pick(markets), x, y, z, turn, 1.1)
       contacts.push([x, z, 1.15, 0.92, turn])
       const u = x + 0.77 * sin(turn),
         v = z + 0.77 * cos(turn)
@@ -319,7 +378,7 @@ export function buildCity(world) {
     [30, -2.22, 1.44],
     [-14, 24.05, 1.77],
   ]) {
-    put(cart, x, streetLevel(x, z), z, turn)
+    place('fixture', -1, cart, x, streetLevel(x, z), z, turn)
     put(crowds[0], x + 0.81 * sin(turn), streetLevel(x, z) + 0.02, z + 0.81 * cos(turn), turn)
   }
   // Paired red lanterns and guards flanking the main procession.
@@ -327,13 +386,16 @@ export function buildCity(world) {
     for (const z of [-10, -7, 14, 17, 19, 23.95]) {
       const x = -9 + side * (z > 19 ? 2.14 : 1.76),
         y = streetLevel(x, z)
-      box(0x513222, x, y + 1.02, z, 0.074, 2.04, 0.076)
-      box(0xa3582c, x, y + 1.88, z, 0.95, 0.067, 0.071)
-      box(0x73716a, x, y + 0.15, z, 0.267, 0.33, 0.28)
-      for (const s of sides) {
-        const a = x + s * 0.368
-        put(red, a, y + 1.642, z, 0, 0.289, 0.393, 0.289)
-        box(0xb98436, a, y + 1.428, z, 0.074, 0.13, 0.07)
+      if (damage) damage.place('fixture', -1, lamps[1], x, y, z)
+      else {
+        box(0x513222, x, y + 1.02, z, 0.074, 2.04, 0.076)
+        box(0xa3582c, x, y + 1.88, z, 0.95, 0.067, 0.071)
+        box(0x73716a, x, y + 0.15, z, 0.267, 0.33, 0.28)
+        for (const s of sides) {
+          const a = x + s * 0.368
+          put(red, a, y + 1.642, z, 0, 0.289, 0.393, 0.289)
+          box(0xb98436, a, y + 1.428, z, 0.074, 0.13, 0.07)
+        }
       }
       if (z === 23.95 || z === 19) put(crowds[4], x - 0.53 * side, y, z, 0, 1.139)
     }
@@ -424,7 +486,9 @@ export function buildCity(world) {
     )
     if (!hill) contacts.push([x, z, 1.15 * size, 1.15 * size, 0])
   }
-  for (const x of [-28, -26, -24, -21, -17.5, -13.7, -4.57, 0.19, 3, 13.94, 16.75, 22.22, 24.4, 28.6]) {
+  for (const x of [
+    -28, -26, -24, -21, -17.5, -13.7, -4.57, 0.19, 3, 13.94, 16.75, 22.22, 24.4, 28.6,
+  ]) {
     const z = coast(x) - 3.75
     if (abs(x + 9) < 4 || z < 24) continue
     put(tree[pick([0, 1, 3, 5])], x, streetLevel(x, z) - 0.077, z, rnd() * PI, 0.61 + rnd() * 0.38)
@@ -457,14 +521,14 @@ export function buildCity(world) {
       box(0x574638, x + s * 0.99, y / 2 - 0.308, z + 1.13, 0.152, y + 1, 0.181)
       box(0x645846, x + s * 0.99, y - 0.18, z + 1.13, 0.18, 0.088, 0.21)
     }
-    put(sample(name), x, y, z, rnd() * 0.2 - 0.1, 0.91)
+    place('harbour', -1, sample(name), x, y, z, rnd() * 0.2 - 0.1, 0.91)
   }
   // Nets, freight and customs flags on the esplanade.
   for (const x of [-26, -23, -19, -17, -14, -4.4, -2.1, 1, 3, 16, 18, 21, 23, 26]) {
     const z = Math.min(coast(x) - 2.6, 24.34 + (x % 3) * 0.18),
       y = streetLevel(x, z)
     if (x % 2 !== 0) {
-      put(markets[Math.floor(Math.abs(x)) % 3], x, y, z, PI, 0.94)
+      place('fixture', -1, markets[Math.floor(Math.abs(x)) % 3], x, y, z, PI, 0.94)
       put(pick(crowds), x - 0.22, y, z - 0.74, 0.73)
     } else {
       for (const s of sides) {
@@ -487,7 +551,8 @@ export function buildCity(world) {
   for (let i = 0; i < 185; i++) {
     const x = moss() * 58 - 29,
       z = coast(x) - moss() * 0.52
-    if (shore(x, z) < -0.1 || [-27, -19, -9, -2, 3, 18, 24, 30].some((u) => abs(x - u) < 1.35)) continue
+    if (shore(x, z) < -0.1 || [-27, -19, -9, -2, 3, 18, 24, 30].some((u) => abs(x - u) < 1.35))
+      continue
     const size = 0.18 + moss() * 0.57
     put(
       stone,
@@ -530,7 +595,8 @@ export function buildCity(world) {
     for (let j = 0; j < n; j++) {
       const off = z + j * 0.33
       box(pick([0x845936, 0x9d7046, 0xa97c51]), x, 0.632, off, 1.53, 0.123, 0.306)
-      if (j % 4 === 0) for (const s of sides) box(0x5d4230, x + s * 0.73, 0.094, off, 0.126, 1.65, 0.14)
+      if (j % 4 === 0)
+        for (const s of sides) box(0x5d4230, x + s * 0.73, 0.094, off, 0.126, 1.65, 0.14)
     }
     put(pick(crowds), x, 0.696, z + 1.05, PI * 0.74)
     put(pick(crowds), x + 0.24, 0.696, z + 0.33 * n - 0.6, -PI * 0.22)
@@ -545,11 +611,19 @@ export function buildCity(world) {
     for (const s of sides) {
       for (let j = 0; j < 2; j++) {
         box(0x956139, x + s * 0.49, 0.91, z + j * 0.69, 0.45, 0.48, 0.48)
-        for (const a of [0.783, 1.059]) box(0x633f28, x + s * 0.49, a, z + j * 0.69, 0.463, 0.036, 0.5)
+        for (const a of [0.783, 1.059])
+          box(0x633f28, x + s * 0.49, a, z + j * 0.69, 0.463, 0.036, 0.5)
       }
       if (x === -27 || x === 18 || x === -9) {
         if (s === 1)
-          ships.put(junks[x === 18 ? 1 : 3], x - 0.46, 0, berth + 1.81, PI / 2, x === -27 ? 0.68 : 0.88)
+          ships.put(
+            junks[x === 18 ? 1 : 3],
+            x - 0.46,
+            0,
+            berth + 1.81,
+            PI / 2,
+            x === -27 ? 0.68 : 0.88,
+          )
         continue
       }
       if (x === 3 && s === -1) continue
@@ -581,5 +655,6 @@ export function buildCity(world) {
   for (const x of [-30, -17, -5]) ships.put(junks[3], x, 0, canal(x), PI / 2, 0.45)
   ships.bake()
   bank.bake()
+  damage?.bake()
   return { fleet, lots, stands, contacts }
 }

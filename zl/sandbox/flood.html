@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#122e30" />
+    <title>水淹陈塘关 · 东海来潮 | 万言界</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/flood.css" />
+    <script type="importmap">
+      { "imports": { "three": "/three.js", "three/addons/objects/Reflector.js": "/reflector.js" } }
+    </script>
+    <script src="/icons.js"></script>
+  </head>
+  <body>
+    <canvas id="view" aria-label="水淹陈塘关三维场景，可拖动环视、滚轮缩放和右键平移"></canvas>
+    <div id="loading" role="status"><b>水淹陈塘关</b><span>铺开九湾河的山水…</span></div>
+    <div class="shade hud"></div>
+    <header class="hud">
+      <div class="identity">
+        <a class="seal" href="/town?style=real&all=1#river" title="返回四境营造">四境<br />营造</a>
+        <div>
+          <h1>水淹陈塘关</h1>
+          <div class="chapter">
+            <span id="number">壹</span><i></i><span id="chapter">东海涌潮</span>
+          </div>
+        </div>
+      </div>
+      <nav class="tools" aria-label="画面与声音">
+        <button id="sound" title="开启环境声" aria-label="开启环境声" aria-pressed="false">
+          <i data-lucide="volume-x"></i>
+        </button>
+        <button id="light" title="切换暮色" aria-label="切换暮色" aria-pressed="false">
+          <i data-lucide="sun-medium"></i>
+        </button>
+        <button id="save" title="保存高清画面" aria-label="拍照">
+          <i data-lucide="camera"></i>
+        </button>
+        <button id="hide" title="隐藏界面（H）" aria-label="隐藏界面">
+          <i data-lucide="scan"></i>
+        </button>
+        <a href="/pass" title="返回平潮游览" aria-label="返回平潮游览"
+          ><i data-lucide="mountain-snow"></i><span>平潮游览</span></a
+        >
+      </nav>
+    </header>
+    <button id="restore" aria-label="显示界面" title="显示界面（H）">
+      <i data-lucide="scan"></i>
+    </button>
+    <div id="busy" hidden role="status">推演水流…</div>
+    <footer class="hud">
+      <div class="readout">
+        <div class="gates" aria-label="城门状态">
+          <i data-lucide="castle"></i>
+          <span>水关 <strong id="seaGate">坚守</strong></span>
+          <span>南门 <strong id="landGate">坚守</strong></span>
+        </div>
+        <div
+          class="counts"
+          aria-label="城内统计"
+          title="城内原有陆地的淹没占比。受损包含已倒塌的房屋，均不计城外商铺。"
+        >
+          <i data-lucide="waves"></i><span>淹没 <strong id="wet">0%</strong></span>
+          <span>受损 <strong id="hit">0</strong></span>
+          <span>倒塌 <strong id="lost">0</strong></span>
+        </div>
+      </div>
+      <div id="rail">
+        <input type="range" min="0" max="60" step="0.1" value="0" id="seek" aria-label="推演进度" />
+        <div id="marks"></div>
+      </div>
+      <div class="controls">
+        <div class="transport">
+          <button id="play" title="播放（空格）" aria-label="播放">
+            <i data-lucide="play"></i>
+          </button>
+          <button id="replay" title="从头播放（R）" aria-label="从头播放">
+            <i data-lucide="rotate-ccw"></i>
+          </button>
+          <div class="time">
+            <output id="elapsed" for="seek">00:00</output><span id="duration"> / 01:00</span>
+          </div>
+          <button id="speed" title="切换播放速度" aria-label="切换播放速度">1×</button>
+        </div>
+        <nav id="views" aria-label="游览视角"></nav>
+      </div>
+    </footer>
+    <script type="module" src="/flood.js"></script>
+  </body>
+</html>

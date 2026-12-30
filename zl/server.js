@@ -18,6 +18,16 @@ const handlers = new Map([
 ])
 const files = {
   '/pass': 'sandbox/pass.html',
+  '/flood': 'sandbox/flood.html',
+  '/pass-flood.js': 'sandbox/pass-flood.js',
+  '/pass-damage.js': 'sandbox/pass-damage.js',
+  '/pass-damage-parts.js': 'sandbox/pass-damage-parts.js',
+  '/pass-surge.js': 'sandbox/pass-surge.js',
+  '/flood-voyage.js': 'sandbox/flood-voyage.js',
+  '/flood-sequence.js': 'sandbox/flood-sequence.js',
+  '/flood-weather.js': 'sandbox/flood-weather.js',
+  '/flood.js': 'sandbox/flood.js',
+  '/flood.css': 'sandbox/flood.css',
   '/chentang.glb': 'models/chentang.glb',
   '/hall': 'sandbox/hall.html',
   '/reflector.js': 'node_modules/three/examples/jsm/objects/Reflector.js',

@@ -218,7 +218,25 @@ button[aria-pressed='true'] {
 #scenes button {
   padding: 0 14px;
 }
-@media (max-width: 975px) {
+.enter-flood {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 9px;
+  margin-left: -9px;
+  margin-right: 3px;
+  padding: 0 11px;
+  min-height: 37px;
+  background: var(--stamp);
+  color: #fff7dc;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.enter-flood:hover {
+  background: #7b2c1a;
+}
+@media (max-width: 1090px) {
   header {
     inset: 16px 16px auto;
   }
@@ -294,8 +312,17 @@ button[aria-pressed='true'] {
   #scenes svg {
     display: none;
   }
+  .enter-flood {
+    margin-left: -6px;
+    margin-right: 0;
+    min-height: 33px;
+    padding: 0 8px;
+  }
+  .tide {
+    gap: 5px;
+  }
   #level {
-    width: 90px;
+    width: clamp(52px, 100vw - 318px, 90px);
   }
   .tide {
     font-size: 12px;
@@ -309,6 +336,10 @@ button[aria-pressed='true'] {
   #hint,
   small {
     display: none;
+  }
+  .enter-flood {
+    margin-left: -2px;
+    min-height: 29px;
   }
   .tide {
     padding: 2px 6px;
@@ -328,6 +359,18 @@ button[aria-pressed='true'] {
   }
 }
 
+@media (max-width: 382px) {
+  .enter-flood svg {
+    display: none;
+  }
+  .tide {
+    gap: 3px;
+  }
+  #reset {
+    min-width: 26px;
+    padding: 0 5px;
+  }
+}
 @media (max-width: 360px) {
   .utilities button,
   .link,

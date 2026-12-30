@@ -259,6 +259,7 @@ function options() {
       ? []
       : [
           button('游览陈塘关 · 九湾入海', () => location.assign('/pass')),
+          button('水淹陈塘关 · 东海决口', () => location.assign('/flood')),
           button('赤沙议价厅 · 构件展厅', () => location.assign('/hall')),
         ]),
     action('恢复示范聚落', town.starter),

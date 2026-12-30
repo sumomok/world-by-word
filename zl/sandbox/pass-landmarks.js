@@ -25,7 +25,11 @@ const lift = ([x, y, z], h) => [x, y + h, z]
 
 // All positions are baked in the landmark frame. Reuse the town's world-scale
 // stone and glaze textures and batch even the smallest mouldings by surface.
-function workshop() {
+function workshop(separate) {
+  let current = 'base'
+  function section(name) {
+    current = name
+  }
   const batches = {}
   let X = 0,
     Y = 0,
@@ -50,8 +54,12 @@ function workshop() {
   }
   function polygon([kind, c], a, b, d, e) {
     const { positions, colors } = (batches[kind] ??= { positions: [], colors: [] })
+    if (separate) {
+      const spans = (batches[kind].spans ??= [])
+      if (spans.at(-1)?.name !== current) spans.push({ name: current, start: positions.length / 3 })
+    }
     const vertex = ([x, y, z]) => {
-      const damp = kind === 'stone' ? min(1, 0.73 + 1.24 * (y + Y)) : 1
+      const damp = kind === 'stone' ? min(1, 0.73 + 1.24 * max(0, y + Y)) : 1
       positions.push(X + C * x + S * z, Y + y, Z + C * z - S * x)
       colors.push(c.r * damp, c.g * damp, c.b * damp)
     }
@@ -132,11 +140,13 @@ function workshop() {
   }
   function finish(type) {
     const group = finishModel(type, batches, 'real')
+    if (separate)
+      for (const mesh of group.children) mesh.geometry.userData.spans = batches[mesh.name].spans
     const glass = group.getObjectByName('window')
     if (glass) glass.material.userData.nightGlow = 0xffaf5a
     return group
   }
-  return { place, faces, polygon, box, beam, drum, finish }
+  return { place, faces, polygon, box, beam, drum, finish, section, separate }
 }
 
 // Original centreline drawings in a 10-unit square. The two plaques work
@@ -227,7 +237,7 @@ function pennant({ drum, polygon }, x, y, z, h, dir) {
 // Sweep the two long hipped faces and both returns through the same rings.
 // Interleaved high and low ridges produce glazed tile fluting. The upward
 // hook of an eave blends into the pitch without a seam at the hip.
-function roof({ polygon, beam, box, drum }, y, w, d, h, ornate = true) {
+function roof({ polygon, beam, box, drum, section, separate }, y, w, d, h, ornate = true, name) {
   const cap = max(0.16, (w - d * 0.81) * 0.5)
   const crown = 0.048
   function at(face, t, u, groove = 0) {
@@ -244,12 +254,28 @@ function roof({ polygon, beam, box, drum }, y, w, d, h, ornate = true) {
   const pitch = ornate ? 0.18 : 0.25,
     steps = ornate ? 4 : 3
   for (let s = 0; s < 4; s++) {
+    const split = name && separate
+    const strip = (i) => section(name + ':' + s + (i ? ':' + i : ''))
     const n = 2 * ceil((s % 2 ? d : w) / pitch)
     const row = (t) => Array.from({ length: n + 1 }, (_, i) => at(s, t, i / n, i % 2 ? 0 : 0.027))
     let a = row(0)
     for (let j = 0; j < steps; j++) {
       const b = row((j + 1) / steps)
       for (let i = 0; i < n; i++) {
+        if (split) {
+          // A truss bay carries a continuous strip of tile. The underside
+          // follows the same strip rather than a fan back to the roof centre.
+          const band = Math.floor(i / 12)
+          strip(band)
+          const lo = lift(a[i], -0.106),
+            hi = lift(a[i + 1], -0.106)
+          const l = lift(b[i], -0.106),
+            r = lift(b[i + 1], -0.106)
+          polygon(timber, hi, lo, l, r)
+          if (i % 12 === 0) polygon(timber, lo, a[i], b[i], l)
+          if (i % 12 === 11 || i === n - 1) polygon(timber, hi, r, b[i + 1], a[i + 1])
+          if (j === steps - 1) polygon(timber, l, b[i], b[i + 1], r)
+        }
         const tone = 0.84 + 0.04 * ((j * 7 + (i >> 1) * 5 + s) % 9)
         polygon(shade(glaze, tone), a[i], a[i + 1], b[i + 1], b[i])
         if (j === 0) {
@@ -259,9 +285,10 @@ function roof({ polygon, beam, box, drum }, y, w, d, h, ornate = true) {
           const p = lift(low, -0.041),
             q = lift(high, -0.041)
           polygon(i % 2 ? bronze : gold, p, q, high, low)
-          polygon(timber, q, p, [0, y - 0.113, 0])
+          if (!split) polygon(timber, q, p, [0, y - 0.113, 0])
         }
       }
+      if (split) strip(0)
       const r = a[0],
         t = b[0]
       beam(ridge, lift(r, 0.026), lift(t, 0.026), 0.088)
@@ -275,10 +302,18 @@ function roof({ polygon, beam, box, drum }, y, w, d, h, ornate = true) {
       drum(bronze, x * 0.986, v - 0.107, z * 0.986, 0.012, 0.125, 0.012, 5)
     }
   }
+  if (name) section(name + ':ridge')
   const high = y + h
-  box(ink, 0, high, 0, cap * 2 + 0.1, 0.13, 0.146)
-  box(ridge, 0, high + 0.078, 0, cap * 2 + 0.15, 0.055, 0.165)
+  if (!name || !separate) {
+    box(ink, 0, high, 0, cap * 2 + 0.1, 0.13, 0.146)
+    box(ridge, 0, high + 0.078, 0, cap * 2 + 0.15, 0.055, 0.165)
+  }
   for (const s of sides) {
+    if (name && separate) {
+      if (s === 1) section(name + ':ridge:end')
+      box(ink, (s * (cap + 0.05)) / 2, high, 0, cap + 0.05, 0.13, 0.146)
+      box(ridge, (s * (cap + 0.075)) / 2, high + 0.078, 0, cap + 0.075, 0.055, 0.165)
+    }
     const end = [s * (cap + 0.16), high + 0.22, 0]
     beam(ridge, [s * cap, high + 0.05, 0], end, 0.12)
     beam(gold, end, [end[0] - s * 0.06, high + 0.31, 0], 0.064)
@@ -304,17 +339,32 @@ function lattice({ box, polygon }, x, y, z, w, h, door = false) {
   for (let i = -1; i <= 1; i++) box(timber, x + i * w * 0.25, y, f + 0.008, 0.024, h, 0.027)
   for (const i of sides) box(bronze, x, y + i * h * 0.24, f + 0.014, w, 0.023, 0.029)
 }
-function hall(c, y, w, d, h, bays, lights = true) {
+function hall(c, y, w, d, h, bays, lights = true, name) {
   const { box, faces, drum } = c
-  box(lime, 0, y + h * 0.5, 0, w - 0.37, h, d - 0.37)
-  box(timber, 0, y + 0.037, 0, w + 0.14, 0.074, d + 0.14)
-  box(timber, 0, y + h - 0.02, 0, w + 0.22, 0.12, d + 0.22)
-  box(glaze, 0, y + h - 0.111, 0, w + 0.16, 0.084, d + 0.16)
+  const split = name && c.separate
+  if (split) {
+    const size = (w + 0.14) / bays
+    for (let i = 0; i < bays; i++) {
+      c.section(i === (bays - 1) / 2 ? name : name + ':deck:' + i)
+      box(timber, (i - (bays - 1) / 2) * size, y + 0.037, 0, size, 0.074, d + 0.14)
+    }
+  } else {
+    box(lime, 0, y + h * 0.5, 0, w - 0.37, h, d - 0.37)
+    box(timber, 0, y + 0.037, 0, w + 0.14, 0.074, d + 0.14)
+    box(timber, 0, y + h - 0.02, 0, w + 0.22, 0.12, d + 0.22)
+    box(glaze, 0, y + h - 0.111, 0, w + 0.16, 0.084, d + 0.16)
+  }
   faces(w, d, (width, side) => {
     const n = abs(side) === 1 ? bays : max(1, Math.round(width / 1.1)),
       gap = width / n
     for (let i = 0; i < n; i++) {
       const x = gap * (i - n / 2)
+      if (split) {
+        c.section(name + ':' + side + ':' + i)
+        box(lime, x + gap * 0.5, y + h * 0.5, -0.223, gap, h, 0.076)
+        box(timber, x + gap * 0.5, y + h - 0.02, 0, gap, 0.12, 0.22)
+        box(glaze, x + gap * 0.5, y + h - 0.111, 0, gap, 0.084, 0.16)
+      }
       const isDoor = side === 1 && (i + 0.5) * 2 === n
       lattice(
         c,
@@ -338,13 +388,19 @@ function hall(c, y, w, d, h, bays, lights = true) {
     }
   })
 }
-function balustrade({ box }, w, y, stone = false) {
+function balustrade({ box, section, separate }, w, y, stone = false, name) {
   const n = ceil(w / 0.53),
     gap = w / n
   const rail = stone ? coping : cinnabar
-  for (const h of [0.105, 0.285]) box(rail, 0, y + h, 0, w, 0.046, 0.065)
+  const split = name && separate
+  if (!split) for (const h of [0.105, 0.285]) box(rail, 0, y + h, 0, w, 0.046, 0.065)
   for (let i = 0; i <= n; i++) {
     const x = (i - n / 2) * gap
+    if (split) {
+      const band = Math.floor(min(i, n - 1) / 3)
+      section(band ? name + ':span:' + band : name)
+      if (i < n) for (const h of [0.105, 0.285]) box(rail, x + gap / 2, y + h, 0, gap, 0.046, 0.065)
+    }
     box(rail, x, y + 0.17, 0, 0.071, 0.34, 0.071)
     box(stone ? ivory : gold, x, y + 0.35, 0, 0.081, 0.046, 0.081)
   }
@@ -403,6 +459,7 @@ function gateArch(c) {
     return [(1.2 + extra) * sin(a), 1.035 + (1.045 + extra) * cos(a)]
   }
   for (let i = -10; i < 10; i++) {
+    c.section('arch:' + Math.floor((i + 10) / 4))
     const a = curve(i, 0),
       b = curve(i + 1, 0)
     span(c, ashlar, a, b, [a[0], 2.36], [b[0], 2.36], 2.8, false)
@@ -410,6 +467,7 @@ function gateArch(c) {
     span(c, color, a, b, curve(i, 0.151), curve(i + 1, 0.151), 2.95)
   }
   for (const s of sides) {
+    c.section('base')
     for (let i = 0; i < 5; i++)
       c.box(i % 2 ? coping : ivory, 1.274 * s, 0.105 + i * 0.207, 0, 0.153, 0.203, 2.95)
     c.box(coping, 1.304 * s, 1.04, 0, 0.217, 0.085, 3.0)
@@ -435,6 +493,64 @@ function winch({ box, beam, place }, s) {
   })
 }
 
+// The touring model has open passages. Flood defences add a double timber
+// leaf in the arch and stop-logs down to the bed of the navigation channel.
+// Each crossbar, bolt group and stave can leave its own exposed opening.
+function doors({ section, box, beam }, water) {
+  const w = water ? 5.2 : 2.4,
+    n = water ? 14 : 10,
+    low = water ? -1.92 : -0.03,
+    z = -0.29
+  for (let i = 0; i < n; i++) {
+    const pitch = w / n
+    const x = pitch * (i - (n - 1) / 2)
+    const high = water ? 2.17 : 1.05 + 1.07 * Math.sqrt(1 - (x / 1.2) ** 2)
+    const paint = water ? (i % 2 ? timber : cinnabar) : i % 2 ? cinnabar : red
+    const joint = -0.33 + 0.22 * sin(i * 1.76)
+    for (const [a, b] of water
+      ? [
+          [joint, high],
+          [low, joint],
+        ]
+      : [[low, high]]) {
+      section('leaf:' + i + (b === high ? '' : ':toe'))
+      box(paint, x, (a + b) / 2, z, pitch - 0.005, b - a, 0.17)
+      for (const f of sides) {
+        box(timber, x + pitch * 0.38, (a + b) / 2, z + f * 0.093, 0.024, b - a, 0.021)
+        for (const h of [0.17, 0.51, 0.85]) {
+          const y = low + h * (high - low)
+          if (y >= a && y < b) box(gold, x, y, z + f * 0.105, 0.058, 0.058, 0.04)
+        }
+      }
+    }
+  }
+  for (const s of sides) {
+    const x = (s * w) / 4
+    for (const [k, y] of (water ? [-1.46, -0.19, 0.92, 1.89] : [0.24, 1.24]).entries()) {
+      section('rail:' + s + ':' + k)
+      for (const f of sides) {
+        box(timber, x, y, z + f * 0.149, w / 2 - 0.035, 0.126, 0.113)
+        box(bronze, x, y, z + f * 0.207, w / 2 - 0.044, 0.031, 0.016)
+        for (const u of sides) box(gold, x + u * w * 0.17, y, z + f * 0.225, 0.055, 0.067, 0.035)
+      }
+    }
+    section('bolt:' + s)
+    if (water) {
+      beam(bronze, [s * 0.071, 1.81, z + 0.177], [s * 2.44, -1.38, z + 0.177], 0.12)
+    } else {
+      box(ink, s * 0.204, 0.87, z + 0.107, 0.212, 0.236, 0.043)
+      const v = (i) => [
+        s * 0.204 + 0.091 * sin((i * PI) / 6),
+        0.817 + 0.091 * cos((i * PI) / 6),
+        z + 0.178,
+      ]
+      for (let i = 0; i < 12; i++) beam(gold, v(i), v(i + 1), 0.029)
+      box(gold, s * 0.204, 0.906, z + 0.146, 0.055, 0.061, 0.088)
+      box(timber, x, 0.68, z - 0.18, w / 2, 0.099, 0.13)
+    }
+  }
+}
+
 function gate(c, water) {
   const { box, place } = c
   const w = water ? 10 : 8,
@@ -448,21 +564,46 @@ function gate(c, water) {
       box(bronze, s * 2.71, 1.142, 1.53, 0.058, 2.284, 0.033)
     }
   }
+  if (c.separate) doors(c, water)
   if (water) {
-    box(timber, 0, 2.265, 0, 5.3, 0.21, 2.74)
-    for (const s of sides) {
-      box(cinnabar, 0, 2.287, 1.395 * s, 5.3, 0.164, 0.181)
-      for (let i = -8; i <= 8; i++)
-        box(i % 4 ? bronze : gold, i * 0.301, 2.282, 1.483 * s, 0.058, 0.07, 0.046)
+    const segments = c.separate ? 5 : 1
+    const size = 5.3 / segments
+    for (let j = 0; j < segments; j++) {
+      const offset = j - (segments - 1) / 2
+      c.section(offset ? 'arch:2:' + offset : 'arch:2')
+      box(timber, offset * size, 2.265, 0, size, 0.21, 2.74)
+      for (const s of sides) {
+        box(cinnabar, offset * size, 2.287, 1.395 * s, size, 0.164, 0.181)
+        for (let i = -8; i <= 8; i++)
+          if (Math.round((i * 0.301) / size) === offset)
+            box(i % 4 ? bronze : gold, i * 0.301, 2.282, 1.483 * s, 0.058, 0.07, 0.046)
+      }
     }
   } else gateArch(c)
-  box(grout, 0, 2.36, 0, w - 0.08, 0.12, 2.924)
-  box(coping, 0, 2.461, 0, w, 0.121, 3.06)
+  const span = c.separate ? gap : w
+  if (c.separate) {
+    c.section('base')
+    for (const s of sides) {
+      const x = (gap + w) * s * 0.25
+      box(grout, x, 2.36, 0, (w - gap) / 2 - 0.04, 0.12, 2.924)
+      box(coping, x, 2.461, 0, (w - gap) / 2, 0.121, 3.06)
+    }
+  }
+  c.section('sill')
+  const spans = c.separate && water ? 4 : 1
+  for (let i = 0; i < spans; i++) {
+    if (i) c.section('sill:span:' + i)
+    const x = ((i - (spans - 1) / 2) * span) / spans
+    box(grout, x, 2.36, 0, span / spans - (c.separate ? 0 : 0.08), 0.12, 2.924)
+    box(coping, x, 2.461, 0, span / spans, 0.121, 3.06)
+  }
+  c.section('sill')
   if (!water) {
     for (const s of sides)
       place(0, 2.435, s * 1.53, s > 0 ? 0 : PI, () => plaque(c, '陈塘关', 0, 0, 0.363))
   }
   for (const s of sides) {
+    c.section('base')
     for (const f of sides) {
       const x = (w / 2 - 0.58) * s,
         z = 1.376 * f
@@ -472,14 +613,19 @@ function gate(c, water) {
     pennant(c, (w / 2 - 0.22) * s, 2.5, 1.096, water ? 1.815 : 2.18, -s)
   }
   const lowerW = water ? 6.46 : 5.03
-  hall(c, 2.51, lowerW, 2.05, 1.068, 5)
-  for (const s of sides) place(0, 2.512, 1.365 * s, 0, () => balustrade(c, lowerW + 0.27, 0))
-  roof(c, 3.552, lowerW + 1.18, d, water ? 0.516 : 0.648)
+  c.section('guard')
+  hall(c, 2.51, lowerW, 2.05, 1.068, 5, true, 'guard')
+  for (const s of sides) {
+    c.section('parapet:' + s)
+    place(0, 2.512, 1.365 * s, 0, () => balustrade(c, lowerW + 0.27, 0, false, 'parapet:' + s))
+  }
+  roof(c, 3.552, lowerW + 1.18, d, water ? 0.516 : 0.648, true, 'eave')
   const upperW = water ? 4.27 : 3.51
   const sill = water ? 3.8 : 3.886
   const top = water ? 4.518 : 4.79
-  hall(c, sill, upperW, 1.48, top - sill, 3, false)
-  roof(c, top - 0.042, upperW + 1.09, 2.59, water ? 0.698 : 0.919)
+  c.section('turret')
+  hall(c, sill, upperW, 1.48, top - sill, 3, false, 'turret')
+  roof(c, top - 0.042, upperW + 1.09, 2.59, water ? 0.698 : 0.919, true, 'crown')
 }
 
 function tower(c) {
@@ -599,12 +745,14 @@ function bridge(c) {
     )
   }
   for (let i = -16; i < 16; i++) {
+    c.section('arch:' + Math.floor((i + 16) / 8))
     const p = arch(i),
       q = arch(i + 1)
     stoneSection(p, q, i % 2 ? ashlar : shade(ashlar, 1.04))
     span(c, i % 2 ? ivory : coping, p, q, arch(i, 0.128), arch(i + 1, 0.128), 1.46)
   }
   for (const s of sides) {
+    c.section('base')
     for (let i = 0; i < 5; i++) {
       const a = 2.33 + (1.17 * i) / 5,
         b = 2.33 + (1.17 * (i + 1)) / 5
@@ -616,6 +764,8 @@ function bridge(c) {
   for (let i = -15; i < 15; i++) {
     const a = (i * 7) / 30,
       b = ((i + 1) * 7) / 30
+    const mid = (a + b) / 2
+    c.section(abs(mid) > 2.33 ? 'base' : 'arch:' + Math.floor(2 + (Math.asin(mid / 2.33) * 4) / PI))
     span(
       c,
       i % 2 ? ivory : coping,
@@ -629,6 +779,7 @@ function bridge(c) {
   for (const side of sides) {
     const z = side * 0.681
     for (let i = -8; i <= 8; i++) {
+      c.section('parapet:' + side + ':' + Math.min(3, Math.floor((i + 8) / 4)))
       const x = i * 0.419,
         y = crown(x)
       const lamp = abs(i) === 7
@@ -675,7 +826,15 @@ function manor(c) {
   box(ashlar, 0, 0.061, 0, 13, 0.122, 9)
   for (let row = 0; row < 7; row++)
     for (let k = -1; k <= 1; k++)
-      box((row + k) % 2 ? coping : ivory, 0.601 * k, 0.135, 0.293 + row * 0.511, 0.589, 0.039, 0.502)
+      box(
+        (row + k) % 2 ? coping : ivory,
+        0.601 * k,
+        0.135,
+        0.293 + row * 0.511,
+        0.589,
+        0.039,
+        0.502,
+      )
   function wall(w) {
     box(lime, 0, 0.629, 0, w, 1.05, 0.197)
     box(grout, 0, 0.256, 0, w + 0.015, 0.281, 0.252)
@@ -739,8 +898,8 @@ function manor(c) {
 
 // The X-Z origin is the footprint centre. The walking surface starts at
 // local y=0. The arch bridge runs along X and all south fronts face +Z.
-export function landmark(type) {
-  const c = workshop()
+export function landmark(type, separate = false) {
+  const c = workshop(separate)
   switch (type) {
     case 'gate':
       gate(c, false)

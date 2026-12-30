@@ -43,12 +43,21 @@ const leafGeo = new T.IcosahedronGeometry(0.5).attributes.position
 const v = new T.Vector3(),
   q = new T.Quaternion(),
   yAxis = new T.Vector3(0, 1, 0)
-export function kit() {
+export function kit(separate = false) {
+  let current = 'base'
+  const section = (name) => {
+    current = name
+  }
   const layers = new Map()
   const paint = new T.Color()
   function draw(c, layer = 'main') {
     if (!layers.has(layer)) layers.set(layer, { position: [], color: [] })
-    const { position, color } = layers.get(layer)
+    const batch = layers.get(layer)
+    const { position, color } = batch
+    if (separate) {
+      const spans = (batch.spans ??= [])
+      if (spans.at(-1)?.name !== current) spans.push({ name: current, start: position.length / 3 })
+    }
     paint.set(c)
     return (x, y, z) => {
       position.push(x, y, z)
@@ -93,11 +102,12 @@ export function kit() {
   function end(name) {
     const group = new T.Group()
     group.name = name
-    for (const [layer, { position, color }] of layers) {
+    for (const [layer, { position, color, spans }] of layers) {
       const geo = new T.BufferGeometry()
       geo.setAttribute('position', new T.Float32BufferAttribute(position, 3))
       geo.setAttribute('color', new T.Float32BufferAttribute(color, 3))
       geo.computeVertexNormals()
+      if (spans) geo.userData.spans = spans
       const mesh = new T.Mesh(
         geo,
         new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, side: T.DoubleSide }),
@@ -107,14 +117,14 @@ export function kit() {
     }
     return group
   }
-  return { box, leaf, rod, quad, end }
+  return { box, leaf, rod, quad, end, section }
 }
 
 const { sin, cos, PI } = Math
 const tile = [0x344c50, 0x3b535e, 0x445358, 0x3d5856, 0x495158, 0x32464b]
 const sides = [-1, 1]
-export function lane(i) {
-  const { box, leaf, rod, quad, end } = kit()
+export function lane(i, separate = false) {
+  const { box, leaf, rod, quad, end, section } = kit(separate)
   const roof = tile[i],
     wood = 0x683622,
     dark = 0x382826,
@@ -124,14 +134,34 @@ export function lane(i) {
     w = 1.05 + (i % 2) * 0.1,
     d = 0.88 + (i % 3) * 0.046
   box(0x939891, 0, 0.075, 0, 2 * w, 0.15, 2 * d)
-  box(wall, 0, (top + 0.14) / 2, 0, w * 2 - 0.11, top - 0.14, d * 2 - 0.1)
+  if (!separate) box(wall, 0, (top + 0.14) / 2, 0, w * 2 - 0.11, top - 0.14, d * 2 - 0.1)
   for (let level = 0; level < floor; level++) {
     const y = 0.15 + level * 0.92
+    section('deck' + level)
     box(wood, 0, y + 0.85, 0, w * 2 + 0.03, 0.13, d * 2 + 0.05)
     for (const side of sides) {
+      // Replace the solid core only during a flood: real jambs, sills and
+      // separate shutters leave openings when the current shears them off.
+      if (separate) {
+        section('post' + level + ':' + side)
+        const sx = (w - 0.11) * side
+        box(wall, sx, y + 0.1, 0, 0.11, 0.2, 2 * d - 0.1)
+        box(wall, sx, y + 0.8, 0, 0.11, 0.17, 2 * d - 0.1)
+        box(wall, sx, y + 0.45, (-d - 0.05) / 2, 0.11, 0.55, d - 0.05)
+        box(wall, sx, y + 0.45, (d + 0.47) / 2, 0.11, 0.55, d - 0.47)
+        const sz = (d - 0.1) * side
+        section('wall' + level + ':' + side)
+        box(wall, 0, y + 0.8, sz, w * 2 - 0.11, 0.04, 0.1)
+        for (const s of sides) {
+          box(wall, s * 0.33, y + 0.41, sz, 0.104, 0.82, 0.1)
+          const edge = w - 0.055 - 0.94
+          box(wall, s * (0.94 + edge / 2), y + 0.41, sz, edge, 0.82, 0.1)
+        }
+      }
       for (const j of [-1, 0, 1]) {
         const x = j * 0.66,
           door = !level && !j
+        section((door ? 'door' : 'window') + level + ':' + side + ':' + j)
         box(dark, x, y + 0.41, d * side, 0.56, 0.75, 0.084)
         if (door) {
           box(i % 2 ? 0x9c4930 : 0x336062, x, y + 0.39, d * side + 0.06 * side, 0.43, 0.74, 0.06)
@@ -143,6 +173,7 @@ export function lane(i) {
           box(wood, x, y + 0.57, d * side + 0.076 * side, 0.5, 0.028, 0.028)
         }
       }
+      section('post' + level + ':' + side)
       for (const n of [-1, 1])
         box(wood, side * (w - 0.03), y + 0.43, n * (d - 0.035), 0.096, 0.86, 0.105)
       box(wood, side * w, y + 0.45, 0.21, 0.052, 0.54, 0.52)
@@ -151,15 +182,18 @@ export function lane(i) {
     }
   }
   if (floor === 2) {
+    section('balcony')
     box(wood, 0, 1.06, d + 0.15, 2.39, 0.11, 0.53)
     box(0xa45134, 0, 1.4, d + 0.37, 2.4, 0.067, 0.08)
     for (let n = -5; n <= 5; n++) box(wood, n * 0.224, 1.24, d + 0.37, 0.044, 0.34, 0.056)
   }
   for (const side of sides) {
+    section('gable:' + side)
     box(0xdcdace, side * (w - 0.004), top + 0.16, 0, 0.135, 0.46, 2 * d)
     box(0xece6d7, side * (w - 0.004), top + 0.4, 0, 0.135, 0.35, 0.96 * d)
     box(roof, side * w, top + 0.58, 0, 0.179, 0.061, d * 1.03)
     box(roof, side * (w - 0.004), top + 0.39, 0, 0.2, 0.078, 2 * d + 0.09)
+    section('roof:' + side)
     const a = [-w - 0.18, top + 0.58, 0],
       b = [w + 0.18, top + 0.58, 0]
     const l = [-w - 0.22, top, d * 1.32 * side],
@@ -169,18 +203,29 @@ export function lane(i) {
     rod(0x223a42, l, r, 0.083)
     for (let j = -7; j <= 7; j++)
       rod(0x607174, [j * 0.165, top + 0.59, 0], [j * 0.17, top + 0.006, l[2]], 0.026)
-    for (const s of sides) rod(roof, [s * (w + 0.2), top, l[2]], [s * (w + 0.2), top + 0.59, 0], 0.097)
+    for (const s of sides)
+      rod(roof, [s * (w + 0.2), top, l[2]], [s * (w + 0.2), top + 0.59, 0], 0.097)
+    section('lantern:' + side)
     leaf(0xe44422, side * 0.9, 0.88, d + 0.2, 0.177, 0.274, 0.177, 'window')
     rod(0xb04729, [side * 0.9, 0.67, d + 0.2], [side * 0.9, 1.04, d + 0.2], 0.029)
   }
+  section('ridge')
   box(0x516268, 0, top + 0.64, 0, w * 2 + 0.6, 0.13, 0.16)
   if (i % 2 === 0) {
+    section('awning')
     const c = [0xb44227, 0x2c7469, 0xb4813a][i / 2]
-    quad(c, [-0.8, 1.05, d + 0.08], [0.8, 1.05, d + 0.08], [0.8, 0.87, d + 0.58], [-0.8, 0.87, d + 0.58])
+    quad(
+      c,
+      [-0.8, 1.05, d + 0.08],
+      [0.8, 1.05, d + 0.08],
+      [0.8, 0.87, d + 0.58],
+      [-0.8, 0.87, d + 0.58],
+    )
     box(c, 0, 0.8, d + 0.58, 1.6, 0.15, 0.032)
     for (const s of sides) box(wood, s * 0.78, 0.46, d + 0.55, 0.048, 0.9, 0.05)
   }
   if (i === 1 || i === 4) {
+    section('sign')
     box(0x61391e, -0.84, 1.73, 1.39, 0.048, 0.058, 0.87)
     box(0x652519, -0.84, 1.26, 1.67, 0.077, 0.96, 0.311)
     box(0xb43c1e, -0.84, 1.26, 1.67, 0.091, 0.84, 0.249)
