@@ -19,6 +19,12 @@ const handlers = new Map([
   ['/api/layout', layoutTurn],
 ])
 const files = {
+  '/arena': 'arena/index.html',
+  '/arena/': 'arena/index.html',
+  ...Object.fromEntries(
+    ['app.js', 'sim.js', 'language.js', 'club.js', 'field.js', 'style.css', 'commanders.png']
+      .map((name) => ['/arena/' + name, 'arena/' + name]),
+  ),
   '/duel': 'duel/index.html',
   '/duel/style.css': 'duel/style.css',
   '/duel/app.js': 'duel/app.js',
@@ -259,14 +265,14 @@ export function createServer({ ask, arenaOptions } = {}) {
         : files[url]
       if (typeof file !== 'string') return res.writeHead(404).end()
       const data = await readFile(new URL(file, import.meta.url))
-      if (file.endsWith('.glb') || file.endsWith('.gz') || file.endsWith('.jpg')) {
+      if (/\.(?:glb|gz|jpg|png)$/.test(file)) {
         res
           .writeHead(200, {
             'Content-Type': file.endsWith('.glb')
               ? 'model/gltf-binary'
               : file.endsWith('.jpg')
                 ? 'image/jpeg'
-                : 'application/gzip',
+                : file.endsWith('.png') ? 'image/png' : 'application/gzip',
             'Content-Length': data.length,
           })
           .end(data)

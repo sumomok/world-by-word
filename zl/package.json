@@ -12,6 +12,10 @@
     "gallery": "node gallery/build.mjs",
     "building": "node skills/shared-building/scripts/build.mjs",
     "test": "node --test tests/*.test.js",
+    "rts": "node rts/server.js",
+    "rts:verify": "node --test tests/rts*.test.js",
+    "rts:batch": "node rts/batch.js",
+    "arena:verify": "node --test tests/arena-*.test.js",
     "duel:live": "node duel/live.js",
     "duel:verify": "node duel/verify.js",
     "duel:join": "node duel/join.js"
